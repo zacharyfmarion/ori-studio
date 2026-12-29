@@ -2,20 +2,24 @@
 //
 // Everything here projects through `projectVertices`, the vertex shader's own
 // matrix (reflection included) applied on the CPU, so a pick answers for the
-// picture on screen rather than for a second transcription of it. Depth is
-// interpolated linearly across the screen, which is what the GPU does too: the
-// vertex shader writes `w = 1` with a depth linear in view space.
+// picture on screen rather than for a second transcription of it. Surfaces are
+// compared by `screenDepth`, which mixes linearly across the screen as the GPU's
+// depth buffer does, and by the finished fold where the picture was
+// (`foldedOrder.ts`).
 //
 // Faces are the source faces of the crease pattern — triangles joined across
 // the triangulation's diagonals (`sourceFaceGroups`) — and are named by their
 // group id.
-import { cursorRay, projectVertices, type CameraUniforms } from './webgl/camera.js';
+import { coveringTriangles, type FoldedOrder } from './foldedOrder.js';
+import { cursorRay, projectVertices, screenDepth, type CameraUniforms } from './webgl/camera.js';
 
 export interface PickTopology {
   /** Triangles, three vertex indices each. */
   indices: Uint32Array;
   /** The source face each triangle belongs to (`sourceFaceGroups`). */
   faceGroups: Int32Array;
+  /** The order of the finished fold, where the picture was drawn in it. */
+  foldedOrder?: FoldedOrder;
 }
 
 /** A rectangle in drawing-buffer pixels, top-left origin. */
@@ -243,7 +247,7 @@ interface SampleGrid {
 }
 
 /**
- * The frontmost triangle at each sample of `grid`, -1 where nothing is drawn.
+ * The triangle that shows at each sample of `grid`, -1 where nothing is drawn.
  * Samples sit at cell centres, `origin + (i + 0.5) · step`.
  */
 function rasterizeFrontmost(
@@ -253,16 +257,73 @@ function rasterizeFrontmost(
   options: PickOptions,
   grid: SampleGrid
 ): Int32Array {
-  const projected = projectVertices(positions, camera, { perspective: options.perspective });
-  const screen = projected.screen;
-  const view = projected.view;
-  const { indices, faceGroups } = topology;
-  const depth = new Float32Array(grid.columns * grid.rows).fill(Number.NEGATIVE_INFINITY);
-  const winner = new Int32Array(grid.columns * grid.rows).fill(-1);
+  const samples = grid.columns * grid.rows;
+  const winner = new Int32Array(samples).fill(-1);
+  const depth = new Float32Array(samples).fill(Number.NEGATIVE_INFINITY);
+  const { triangles, visit } = drawnTriangles(positions, topology, camera, options, grid);
+  const paint = (triangle: number, open?: (sample: number) => boolean) =>
+    visit(triangle, (sample, z) => {
+      if (z < depth[sample]! || open?.(sample) === false) return;
+      depth[sample] = z;
+      winner[sample] = triangle;
+    });
+  if (!topology.foldedOrder) {
+    for (const { source } of triangles) paint(source);
+    return winner;
+  }
+
+  // Each where nothing is over it, all that share what is over them at once.
+  const alike = new Map<readonly number[], number[]>();
+  const mesh = { positions, faceIndices: topology.indices };
+  coveringTriangles(topology.foldedOrder, triangles, mesh).forEach((over, i) => {
+    const list = alike.get(over);
+    if (list) list.push(triangles[i]!.source);
+    else alike.set(over, [triangles[i]!.source]);
+  });
+  /** The last of those found to be covered at a sample, by its number from 1. */
+  const covered = new Int32Array(samples);
+  let round = 0;
+  for (const [over, under] of alike) {
+    round += 1;
+    for (const i of over) visit(triangles[i]!.source, (sample) => (covered[sample] = round));
+    for (const triangle of under) paint(triangle, (sample) => covered[sample] !== round);
+  }
+  // Paper there, and all of it under some other: the nearest.
+  const left = winner.map((triangle, sample) => (triangle < 0 && covered[sample]! > 0 ? 1 : 0));
+  if (left.includes(1)) {
+    for (const { source } of triangles) paint(source, (sample) => left[sample] === 1);
+  }
+  return winner;
+}
+
+/** The triangles a picture draws, and a walk over the samples of a grid that lie in one. */
+function drawnTriangles(
+  positions: Float32Array,
+  { indices, faceGroups }: PickTopology,
+  camera: CameraUniforms,
+  options: PickOptions,
+  grid: SampleGrid
+) {
+  const { screen, view } = projectVertices(positions, camera, { perspective: options.perspective });
   const gridRight = grid.originX + grid.columns * grid.step;
   const gridBottom = grid.originY + grid.rows * grid.step;
-
+  /** Twice its area on the page, positive where it turns clockwise there. */
+  const areaOf = (t: number): number => {
+    const [a, b, c] = [indices[t * 3]! * 2, indices[t * 3 + 1]! * 2, indices[t * 3 + 2]! * 2];
+    return (
+      (screen[b + 1]! - screen[c + 1]!) * (screen[a]! - screen[c]!) +
+      (screen[c]! - screen[b]!) * (screen[a + 1]! - screen[c + 1]!)
+    );
+  };
+  const triangles: Array<{ source: number; winding: number }> = [];
   for (let t = 0; t < faceGroups.length; t += 1) {
+    const area = areaOf(t);
+    // A triangle seen edge-on covers no pixel.
+    if (Math.abs(area) >= 1e-12) triangles.push({ source: t, winding: -area });
+  }
+
+  /** `found` hears of each sample in triangle `t`, and how near the triangle is there. */
+  const visit = (t: number, found: (sample: number, z: number) => void): void => {
     const a = indices[t * 3]!;
     const b = indices[t * 3 + 1]!;
     const c = indices[t * 3 + 2]!;
@@ -276,13 +337,11 @@ function rasterizeFrontmost(
     const maxX = Math.min(gridRight, Math.max(ax, bx, cx));
     const minY = Math.max(grid.originY, Math.min(ay, by, cy));
     const maxY = Math.min(gridBottom, Math.max(ay, by, cy));
-    if (minX > maxX || minY > maxY) continue;
-    const area = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-    // A triangle seen edge-on covers no pixel.
-    if (Math.abs(area) < 1e-12) continue;
-    const za = view[a * 3 + 2]!;
-    const zb = view[b * 3 + 2]!;
-    const zc = view[c * 3 + 2]!;
+    if (minX > maxX || minY > maxY) return;
+    const area = areaOf(t);
+    const za = screenDepth(view[a * 3 + 2]!, camera, options.perspective);
+    const zb = screenDepth(view[b * 3 + 2]!, camera, options.perspective);
+    const zc = screenDepth(view[c * 3 + 2]!, camera, options.perspective);
 
     const firstColumn = Math.max(0, Math.floor((minX - grid.originX) / grid.step - 0.5));
     const lastColumn = Math.min(
@@ -300,16 +359,11 @@ function rasterizeFrontmost(
         const w3 = 1 - w1 - w2;
         if (w1 < 0 || w2 < 0 || w3 < 0) continue;
         // Larger depth is nearer the eye (see `toViewSpace`).
-        const z = w1 * za + w2 * zb + w3 * zc;
-        const sample = row * grid.columns + column;
-        if (z >= depth[sample]!) {
-          depth[sample] = z;
-          winner[sample] = t;
-        }
+        found(row * grid.columns + column, w1 * za + w2 * zb + w3 * zc);
       }
     }
-  }
-  return winner;
+  };
+  return { triangles, visit };
 }
 
 /** Each face's area-weighted centroid, as a flat point list beside the face ids. */

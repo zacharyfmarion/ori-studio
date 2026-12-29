@@ -53,6 +53,7 @@ import {
   SCENE_BUDGET_BYTES,
   storeScene,
   type CaptureStepRequest,
+  type SimulateShape,
 } from './captureFolded';
 import { chooseStepCreases } from './captureCreases';
 import {
@@ -61,9 +62,11 @@ import {
   type CaptureLayerOrderResolve,
 } from './captureLayerOrder';
 import type { LayerOrderResolution } from '../../layer-order/host/hostEngineGateway';
+import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
 import { CAPTURE_PX_PER_UNIT, storedSceneStep } from './captureGeometry';
+import { foldedOrderOfScene } from './stepFoldedOrder';
 import { cpSource, stepsIn } from '../document/diagramSteps.fixtures';
 import { affineSpread, layerSpread } from '../../cp-workspace/folded/foldedLayerSpread';
 import { foldedPaintOrder, foldedSceneEpsilon } from '../../cp-workspace/folded/foldedFlatScene';
@@ -249,16 +252,16 @@ describe('captureStep, simulated (D19)', () => {
 
   // Relink asks again at 0% with the step's render, Pose's positions and all,
   // and Refresh with the render as it stands: they were the old picture's.
-  it('leaves Pose’s stored positions behind with the picture they were for', async () => {
+  it('leaves Pose’s stored positions behind with the picture they were for, and keeps Folded layer order, the step’s', async () => {
     const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: false };
     const result = await captureStep(
       fakeCaptureRuntime(),
-      request({ ...SIMULATED, shape } as DiagramCpRender, {
+      request({ ...SIMULATED, foldedOrder: true, shape } as DiagramCpRender, {
         simulateFlat: async () => sheetWithCrease(),
       })
     );
     if (result.status !== 'captured') throw new Error('captured');
-    expect(result.source.render).toEqual(SIMULATED);
+    expect(result.source.render).toEqual({ ...SIMULATED, foldedOrder: true });
   });
 
   it('leaves a fold above 0% to Pose, and says when the region cannot be simulated', async () => {
@@ -288,24 +291,25 @@ describe('captureStep, simulated (D19)', () => {
       settled: false,
     };
     const KEPT: DiagramCpRender = { ...SIMULATED, foldPercent: 75, shape };
-    const given = (render: DiagramCpRender, patch: Partial<CaptureStepRequest>) =>
-      captureStep(fakeCaptureRuntime(), request(render, { viewApplied: true, ...patch }));
+    const given = (
+      render: DiagramCpRender,
+      patch: Partial<CaptureStepRequest>,
+      runtime = fakeCaptureRuntime()
+    ) => captureStep(runtime, request(render, { viewApplied: true, ...patch }));
 
-    it('is drawn in the positions it keeps, from its new camera, and goes on keeping them', async () => {
-      const simulateShape = vi.fn(async () => sheetWithCrease());
+    it('is drawn in the positions it keeps, by depth, from its new camera, and goes on keeping them', async () => {
+      const simulateShape = vi.fn<SimulateShape>(async () => sheetWithCrease());
       const simulateFlat = vi.fn(async () => sheetWithCrease());
-      const result = await given(KEPT, { simulateShape, simulateFlat });
-      const [sheet, opened, view, style] = simulateShape.mock.calls[0]! as unknown as [
-        { id: number },
-        unknown,
-        unknown,
-        unknown,
-      ];
+      const runtime = fakeCaptureRuntime();
+      const result = await given(KEPT, { simulateShape, simulateFlat }, runtime);
+      const [sheet, opened, view, style, foldedOrder] = simulateShape.mock.calls[0]!;
       expect(sheet.id).toBe(left!.id);
       expect(opened).toEqual({ sheet: 'sk1:sheet', pins: [], posed: false, state: POSITIONS });
       expect(view).toEqual(VIEW);
       expect(style).toEqual(diagramPaperStyle(DEFAULT_DIAGRAM_STYLE));
+      expect(foldedOrder).toBeNull();
       expect(simulateFlat).not.toHaveBeenCalled();
+      expect(runtime.fold).not.toHaveBeenCalled();
       if (result.status !== 'captured' || result.captured.kind !== 'picture')
         throw new Error('captured');
       // Unsettled as they were saved, at the fold % they were saved at.
@@ -342,6 +346,75 @@ describe('captureStep, simulated (D19)', () => {
       expect(await given(KEPT, { simulateShape })).toEqual(toPose);
       expect(await given(KEPT, { simulateShape: async () => null })).toEqual({
         status: 'unavailable',
+      });
+    });
+
+    describe('set to its Folded layer order (simulated-folded-order.md)', () => {
+      const ORDERED: DiagramCpRender = { ...KEPT, foldedOrder: true };
+      const onItsPaper = () =>
+        fakeCaptureRuntime({ paperScene: vi.fn(async () => halfFoldOnSheetKernelScene()) });
+
+      it('is drawn in the order of its creases folded flat, freed once read, and stays set to it', async () => {
+        const runtime = onItsPaper();
+        const simulateShape = vi.fn<SimulateShape>(async () => sheetWithCrease());
+        const result = await given(ORDERED, { simulateShape }, runtime);
+        const [face, , model, lineIds] = vi.mocked(runtime.fold).mock.calls[0]!;
+        expect(face).toBe(1);
+        expect(lineIds).toEqual(LEFT_FOLD_LINE_IDS);
+        expect(model).toMatchObject({ state: 'Front0' });
+        expect(runtime.fold).toHaveBeenCalledOnce();
+        expect(simulateShape).toHaveBeenCalledOnce();
+        expect(simulateShape.mock.calls[0]![4]).toEqual(
+          foldedOrderOfScene(halfFoldOnSheetKernelScene())
+        );
+        expect(runtime.free).toHaveBeenCalledExactlyOnceWith(7);
+        expect(result).toMatchObject({ status: 'captured', noLayerOrder: false });
+        expect(result.status === 'captured' && result.source.render).toEqual(ORDERED);
+      });
+
+      it('takes the order its flat pose was left in, the kernel’s first with none', async () => {
+        const simulateShape = async () => sheetWithCrease();
+        const first = onItsPaper();
+        await given(ORDERED, { simulateShape }, first);
+        expect(first.foldToCase).not.toHaveBeenCalled();
+        const second = onItsPaper();
+        const remembered = { folded: { ...FLAT, foldCase: 2 } as DiagramCpRender };
+        await given(ORDERED, { simulateShape, remembered }, second);
+        expect(second.foldToCase).toHaveBeenCalledWith(7, 2);
+      });
+
+      it('is drawn by depth, and stays set to it, when its creases fold in 3D or have no layer order', async () => {
+        const unordered = fakeCaptureRuntime({
+          fold: vi.fn(async () => ({
+            handle: 7,
+            discoveredCases: 0,
+            displayStyle: 'Transparent3' as const,
+            outcome: 'NoSolutions' as const,
+          })),
+        });
+        const spatial = fakeCaptureRuntime();
+        for (const [runtime, patch] of [
+          [unordered, {}],
+          [spatial, { document: partial() }],
+        ] as const) {
+          const simulateShape = vi.fn<SimulateShape>(async () => sheetWithCrease());
+          const result = await given(ORDERED, { simulateShape, ...patch }, runtime);
+          expect(simulateShape.mock.calls[0]![4]).toBeNull();
+          expect(result.status === 'captured' && result.source.render).toEqual(ORDERED);
+          expect(runtime.paperScene).not.toHaveBeenCalled();
+        }
+        expect(unordered.free).toHaveBeenCalledWith(7);
+        expect(spatial.fold).not.toHaveBeenCalled();
+        expect(spatial.fold3d).not.toHaveBeenCalled();
+      });
+
+      it('folds nothing for its flat sheet, whose layers lie beside each other', async () => {
+        const runtime = onItsPaper();
+        const simulateFlat = vi.fn(async () => sheetWithCrease());
+        const flat = { ...SIMULATED, foldedOrder: true } as DiagramCpRender;
+        const result = await given(flat, { simulateFlat }, runtime);
+        expect(result.status === 'captured' && result.source.render).toEqual(flat);
+        expect(runtime.fold).not.toHaveBeenCalled();
       });
     });
   });
@@ -1043,9 +1116,10 @@ describe('captureStep, a step’s layer order (H7)', () => {
     vi.fn<CaptureLayerOrderResolve>(async (source) => answer(source));
   const withRecord = (
     resolve: CaptureLayerOrderResolve,
-    stop?: AbortSignal
+    stop?: AbortSignal,
+    kept = json
   ): Partial<CaptureStepRequest> => ({
-    layerOrder: { kind: 'record', json, resolve, ...(stop ? { stop } : {}) },
+    layerOrder: { kind: 'record', json: kept, resolve, ...(stop ? { stop } : {}) },
   });
 
   // The parity guard: with no record, every kernel call is the one it always was, in its order.
@@ -1187,6 +1261,89 @@ describe('captureStep, a step’s layer order (H7)', () => {
     expect(pattern.status === 'captured' && pattern.source.layerOrder).toBe(json);
     expect(pattern.status === 'captured' && pattern.attention).toBeNull();
     expect(resolve).not.toHaveBeenCalled();
+  });
+
+  describe('with a simulated step given another’s view, set to its Folded layer order', () => {
+    const shape = {
+      sheet: 'sk1:sheet',
+      state: encodeSimulatorShapeState(new Float32Array([0.5, 0, -0.25, 1.5]))!,
+      settled: true,
+    };
+    const render: DiagramCpRender = {
+      mode: 'simulated',
+      foldPercent: 75,
+      view: { yaw: 0.5, pitch: -0.7, zoom: 1.4 },
+      foldedOrder: true,
+      shape,
+    };
+    const viewGiven = async (
+      resolution: (source: LayerOrderSource) => LayerOrderResolution,
+      kept?: string
+    ) => {
+      const { runtime, calls } = recordingRuntime({
+        paperScene: vi.fn(async (handle: number) =>
+          halfFoldOnSheetKernelScene({ farOver: handle === ORDERED_HANDLE })
+        ),
+      });
+      const simulateShape = vi.fn<SimulateShape>(async () => sheetWithCrease());
+      const patch = {
+        viewApplied: true,
+        simulateShape,
+        ...withRecord(resolver(resolution), undefined, kept),
+      } as const;
+      return { calls, simulateShape, result: await captureStep(runtime, request(render, patch)) };
+    };
+
+    it('draws it in its record’s order, and carries the record as it is', async () => {
+      const { calls, simulateShape, result } = await viewGiven((source) =>
+        fakeLayerOrderResolutions.applied(inSource, source)
+      );
+      expect(calls).toEqual([
+        'fold',
+        'source(7)',
+        'paperScene(7)',
+        'free(7)',
+        'foldWithOrder',
+        `paperScene(${ORDERED_HANDLE})`,
+        `free(${ORDERED_HANDLE})`,
+      ]);
+      expect(simulateShape.mock.calls[0]![4]).toEqual(
+        foldedOrderOfScene(halfFoldOnSheetKernelScene({ farOver: true }))
+      );
+      if (result.status !== 'captured') throw new Error('captured');
+      expect(result.source).toMatchObject({ render, layerOrder: json });
+    });
+
+    it('says on the record what drawing it found, and no longer what it could not draw before', async () => {
+      const timedOut = { reason: 'timeout', count: 1 } as const;
+      const unresolved = { reason: 'unresolved', count: 1 } as const;
+      const flagged = (attention: LayerOrderAttention) =>
+        stepLayerOrderJson({ ...STEP_LAYER_ORDER, attention });
+      for (const [kept, found, after] of [
+        [flagged(timedOut), null, json],
+        [json, unresolved, flagged(unresolved)],
+        [flagged(unresolved), unresolved, flagged(unresolved)],
+      ] as const) {
+        const { result } = await viewGiven(
+          (source) => fakeLayerOrderResolutions.applied(inSource, source, found),
+          kept
+        );
+        if (result.status !== 'captured') throw new Error('captured');
+        expect(result.source.layerOrder).toBe(after);
+        expect(result.attention).toEqual(found);
+      }
+    });
+
+    it.each([
+      ['needs-attention', () => fakeLayerOrderResolutions.kept('clash', inSource)],
+      ['layer-order-lost', () => fakeLayerOrderResolutions.lost(inSource)],
+      ['stopped', () => ({ outcome: 'cancelled' }) as const],
+    ])('keeps its picture when the record is not drawn: %s', async (status, resolution) => {
+      const { calls, simulateShape, result } = await viewGiven(resolution);
+      expect(result.status).toBe(status);
+      expect(simulateShape).not.toHaveBeenCalled();
+      expect(calls).toEqual(['fold', 'source(7)', 'paperScene(7)', 'free(7)']);
+    });
   });
 
   it('keeps the record of a step whose creases now fold in 3D, waiting for them to fold flat (D13)', async () => {

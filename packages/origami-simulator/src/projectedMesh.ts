@@ -4,7 +4,7 @@
 // the BSP cuts in. Kept apart from `paperScene.ts` so a second producer (the
 // 3D folded figure's mesh path) reads the same facts rather than restating
 // them — which is how two outputs would stop agreeing.
-import type { ProjectedVertices } from './webgl/camera.js';
+import { screenDepth, type CameraUniforms, type ProjectedVertices } from './webgl/camera.js';
 import type { MeshTopology } from './webgl/meshRenderer.js';
 import type { Vec3 } from './bsp.js';
 import { EDGE_CODE } from './edgeCodes.js';
@@ -26,10 +26,11 @@ export type SvgMeshTopology = Omit<MeshTopology, 'textureDim'>;
 export const MIN_SCREEN_AREA = 1e-6;
 
 /**
- * How far toward the eye a crease is nudged, in the NDC depth units the edge
- * shader biases by, so the two agree about when a crease clears its own faces.
+ * How far toward the eye a crease is lifted off the paper it lies on, as a share
+ * of the camera's depth range: past any rounding, and far too little to carry it
+ * over a layer in front of its own.
  */
-export const CREASE_DEPTH_BIAS_NDC = 0.0008;
+export const CREASE_LIFT = 1e-5;
 
 export interface Triangle {
   a: number;
@@ -73,12 +74,11 @@ export function collectFaces(topology: SvgMeshTopology, projected: ProjectedVert
     // where `gl_FrontFacing` decides it, and negated because pixel y points down
     // while view y points up.
     //
-    // View space is not equivalent here. The vertex shader does not do a real
-    // perspective divide (it leaves `gl_Position.w` at 1) and instead scales x
-    // and y by a per-vertex `camDist/(camDist - depth)`. That is a nonlinear
-    // warp, not a projective map, so it can reorder a triangle's vertices —
-    // measured at 1-7% of faces on a folded Miura, which showed up as patches of
-    // the paper's back side in an export that the GPU drew as front.
+    // View space is not equivalent here. Perspective scales each corner's x and
+    // y by its own `camDist/(camDist - depth)`, so a triangle can wind one way
+    // in view space and the other on screen — measured at 1-7% of faces on a
+    // folded Miura, which showed up as patches of the paper's back side in an
+    // export that the GPU drew as front.
     triangles.push({ a, b, c, source: face, depth, winding: -screenArea(projected, a, b, c) });
   }
 
@@ -108,18 +108,19 @@ export function collectCreases(
 }
 
 /**
- * Screen position with view depth as the third axis — the space the BSP cuts in.
- * See the note in `meshToPaperScene`.
+ * Screen position with {@link screenDepth} as the third axis — the space the BSP
+ * cuts in, where flat paper is flat. `lift` moves the points toward the eye.
  */
 export function screenPoints(
   projected: ProjectedVertices,
   indices: readonly number[],
-  depthBias = 0
+  camera: CameraUniforms,
+  { perspective, lift = 0 }: { perspective: boolean; lift?: number }
 ): Vec3[] {
   return indices.map((v) => [
     projected.screen[v * 2]!,
     projected.screen[v * 2 + 1]!,
-    projected.view[v * 3 + 2]! + depthBias,
+    screenDepth(projected.view[v * 3 + 2]!, camera, perspective) + lift,
   ]);
 }
 

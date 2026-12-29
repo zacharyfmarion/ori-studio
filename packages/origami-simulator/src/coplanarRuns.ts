@@ -223,14 +223,23 @@ const COLLINEAR_EPSILON = 0.005;
  * Drop vertices that lie on the edge through their neighbours. Cuts leave them
  * behind wherever a plane crossed a face without changing its shape, and they
  * are geometrically nothing.
+ *
+ * Read from a corner that is surely one, the farthest from the first vertex:
+ * from any other, two vertices a hair apart at a corner could each be dropped as
+ * lying on the edge to the other.
  */
-function dropCollinear(loop: readonly Point[]): Point[] {
-  if (loop.length < 4) return [...loop];
-  const kept: Point[] = [];
-  for (let i = 0; i < loop.length; i += 1) {
-    const previous = kept[kept.length - 1] ?? loop[(i - 1 + loop.length) % loop.length]!;
+export function dropCollinear(loop: readonly Point[]): Point[] {
+  const count = loop.length;
+  if (count < 4) return [...loop];
+  const [x, y] = loop[0]!;
+  const away = loop.map((point) => Math.hypot(point[0] - x, point[1] - y));
+  const start = away.indexOf(Math.max(...away));
+  const keep = loop.map((_, i) => i === start);
+  let previous = loop[start]!;
+  for (let step = 1; step < count; step += 1) {
+    const i = (start + step) % count;
     const current = loop[i]!;
-    const following = loop[(i + 1) % loop.length]!;
+    const following = loop[(i + 1) % count]!;
     const dx = following[0] - previous[0];
     const dy = following[1] - previous[1];
     const span = Math.hypot(dx, dy);
@@ -238,8 +247,10 @@ function dropCollinear(loop: readonly Point[]): Point[] {
       const area = Math.abs((current[0] - previous[0]) * dy - (current[1] - previous[1]) * dx);
       if (area / span < COLLINEAR_EPSILON) continue;
     }
-    kept.push(current);
+    keep[i] = true;
+    previous = current;
   }
+  const kept = loop.filter((_, i) => keep[i]);
   return kept.length >= 3 ? kept : [...loop];
 }
 

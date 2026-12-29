@@ -111,7 +111,7 @@ export function LayerOrderReadoutReserved() {
  * order"): refused rather than disabled, so it keeps the focus a press gave
  * it, and says why on hover.
  */
-const LayerOrderEntry = forwardRef<
+export const LayerOrderEntry = forwardRef<
   HTMLButtonElement,
   { entry: LayerOrderRowEntry; onIntent?: () => void }
 >(function LayerOrderEntry({ entry, onIntent }, ref) {

@@ -37,6 +37,7 @@
     "bench:pull": "vitest run --config vitest.bench.config.ts bench/pull.bench.ts --disable-console-intercept"
   },
   "dependencies": {
+    "@oristudio/layer-spread": "0.1.0",
     "earcut": "^3.0.2"
   },
   "peerDependencies": {},

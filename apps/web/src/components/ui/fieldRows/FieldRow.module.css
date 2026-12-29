@@ -170,6 +170,12 @@
   text-overflow: ellipsis;
 }
 
+/* A status has its line to itself, so a control that takes much of the row does
+   not cut it short. */
+.note[data-field-note='status'] {
+  grid-column: 1 / -1;
+}
+
 /* A reason (`FieldRow.note`), as why a disabled toggle cannot be switched: the
    one line on a dimmed row that is there to be read, so it keeps the label's
    ink, is not dimmed with the row, and wraps in a narrow pane rather than lose

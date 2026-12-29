@@ -4,16 +4,17 @@
  *
  * - A 3D or simulated capture bakes its light into every face's shade, so it
  *   shows the light of the style it was captured under: a change of the
- *   diagram's light or widest pen needs it captured again, not re-inked. Each
- *   kind records its own key — the folded figure's, or the simulator's, whose
- *   policies differ — and is compared with its own.
+ *   diagram's light needs it captured again, not re-inked, and so does one of
+ *   its widest pen in 3D, whose scene is built with it. Each kind records its
+ *   own key — the folded figure's, or the simulator's, whose policies differ —
+ *   and is compared with its own.
  * - A capture too detailed to keep as vector is kept as a bitmap in the pens
  *   of its day: any change of the drawn style needs it captured again.
  *
  * Pure.
  */
 import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
-import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
+import { simulatorLightKey, simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
 import {
   isLockedStep,
   posedRenderOf,
@@ -30,7 +31,10 @@ function lightKey(style: DiagramStyle, simulated: boolean): string {
   let key = keys.get(style);
   if (key === undefined) {
     const drawn = diagramPaperStyle(style);
-    key = { folded3d: folded3dSceneStyleKey(drawn), simulated: simulatorSceneStyleKey(drawn) };
+    key = {
+      folded3d: folded3dSceneStyleKey(drawn),
+      simulated: simulatorLightKey(simulatorSceneStyleKey(drawn)),
+    };
     keys.set(style, key);
   }
   return simulated ? key.simulated : key.folded3d;
@@ -50,10 +54,10 @@ export function capturedStyleChange(
   const picture = step.picture;
   const drawn = stepDiagramStyle(style, step);
   if (picture?.kind === 'scene') {
+    if (picture.styleKey === null) return null;
     const simulated = posedRenderOf(step.source)?.mode === 'simulated';
-    return picture.styleKey !== null && picture.styleKey !== lightKey(drawn, simulated)
-      ? 'light'
-      : null;
+    const shown = simulated ? simulatorLightKey(picture.styleKey) : picture.styleKey;
+    return shown !== lightKey(drawn, simulated) ? 'light' : null;
   }
   if (picture?.kind === 'asset' && picture.styleKey !== undefined) {
     return picture.styleKey !== diagramStyleKey(drawn) ? 'style' : null;

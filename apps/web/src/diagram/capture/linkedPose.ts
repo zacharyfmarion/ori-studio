@@ -23,6 +23,7 @@ import {
   type LayerSpreadEdit,
 } from '../../cp-workspace/folded/layerSpreadSettings';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
+import type { SheetFoldedOrder } from '../../simulator/foldedOrderMatch';
 import {
   POSE_ROTATION_STEP_DEG,
   type DiagramLinkedPoseVerb,
@@ -70,6 +71,14 @@ import type {
   SpatialHold,
 } from './captureSession';
 import { uprightTurn } from './mirrorAxes';
+import { redrawnInFoldedOrder } from './simulatedShape';
+import {
+  finishedFoldCase,
+  layerOrderDrawnIn,
+  readFinishedFold,
+  stepFoldedOrderOf,
+  type StepFoldedOrder,
+} from './stepFoldedOrder';
 import { storedTurnOf } from './stepTurn';
 import {
   carriedFlatPose,
@@ -108,6 +117,13 @@ export type LinkedPoseRequest =
       foldPercent: number;
       view: DiagramSimulatedView;
       still: StillScene;
+      /**
+       * Whether the view that drew `still` has Folded layer order on, which
+       * the step then keeps; unsaid, the step's setting stays as it is.
+       */
+      foldedOrder?: boolean;
+      /** The layer order `still` is drawn in, where it is in one. */
+      drawnIn?: SheetFoldedOrder;
       /** The positions `still` was drawn from; none when the simulator could not read them. */
       shape?: DiagramSavedShape;
     }
@@ -115,7 +131,8 @@ export type LinkedPoseRequest =
   | { verb: 'flip-creases'; on: boolean }
   | ({
       verb: 'layer-order';
-      render: Extract<DiagramCpRender, { mode: 'folded-flat' }>;
+      /** The flat pose the dialog opened on; null, on a simulation, which stays one. */
+      render: Extract<DiagramCpRender, { mode: 'folded-flat' }> | null;
     } & AppliedLayerOrder)
   | { verb: 'apply-view'; view: DiagramCpRender }
   /**
@@ -144,10 +161,13 @@ export type LinkedPoseResult =
       /** For a 3D fold: what the live view draws. */
       spatial?: SpatialHold;
       /**
-       * For a flat fold drawn in the step's layer order (H7): the record of
-       * the order it shows, its summary, and whether this pose restored it.
+       * For a flat fold drawn in the step's layer order (H7), or a simulation
+       * of one: the record of the order it shows, its summary, and whether
+       * this pose restored it.
        */
       layerOrder?: FlatFoldState['layerOrder'];
+      /** For a simulation given an order the dialog applied: what its finished fold stacks in it. */
+      foldedOrder?: StepFoldedOrder;
       /**
        * For a flat pose the step started afresh: what it was offered to carry
        * from, and how the carry went (`poseCarry.ts`).
@@ -203,6 +223,8 @@ export interface LinkedPoseInput extends SimulatedStills {
    * null, the kernel's own enumeration, as always.
    */
   layerOrder?: HeldLayerOrder | null;
+  /** The finished fold's layers as last read for the live view, which draws what a `simulate` saves. */
+  foldedOrder?: StepFoldedOrder | null;
   /**
    * The step before's page (`poseCarryFor`), asked only when the step starts
    * its flat pose afresh — shown Folded with no folded pose of its own or
@@ -239,6 +261,7 @@ export async function poseLinkedStep(
     simulateShape,
     spreadStart = DEFAULT_SPREAD_STARTS,
     layerOrder = null,
+    foldedOrder: lastRead = null,
     carry,
     signal,
   }: LinkedPoseInput,
@@ -390,16 +413,30 @@ export async function poseLinkedStep(
     return folded(target.mode === 'folded-flat' ? target.rotationDeg : 0);
   };
 
+  /** The step shown Simulated: as it is, or as Show as brings it back. */
+  const asSimulated = renderToShowAs({ render, remembered }, 'simulated');
+
+  /** The step's layer order, if it keeps one, with a simulated picture drawn in it. */
+  const drawnIn = (read: StepFoldedOrder | null): { layerOrder?: FlatFoldState['layerOrder'] } => {
+    const order = layerOrderDrawnIn(layerOrder?.order ?? null, read);
+    if (!order || read?.kind !== 'order') return {};
+    return { layerOrder: { order, attention: read.attention ?? null, fresh: true } };
+  };
+
   /**
    * The simulator's model from a camera: flat, the one fold % a picture is
    * taken at outside Pose, unless Pose's live solver is handed in (D19), with
-   * the positions it drew from.
+   * the positions it drew from. Folded layer order is as the live view says,
+   * else as the step has it.
    */
   const simulated = async (
     view: DiagramSimulatedView,
-    foldPercent = 0,
-    still = flatStill(simulateFlat, creases),
-    shape?: DiagramSavedShape
+    {
+      foldPercent = 0,
+      still = flatStill(simulateFlat, creases),
+      foldedOrder = asSimulated.mode === 'simulated' && asSimulated.foldedOrder === true,
+      shape,
+    }: Partial<Extract<LinkedPoseRequest, { verb: 'simulate' }>> = {}
   ): Promise<LinkedPoseResult> => {
     const picture = await captureSimulated(still, view, style);
     if (!picture) return { status: 'unavailable' };
@@ -407,33 +444,92 @@ export async function poseLinkedStep(
       mode: 'simulated',
       foldPercent,
       view,
+      ...(foldedOrder ? { foldedOrder: true as const } : {}),
       ...(shape ? { shape } : {}),
     };
-    return { status: 'posed', render, picture, noLayerOrder: false };
+    return {
+      status: 'posed',
+      render,
+      picture,
+      noLayerOrder: false,
+      ...(foldedOrder ? drawnIn(lastRead) : {}),
+    };
   };
 
   /**
    * The simulator's model from another step's camera with no live solver up,
-   * in the positions the step keeps (`recaptureSimulated`), which stay with
-   * it: with one up, Pose turns that and saves it (`openSimulatorOf`).
+   * in the positions the step keeps and the layer order it is set to
+   * (`recaptureSimulated`), which stay with it: with one up, Pose turns that
+   * and saves it (`openSimulatorOf`).
    */
   const simulatedKept = async (posed: DiagramSimulatedRender): Promise<LinkedPoseResult> => {
     const stills = { simulateFlat, simulateShape };
-    const picture = await recaptureSimulated(stills, creases, posed, style);
+    const order = redrawnInFoldedOrder(posed)
+      ? (lastRead ??
+        (await readFinishedFold(session, {
+          document,
+          lineIds: creases.foldLineIds,
+          startingFace,
+          foldCase: finishedFoldCase({ render, remembered }),
+          layerOrder,
+        })))
+      : null;
+    const picture = await recaptureSimulated(stills, creases, posed, order, style);
     if (picture === 'not-kept') return simulatedViewRefused(posed);
     return picture
-      ? { status: 'posed', render: posed, picture, noLayerOrder: false }
+      ? { status: 'posed', render: posed, picture, noLayerOrder: false, ...drawnIn(order) }
       : { status: 'unavailable' };
+  };
+
+  /**
+   * The step shown Simulated, given the order the dialog applied: only its
+   * layers change, in the positions it keeps. By depth, where Folded layer
+   * order went off while the dialog opened, it has the order for when it is on.
+   */
+  const simulatedReordered = async (
+    posed: DiagramSimulatedRender,
+    applied: AppliedLayerOrder
+  ): Promise<LinkedPoseResult> => {
+    try {
+      const folded = await session.flatWithOrder(document, creases.foldLineIds, 'front', applied);
+      if (!folded) return { status: 'order-refused' };
+      const { layerOrder: shown } = folded;
+      const foldedOrder = stepFoldedOrderOf(await session.flatPaperScene(), shown?.attention);
+      if (foldedOrder.kind !== 'order') return { status: 'order-refused' };
+      const stills = { simulateFlat, simulateShape };
+      const drawnInIt = redrawnInFoldedOrder(posed) ? foldedOrder : null;
+      const picture = await recaptureSimulated(stills, creases, posed, drawnInIt, style);
+      if (!picture || picture === 'not-kept') return { status: 'order-refused' };
+      return {
+        status: 'posed',
+        render: posed,
+        picture,
+        noLayerOrder: false,
+        foldedOrder,
+        ...(shown ? { layerOrder: shown } : {}),
+      };
+    } finally {
+      // Nothing folded to keep: the simulator has its own model.
+      session.dispose();
+    }
   };
 
   if (request.verb === 'simulate') {
     // Nothing folded to keep: the simulator has its own model.
     session.dispose();
-    return simulated(request.view, request.foldPercent, request.still, request.shape);
+    const { foldPercent, view, shape, drawnIn: inOrder } = request;
+    // Drawn in an order the step has had replaced since, by an Apply or its undo: drawn again in its own.
+    if (inOrder && shape && !(lastRead?.kind === 'order' && lastRead.order === inOrder))
+      return simulatedKept({ mode: 'simulated', foldPercent, view, foldedOrder: true, shape });
+    return simulated(view, request);
   }
   if (request.verb === 'layer-order') {
     // A flat fold's, in the pose it was opened on: creases that fold in 3D now cannot take it.
     if (spatialRoute) return { status: 'order-refused' };
+    if (!request.render) {
+      if (render.mode !== 'simulated') return { status: 'order-refused' };
+      return simulatedReordered(render, { applied: request.applied, frame: request.frame });
+    }
     const { side, rotationDeg, foldCase, spread } = request.render;
     return flat(
       { side, rotationDeg, foldCase, ...(spread ? { spread } : {}) },
@@ -474,8 +570,7 @@ export async function poseLinkedStep(
   if (verb === 'show-simulated') {
     // Nothing folded to keep: the simulator has its own model.
     session.dispose();
-    const target = renderToShowAs({ render, remembered }, 'simulated');
-    return simulated(target.mode === 'simulated' ? target.view : DEFAULT_SIMULATED_VIEW);
+    return simulated(asSimulated.mode === 'simulated' ? asSimulated.view : DEFAULT_SIMULATED_VIEW);
   }
   if (verb === 'show-crease-pattern') {
     // Nothing folded to keep: let the kernel have its memory back.

@@ -56,6 +56,23 @@ describe('pickFacesInFrame', () => {
     expect(pickFacesInFrame(positions, topology, camera, true, point)).toEqual([7]);
   });
 
+  it('takes the layer the finished fold has on top, where the drawing goes by one', () => {
+    // The square behind over the one in front, both front up and seen from above.
+    const folded: PickTopology = {
+      ...topology,
+      foldedOrder: {
+        faces: new Int32Array([0, 0, 1, 1]),
+        frontUp: new Uint8Array([1, 1]),
+        pairs: new Uint32Array([1, 0]),
+        largest: new Uint32Array([0, 2]),
+      },
+    };
+    const point = query({ kind: 'point', x: 200, y: 200 });
+    const box = query({ kind: 'box', left: 150, top: 150, right: 250, bottom: 250 }, 'visible');
+    expect(pickFacesInFrame(positions, folded, camera, true, point)).toEqual([9]);
+    expect(pickFacesInFrame(positions, folded, camera, true, box)).toEqual([9]);
+  });
+
   it('answers nothing for a press off the model', () => {
     expect(
       pickFacesInFrame(positions, topology, camera, true, query({ kind: 'point', x: 5, y: 5 }))

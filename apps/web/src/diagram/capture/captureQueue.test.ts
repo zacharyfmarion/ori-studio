@@ -388,4 +388,28 @@ describe('Refresh all, offline (layer order H7)', () => {
     );
     expect(flagged).toHaveLength(0);
   });
+
+  it('refreshes a constrained step shown as its crease pattern after one: drawn, it asks for no order', async () => {
+    vi.stubGlobal('Worker', OfflineWorker);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    registerWorkerFailureSink(vi.fn());
+    const folded = await link(left, FLAT);
+    const drawn = await link(left);
+    for (const stepId of [folded, drawn])
+      useWorkspaceStore.setState({
+        diagram: setLinkedLayerOrder(state().diagram!, stepId, stepLayerOrderJson()),
+      });
+    const before = stepsIn(state().diagram!);
+    openDocument(edited());
+
+    expect(await refreshAllDiagramSteps()).toBe(1);
+    expect(toasts.error).toHaveBeenCalledExactlyOnceWith(
+      'Layer order couldn’t load, so 1 step wasn’t changed. Reload Ori Studio to try again.',
+      { action: expect.objectContaining({ label: 'Reload' }) }
+    );
+    const after = stepsIn(state().diagram!);
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]!.source).toMatchObject({ layerOrder: stepLayerOrderJson() });
+    expect(after[1]!.picture).not.toEqual(before[1]!.picture);
+  });
 });

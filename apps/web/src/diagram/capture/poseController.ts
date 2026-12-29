@@ -43,6 +43,7 @@ import type { LayerOrderRequestSurface } from '../../lib/layerOrder/layerOrderRe
 import { layerOrderRecordToSource } from '../../lib/layerOrder/paperFrame';
 import { APPLY_VIEW_LABEL } from './applyView';
 import { captureCreasePattern, captureModel, withSheetPaper } from './captureFolded';
+import { storableScene } from './captureGeometry';
 import {
   LayerOrderNotShownError,
   layerOrderDigestOf,
@@ -58,6 +59,8 @@ import {
   ownsPattern,
   spreadStartsFor,
   stepById,
+  withRememberedPoses,
+  withStepLight,
   type DiagramCpRender,
   type DiagramCpSource,
   type DiagramDocument,
@@ -67,6 +70,7 @@ import {
 } from '../document/diagramDocument';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import type { PaperLight } from '../../lib/paper/paperStyle';
+import type { SheetFoldedOrder } from '../../simulator/foldedOrderMatch';
 import { storedCpSource } from '../document/diagramFile';
 import { fingerprintRule } from '../../cp-workspace/regions/regionIdentity';
 import {
@@ -87,8 +91,10 @@ import {
 import { creasesThumbnail } from './captureThumbnail';
 import { stepPatternStatus, type DiagramLinkStatus } from './linkStatus';
 import { lightingChanged } from '../pictures/lighting';
+import { showsScene } from '../pictures/storedScene';
 import { poseLinkedStep, type FlatSolutions, type LinkedPoseRequest } from './linkedPose';
 import { foldOfScene, poseCarryFor, type PaperMap, type PoseCarryLookup } from './poseCarry';
+import { finishedFoldCase, readFinishedFold, type StepFoldedOrder } from './stepFoldedOrder';
 import { createPosePatterns } from './posePatterns';
 import type { DiagramPattern } from './patternSource';
 import { CaptureEngineLostError } from './engineLoss';
@@ -101,7 +107,7 @@ import {
   trackStepLayerOrderAttention,
 } from './stepCaptureActions';
 import { beginStepSolutionStep, dropStepSolutionCursor } from './stepSolutionCursor';
-import { shapeHandOf } from './simulatedShape';
+import { shapeHandOf, shownInFoldedOrder } from './simulatedShape';
 import { sheetOrigin, stepOwnHold } from './stepHold';
 import {
   APPLY_LAYER_ORDER_LABEL,
@@ -360,11 +366,27 @@ export interface SimulatedSave {
   view: DiagramSimulatedView;
   capture: Promise<SimulatedCapture | null>;
   /**
+   * Whether the view draws the paper in its finished fold's layer order, which
+   * the step then keeps (`implementation-plans/simulated-folded-order.md`).
+   * Absent, as the step has it.
+   */
+  foldedOrder?: boolean;
+  /**
    * A light the save was drawn in, given to the step with its picture as one
    * undo step "Change light" (D7): null for the diagram's. Absent, the
    * step's own as it is.
    */
   light?: PaperLight | null;
+  /** Counted by the switch that asked for it, not as a pose too. */
+  counted?: boolean;
+  /** The layer order the picture is drawn in, where it is in one: the step may have another once it lands. */
+  drawnIn?: SheetFoldedOrder;
+  /**
+   * The step's picture, for a view nobody touched, drawn again in case an
+   * earlier build drew it: saved only where the step still has it and it
+   * comes out otherwise.
+   */
+  replaces?: DiagramScenePicture;
   /**
    * The view is another step's, given by Copy view from's Apply, whose undo
    * step the save is, "Apply view", with any light given.
@@ -385,13 +407,15 @@ interface WaitingSave {
  * the model, or the light or the view it gives the step, an undo step named
  * for it and counted by the row that gives it (D11).
  */
-function savedAs({ light, viewApplied, turned }: SimulatedSave): PoseOptions | undefined {
-  if (light === undefined && !viewApplied) return turned ? { turned } : undefined;
-  return {
-    label: viewApplied ? APPLY_VIEW_LABEL : CHANGE_LIGHT_LABEL,
-    tracked: false,
-    ...(light !== undefined ? { light } : {}),
-  };
+function savedAs(
+  stepId: string,
+  { light, viewApplied, turned, counted }: SimulatedSave
+): PoseOptions {
+  // A light the step has by now came with the save before this one.
+  const lit = light !== undefined && changesLight(stepId, light) ? { light } : {};
+  if (viewApplied) return { label: APPLY_VIEW_LABEL, tracked: false, ...lit };
+  if ('light' in lit) return { label: CHANGE_LIGHT_LABEL, tracked: false, ...lit };
+  return { tracked: !counted, ...(turned ? { turned } : {}) };
 }
 
 /** The model as the simulator held it: its picture, and the positions it was drawn from. */
@@ -486,6 +510,24 @@ export function linkedFoldKey(
 }
 
 /**
+ * Which finished flat fold a step has: its creases and its own layer order
+ * ({@link linkedFoldKey}), or with none of its own, which of the kernel's.
+ */
+export function finishedFoldKey(stepId: string, source: DiagramCpSource): string {
+  return `${linkedFoldKey(stepId, source)}:${finishedFoldCase(source)}`;
+}
+
+/** A finished fold's layers as read, and the fold they were read for ({@link finishedFoldKey}). */
+interface OrderRead {
+  key: string;
+  document: OristudioCpDocumentSnapshot;
+  answer: StepFoldedOrder;
+}
+
+/** How many of them Pose keeps: the step's, and those an undo or two goes back to. */
+const ORDERS_KEPT = 4;
+
+/**
  * Pose for one step that shows a crease pattern, Edit's or its own (D4, D5),
  * bound to the store: each verb captured and committed as one undo step, as an
  * upload's pose verbs are, so there is never a pose waiting to be captured and
@@ -539,7 +581,9 @@ export interface PoseController {
    * its positions, as one undo step, unless it is the very picture and
    * positions the step already has. One at a time, the newest waiting. Nothing
    * for a step no longer shown Simulated: the save was of a view it has left.
-   * What it came to; null for one that a newer save or an undo took the place of.
+   * What it came to; null where there was nothing of its to commit: a newer
+   * save or an undo took its place, a capture it waited for changed the step,
+   * or a picture drawn again came out the same.
    */
   simulate: (save: SimulatedSave) => Promise<DiagramCaptureOutcome | null>;
   /**
@@ -547,7 +591,8 @@ export interface PoseController {
    * and, for a view `untouched` since it opened on the step's own positions —
    * the step as it is — its picture is out of date (its pattern changed, or
    * another light). Asked before the simulator is asked for a picture, so
-   * leaving Pose with nothing to save costs the worker nothing.
+   * leaving Pose with nothing to save costs the worker nothing, unless an
+   * earlier build may have drawn the step's (`SimulatedSave.replaces`).
    */
   wantsSave: (untouched: boolean) => boolean;
   /** Fold a step shown in 3D for its live view. */
@@ -608,6 +653,15 @@ export interface PoseController {
    */
   heldFlatFold: () => Promise<PaperMap | null>;
   /**
+   * The layers of the finished flat fold of a step shown Simulated, in the
+   * order it would be shown Folded in, or why there are none
+   * (`implementation-plans/simulated-folded-order.md`): a capture with nothing
+   * to commit, after any capture of the step still running, and folded once
+   * for the same creases and order. `signal` lets go of it, and stops its fold:
+   * null then, and for a step no longer shown Simulated.
+   */
+  foldedOrder: (signal: AbortSignal) => Promise<StepFoldedOrder | null>;
+  /**
    * Open the Layer order dialog on the step's flat fold, as Pose holds it
    * (H8), and commit an Apply: Edit order… and the Step pane's Edit… on the
    * flat fold the step shows; `review`, its flag's Review… (D14), on the flat
@@ -625,7 +679,9 @@ export interface PoseController {
    * still pin, pressed with `armHold` (the Held face row's Pick); an Apply
    * after it moved ends the preview and holds the face picked for this step
    * alone, as a capture outside Pose (`applyHeldToStep`), on whose new hold
-   * Pose folds from then on. Whether it applied an order.
+   * Pose folds from then on. On a step shown Simulated in its folded order it
+   * has no pin, and an Apply leaves the step Simulated, only its layers
+   * changed. Whether it applied an order.
    */
   editLayerOrder: (
     via?: DiagramStepLayerOrderVia,
@@ -633,9 +689,10 @@ export interface PoseController {
     options?: StepLayerOrderOptions
   ) => Promise<boolean>;
   /**
-   * An undo or redo: stop what is still folding for a source the step no
+   * An undo or redo: stop what this is still folding for a source the step no
    * longer has, and let go of a held fold in a layer order the step's record
-   * no longer has (H8).
+   * no longer has (H8). A capture begun outside Pose is its own guard's: a
+   * stop would end the run it may be part of, whatever was undone.
    */
   historyMoved: () => void;
   /** Edit's crease pattern replaced: its handle went with it. Nothing to a step that owns its pattern. */
@@ -674,6 +731,12 @@ export function stepCaptureOver(stepId: string): Promise<void> {
   });
 }
 
+/**
+ * The simulator's saves still landing, by step: the one a step is left with
+ * lands after its controller has gone, when the step may be open again.
+ */
+const landingSaves = new Map<string, Promise<void>>();
+
 export function createPoseController(
   stepId: string,
   listener: PoseControllerListener
@@ -689,12 +752,28 @@ export function createPoseController(
   let orbitRun: { orbit: WaitingOrbit; stop: AbortController } | null = null;
   /** The simulator's saves: the one being committed, and the newest waiting for it. */
   let simulating: Promise<void> | null = null;
+  /** An order being applied to the simulation, which lands though Pose is left, as its saves do. */
+  let applying: Promise<unknown> | null = null;
   let nextSave: WaitingSave | null = null;
-  /** Commit a save on the step as it is now, its picture and positions once the simulator has read them. */
+  /**
+   * Commit a save on the step as it is now, its picture and positions once the
+   * simulator has read them. Null where there is nothing of its to commit: a
+   * picture drawn again that came out the same, or a view the step has moved on from.
+   */
   const commitSave = async (save: SimulatedSave): Promise<DiagramCaptureOutcome | null> => {
+    const moves = historyMoves;
+    const taken = stepRevision(stepId);
     const captured = await save.capture;
     const scene = captured?.scene ?? null;
     const shape = captured?.shape;
+    if (save.replaces && !replacesPicture(stepId, save.replaces, scene)) return null;
+    const revision = stepRevision(stepId);
+    while (busy()) await captureOver();
+    const now = stepRevision(stepId);
+    // Of the view before an undo took the step back, or before a capture it waited for changed it: but for
+    // an order applied, which leaves the pose as it was.
+    if ((historyMoves !== moves && now !== taken) || (now !== revision && now !== reorderedAt))
+      return null;
     return run(
       {
         verb: 'simulate',
@@ -702,8 +781,10 @@ export function createPoseController(
         view: save.view,
         still: async () => scene,
         ...(shape ? { shape } : {}),
+        ...(save.foldedOrder !== undefined ? { foldedOrder: save.foldedOrder } : {}),
+        ...(save.drawnIn ? { drawnIn: save.drawnIn } : {}),
       },
-      savedAs(save)
+      savedAs(stepId, save)
     );
   };
   /** Have `save` wait next, or none: the one that was waiting comes to nothing. */
@@ -729,6 +810,8 @@ export function createPoseController(
   let previews = 0;
   /** Gone with its detail: nothing folds or commits for it again. */
   let disposed = false;
+  /** Pose is left, though it is not disposed until what is on its way has landed. */
+  let leaving = false;
   /** A fold held for a preview, while it folds. */
   let holding: Promise<unknown> | null = null;
   /** This controller's own capture in flight: a spread commit waits for it rather than being refused as busy. */
@@ -753,6 +836,24 @@ export function createPoseController(
     creases: StepCreases;
   } | null = null;
   let readingTurnCreases: Promise<unknown> | null = null;
+  /**
+   * The finished fold's layers as read, and what they were read for ({@link readFoldedOrder}), the
+   * newest first: a few, so an Apply undone or redone shows the order it goes back to at once.
+   */
+  let ordersRead: OrderRead[] = [];
+  /**
+   * The step's revision as an order applied to its simulation left it, until
+   * another pose lands: a save that waited for the Apply is of its pose still.
+   */
+  let reorderedAt: number | undefined;
+  /**
+   * The revision an order from the open dialog goes on: the one the dialog was
+   * opened on, or the one a simulation's saves have left since, which go on
+   * under it — a pin, once the paper rests.
+   */
+  let appliesOnto: number | undefined;
+  /** The undos and redos heard, each of which stops a fold that is running. */
+  let historyMoves = 0;
   const patterns = createPosePatterns(
     store,
     () => currentLinkedSource(stepId),
@@ -772,23 +873,36 @@ export function createPoseController(
       })
   );
 
+  /** The step is being captured, here or outside Pose: what begins now is refused as busy. */
+  const busy = () => own !== null || Object.hasOwn(store.get().diagramCaptures, stepId);
+  /** What it is captured for now is over. Another can begin as that ends: waited for `while (busy())`. */
+  const captureOver = async () => {
+    await own;
+    await stepCaptureOver(stepId);
+  };
+
   /**
    * Run kernel work as this step's capture: marked capturing, its fold
    * stoppable. Only a capture that began is this controller's own — one
    * refused as busy leaves `own` to the capture that is running. `label`
    * names the undo step a fold not drawn in the step's layer order leaves
-   * (`keepLayerOrder`): the verb's own, "Adjust pose" unless said.
+   * (`keepLayerOrder`): the verb's own, "Adjust pose" unless said. `reads`
+   * is work that commits nothing, which a read-only diagram's step can do.
    */
   const capturing = <T>(
     work: (begun: StepCaptureStart, linked: DiagramCpSource) => Promise<T>,
-    blocksPose = false,
-    label = POSE_LABEL,
-    light?: PaperLight | null
+    {
+      blocksPose = false,
+      label = POSE_LABEL,
+      light,
+      reads = false,
+    }: { blocksPose?: boolean; label?: string; light?: PaperLight | null; reads?: boolean } = {}
   ): Promise<T | DiagramCaptureOutcome | null> => {
     if (disposed) return Promise.resolve(null);
     const linked = currentLinkedSource(stepId);
     if (!linked) return Promise.resolve(null);
-    const begun = beginStepCapture(store, stepId, blocksPose, light, patterns.captureFrom(linked));
+    const from = patterns.captureFrom(linked);
+    const begun = beginStepCapture(store, stepId, blocksPose, light, from, reads);
     if ('status' in begun) return Promise.resolve(begun);
     const task = (async (): Promise<T | DiagramCaptureOutcome | null> => {
       start = begun;
@@ -826,6 +940,7 @@ export function createPoseController(
     endPreview();
     nextTurn = null;
     turnCreases = null;
+    ordersRead = [];
     endTurn();
   };
 
@@ -890,6 +1005,57 @@ export function createPoseController(
    */
   const leftUnseen = (begun: StepCaptureStart) => disposed && begun.pattern.id !== null;
 
+  /** The finished fold's layers, if they were read for the step as it is. */
+  const orderReadFor = (linked: DiagramCpSource, document: OristudioCpDocumentSnapshot) => {
+    const key = finishedFoldKey(stepId, linked);
+    const read = ordersRead.find((entry) => entry.key === key && entry.document === document);
+    return read?.answer ?? null;
+  };
+  const keepOrderRead = (
+    linked: DiagramCpSource,
+    document: OristudioCpDocumentSnapshot,
+    answer: StepFoldedOrder
+  ) => {
+    const key = finishedFoldKey(stepId, linked);
+    const others = ordersRead.filter((entry) => entry.key !== key);
+    ordersRead = [{ key, document, answer }, ...others].slice(0, ORDERS_KEPT);
+  };
+
+  /** What the finished fold of a step shown Simulated stacks, inside a capture: folded once for each fold it has. */
+  const readFoldedOrder = async (
+    begun: StepCaptureStart,
+    linked: DiagramCpSource,
+    signal: AbortSignal
+  ): Promise<StepFoldedOrder | null> => {
+    if (linked.render.mode !== 'simulated') return null;
+    const { document, choice } = await creasesFor(begun, linked);
+    if (choice.status !== 'found') return { kind: 'no-order', why: 'unread' };
+    const { creases } = choice;
+    const known = orderReadFor(linked, document);
+    if (known) return known;
+    const startingFace = await faceFor(begun, linked, creases);
+    if (signal.aborted || leftUnseen(begun)) return null;
+    try {
+      const answer = await begun.pattern.whileAlive(
+        readFinishedFold(patterns.session, {
+          document,
+          lineIds: creases.foldLineIds,
+          startingFace,
+          foldCase: finishedFoldCase(linked),
+          layerOrder: heldLayerOrderOf(linked),
+        })
+      );
+      keepOrderRead(linked, document, answer);
+      return answer;
+    } catch (error) {
+      // Not to be shown in its own order: the step keeps its picture and its record as they are.
+      // Stopped, which an undo does too, it is no answer: `foldedOrder` asks again after an undo.
+      if (error instanceof LayerOrderNotShownError && error.why)
+        return { kind: 'no-order', why: 'unread' };
+      throw error;
+    }
+  };
+
   /**
    * Pose the step from these creases of this pattern, inside a capture, and
    * commit what it draws as one undo step: what every pose comes to once its
@@ -920,6 +1086,7 @@ export function createPoseController(
           simulateShape: begun.pattern.simulateShape,
           spreadStart: spreadStartsOf(stepId),
           layerOrder: heldLayerOrderOf(linked),
+          foldedOrder: orderReadFor(linked, document),
           carry: () => poseCarryOf(stepId),
           ...(options.signal ? { signal: options.signal } : {}),
         },
@@ -945,6 +1112,15 @@ export function createPoseController(
       );
     if (!committed) return { status: 'discarded' };
     options.landed?.(source);
+    const revision = stepRevision(stepId);
+    reorderedAt = result.foldedOrder ? revision : undefined;
+    if (request.verb === 'simulate' && appliesOnto === begun.guard.revision) appliesOnto = revision;
+    // What the finished fold stacks, under the record the step has now: one applied, or its own, which a
+    // save can leave needing a look.
+    const stacks =
+      result.foldedOrder ??
+      (result.render.mode === 'simulated' ? orderReadFor(linked, document) : null);
+    if (stacks) keepOrderRead(withRememberedPoses(linked, source), document, stacks);
     if (
       committed.changed &&
       options.tracked !== false &&
@@ -1020,9 +1196,14 @@ export function createPoseController(
           throw error;
         }
       },
-      poseCaptureBlocksViewport(request.verb),
-      options.label,
-      options.light
+      {
+        blocksPose:
+          poseCaptureBlocksViewport(request.verb) &&
+          // A simulation given another order stays up, and is drawn in it once the step has it.
+          !(request.verb === 'layer-order' && !request.render),
+        label: options.label,
+        light: options.light,
+      }
     );
     // A drag begun while this verb captured was drawn over the spread before
     // it: drawn again over the one it left, or taken down if that has none.
@@ -1227,10 +1408,15 @@ export function createPoseController(
   ): Promise<boolean> => {
     endPreview();
     endTurn();
+    /** Opened on a simulation in its folded order, which stays one whatever its switch does meanwhile. */
+    let ofSimulation = false;
     const opening = await capturing(
       async (begun, linked): Promise<StepLayerOrderOpening | DiagramCaptureOutcome | 'spatial'> => {
-        // Edit… is a flat fold's (D13); Review… opens on the flat fold the step would show (D14).
-        if (via === 'edit' && linked.render.mode !== 'folded-flat') return { status: 'discarded' };
+        // Edit… is a flat fold's (D13), or a simulation's drawn in one's order; Review… opens on the
+        // flat fold the step would show (D14).
+        ofSimulation = shownInFoldedOrder(linked.render);
+        if (via === 'edit' && linked.render.mode !== 'folded-flat' && !ofSimulation)
+          return { status: 'discarded' };
         const render = flatPoseOf(stepId, linked);
         if (!render) return { status: 'discarded' };
         const { document, choice } = await creasesFor(begun, linked);
@@ -1254,7 +1440,8 @@ export function createPoseController(
             folded,
             stepLayerOrderOf(linked.layerOrder),
             layerOrderRegionOf(document, choice.creases),
-            stepLayerOrderHold(linked, sheetOrigin(choice.creases), armHold)
+            // No face holds a simulation.
+            ofSimulation ? null : stepLayerOrderHold(linked, sheetOrigin(choice.creases), armHold)
           ),
           frame: folded.frame,
           render,
@@ -1272,7 +1459,8 @@ export function createPoseController(
       return false;
     }
     // An undo or a capture moved the step while it was read: the dialog would open on what it no longer is.
-    if (disposed || !stillOpenedOn(stepId, opening.guard)) return false;
+    if (leaving || !stillOpenedOn(stepId, opening.guard)) return false;
+    appliesOnto = opening.guard.revision;
     // The capture is over before the dialog opens: nothing is held busy while it is up.
     const outcome = await openLayerOrderDialog(opening.request);
     // Only turned: Rotate's own verb, on the flat fold the step shows; counted by the dialog, not as a pose.
@@ -1294,11 +1482,21 @@ export function createPoseController(
     }
     // One undo step, named as the Step pane's Apply names it, turned as the dialog left it; counted by the
     // dialog, not as a pose.
-    const render = turnedFlatRender(opening.render, outcome.turnDeg);
-    const applied = await pose(
-      { verb: 'layer-order', applied: outcome.applied, frame: opening.frame, render },
-      { tracked: false, opened: opening.guard, label: APPLY_LAYER_ORDER_LABEL }
-    );
+    const render = ofSimulation ? null : turnedFlatRender(opening.render, outcome.turnDeg);
+    const landing = (async () => {
+      while (busy()) await captureOver();
+      return pose(
+        { verb: 'layer-order', applied: outcome.applied, frame: opening.frame, render },
+        {
+          tracked: false,
+          opened: { ...opening.guard, revision: appliesOnto },
+          label: APPLY_LAYER_ORDER_LABEL,
+        }
+      );
+    })();
+    if (ofSimulation) applying = landing;
+    const applied = await landing;
+    applying = null;
     return applied?.status === 'captured';
   };
 
@@ -1631,8 +1829,10 @@ export function createPoseController(
           // One that threw is its asker's to hear of; the newest waiting is committed all the same.
           await committing.catch(() => undefined);
         }
+        if (landingSaves.get(stepId) === simulating) landingSaves.delete(stepId);
         simulating = null;
       })();
+      landingSaves.set(stepId, simulating);
       return landing;
     },
 
@@ -1764,6 +1964,31 @@ export function createPoseController(
       return read && 'faces' in read ? read : null;
     },
 
+    async foldedOrder(signal) {
+      const letGo = () => useWorkspaceStore.getState().stopDiagramCapture(stepId);
+      for (;;) {
+        // A save the step was just left with first, which a fold would hold up until its view is open again.
+        await landingSaves.get(stepId);
+        while (busy()) await captureOver();
+        if (signal.aborted) return null;
+        const moves = historyMoves;
+        const revision = stepRevision(stepId);
+        signal.addEventListener('abort', letGo);
+        const read = await capturing((begun, linked) => readFoldedOrder(begun, linked, signal), {
+          reads: true,
+        });
+        signal.removeEventListener('abort', letGo);
+        if (signal.aborted || read === null) return null;
+        if ('kind' in read) return read;
+        // Asked again where nobody stopped it: an undo ended the fold, or a change of the step did,
+        // which ends the fold of a pattern of its own.
+        const again =
+          (read.status === 'stopped' && historyMoves !== moves) ||
+          (read.status === 'discarded' && stepRevision(stepId) !== revision);
+        if (!again) return { kind: 'no-order', why: 'unread' };
+      }
+    },
+
     async prepareConnected() {
       // Switching from a legacy spread can still be committing its picture, and a capture outside Pose
       // can still be landing the source this view is for. Prepare it after both, instead of losing it as busy.
@@ -1851,16 +2076,15 @@ export function createPoseController(
     },
 
     historyMoved() {
+      historyMoves += 1;
       cancelOrbit();
       // A save still waiting is of the view before the undo.
       waitToSave(null);
-      useWorkspaceStore.getState().stopDiagramCapture(stepId);
-      // Heard before the undo or redo runs, which may be of another step: the
-      // slides waiting and the drag shown are of a pose it takes back only if
-      // it moves this step, as the slide being committed is (`committing`).
-      const revision = stepRevision(stepId);
-      queueMicrotask(() => {
-        if (disposed || stepRevision(stepId) === revision) return;
+      if (start) useWorkspaceStore.getState().stopDiagramCapture(stepId);
+      // The slides waiting and the drag shown are of a pose it takes back only
+      // if it moves this step, as the slide being committed is (`committing`).
+      afterHistoryMoves(stepId, () => {
+        if (disposed) return;
         waiting.clear();
         endPreview();
         nextTurn = null;
@@ -1892,10 +2116,11 @@ export function createPoseController(
         if (orbitTimer) clearTimeout(orbitTimer);
         orbitTimer = null;
       }
+      leaving = true;
       // Pose left: its simulator's save, asked for as it closed — which is as
       // the open step changes, when this controller goes — still lands.
-      if (orbitWaits || simulating) {
-        void Promise.all([orbitWaits ? drainOrbit() : null, simulating]).finally(dispose);
+      if (orbitWaits || simulating || applying) {
+        void Promise.all([orbitWaits ? drainOrbit() : null, simulating, applying]).finally(dispose);
       } else dispose();
     },
   };
@@ -1917,6 +2142,36 @@ function poseCarryOf(stepId: string): PoseCarryLookup {
 function stepRevision(stepId: string): number | undefined {
   const { diagram } = useWorkspaceStore.getState();
   return diagram ? stepById(diagram, stepId)?.revision : undefined;
+}
+
+/**
+ * Call `moved` if the undo or redo about to run moves `stepId`, once it has:
+ * an open session hears of one before it runs (`endOpenCanvasSessions`), and
+ * it may be of another step.
+ */
+export function afterHistoryMoves(stepId: string, moved: () => void): void {
+  const revision = stepRevision(stepId);
+  queueMicrotask(() => {
+    if (stepRevision(stepId) !== revision) moved();
+  });
+}
+
+/** Whether a scene drawn in place of this picture ({@link SimulatedSave}) is one to save. */
+function replacesPicture(
+  stepId: string,
+  picture: DiagramScenePicture,
+  scene: PaperScene | null
+): boolean {
+  const { diagram } = useWorkspaceStore.getState();
+  if (!scene || !diagram || stepById(diagram, stepId)?.picture !== picture) return false;
+  return !showsScene(picture, storableScene(scene));
+}
+
+/** Whether a light given the step — null, the diagram's — is another than it has. */
+function changesLight(stepId: string, light: PaperLight | null): boolean {
+  const { diagram } = useWorkspaceStore.getState();
+  const step = diagram ? stepById(diagram, stepId) : null;
+  return step !== null && withStepLight(step, light) !== step;
 }
 
 /** The step's source, if it is still in the diagram and shows a crease pattern, which this folds. */

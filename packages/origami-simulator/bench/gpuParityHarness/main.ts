@@ -2,12 +2,15 @@
 // each fixture with both the GPU solver and the reference solver and returns the
 // divergence, so the Playwright driver can assert on it. WebGL2 is unavailable
 // in Node, so this is the only place the GPU solver can actually be exercised.
+import { AUX_LINES_KEY } from '../../src/auxOverlay.js';
+import type { FoldedOrder } from '../../src/foldedOrder.js';
 import { prepareFoldModel } from '../../src/prepare.js';
 import { OrigamiModel } from '../../src/model.js';
+import { meshToPaperScene, type PaperLineItem } from '../../src/paperScene.js';
 import { ReferenceSolver } from '../../src/referenceSolver.js';
 import { WebglSolver } from '../../src/webgl/webglSolver.js';
-import { cameraUniforms, centroid, boundingRadius } from '../../src/webgl/camera.js';
-import type { RenderSettings } from '../../src/webgl/meshRenderer.js';
+import { boundingRadius, cameraUniforms, centroid, sheetExtent } from '../../src/webgl/camera.js';
+import { meshTopologyFor, type RenderSettings } from '../../src/webgl/meshRenderer.js';
 import { FIXTURES } from '../fixtures.js';
 import { createSolverShape, type SolverShape } from '../../src/solverBackend.js';
 import { POSE_REST_LENGTH_TOLERANCE } from '../../src/pull.js';
@@ -61,7 +64,32 @@ declare global {
     runRenderCheck: () => RenderCheckRow[];
     runPullParity: (foldPercent: number) => PullParityRow[];
     runShapeChecks: () => ShapeCheckRow[];
+    runHiddenLineChecks: () => HiddenLineRow[];
+    runLineAgreement: () => LineAgreementRow[];
   }
+}
+
+/** A live frame's lines against the saved picture's; see {@link runLineAgreement}. */
+interface LineAgreementRow {
+  paper: string;
+  view: string;
+  inOrder: boolean;
+  /** The pixels of line in the frame, those of them the picture has no line by, and those it alone has. */
+  ink: number;
+  stray: number;
+  missing: number;
+  error?: string;
+}
+
+/** The pixels of line that one pose of the covered paper shows; see {@link runHiddenLineChecks}. */
+interface HiddenLineRow {
+  pose: string;
+  /** With the cover out of the way. */
+  bare: number;
+  /** Under it, drawn by depth and in the order of the finished fold. */
+  byDepth: number;
+  inOrder: number;
+  error?: string;
 }
 
 /** One fixture's shape read and restore on the GPU; see {@link runShapeChecks}. */
@@ -906,6 +934,381 @@ window.runShapeChecks = () => {
         for (const solver of solvers) solver.dispose();
       }
       rows.push(row);
+    }
+  }
+  return rows;
+};
+
+/**
+ * Two papers either side of a valley, an old crease on the first, and a loose
+ * sheet to cover both with. Finished, the first lies on the second.
+ */
+const COVERED_PAPER: FoldDocument = {
+  vertices_coords: [
+    [0, 0],
+    [0, 1],
+    [-1, 0.5],
+    [1, 0.5],
+    [2, 0],
+    [3, 0],
+    [3, 1],
+    [2, 1],
+  ],
+  edges_vertices: [
+    [0, 1],
+    [1, 2],
+    [2, 0],
+    [0, 3],
+    [3, 1],
+    [4, 5],
+    [5, 6],
+    [6, 7],
+    [7, 4],
+  ],
+  edges_assignment: ['V', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B'],
+  faces_vertices: [
+    [0, 1, 2],
+    [1, 0, 3],
+    [4, 5, 6, 7],
+  ],
+  [AUX_LINES_KEY]: [
+    [
+      [-0.1, 0.3],
+      [-0.6, 0.5],
+    ],
+  ],
+};
+const COVERED_ORDER: FoldedOrder = {
+  // The loose sheet is two triangles.
+  faces: Int32Array.from([0, 1, 2, 2]),
+  frontUp: Uint8Array.from([1, 0, 1]),
+  pairs: Uint32Array.from([2, 0, 2, 1, 0, 1]),
+  largest: Uint32Array.from([0, 1, 2]),
+};
+
+/** Where a corner is, y toward an eye above, as the flat sheet lies for the camera at 0, 0. */
+type Corner = readonly [x: number, y: number, z: number];
+/** The loose sheet, from its height down its left side to that down its right. */
+const cover = (left: number, right: number): Corner[] => [
+  [-0.7, left, -0.7],
+  [0.7, right, -0.7],
+  [0.7, right, 0.7],
+  [-0.7, left, 0.7],
+];
+/** Both papers on the left of the valley, the one behind falling away steeply. */
+const FOLDED_OVER: Corner[] = [
+  [0, 0, -0.5],
+  [0, 0, 0.5],
+  [-0.5, -0.05, 0],
+  [-0.15, -0.6, 0],
+];
+/** Where the paper lies, for an eye above its middle. */
+const COVERED_POSES: Record<string, Corner[]> = {
+  // Mixed straight across the screen, the middle of the sheet would be 0.2 too far back.
+  'behind tilted paper': [
+    [0, -0.1, -0.3],
+    [0, -0.1, 0.3],
+    [-0.15, 0.07, 0],
+    [0.15, -0.27, 0],
+    ...cover(0.8, -0.8),
+  ],
+  'past both its papers': [...FOLDED_OVER, ...cover(0.1, 0.1)],
+  'by a sliver through the sheet': [
+    [0, 0, -0.5],
+    [0, 0, 0.5],
+    [-0.5, -0.05, 0],
+    [0.008, 0.6, 0],
+    ...cover(0.1, 0.1),
+  ],
+  'through the paper over it': [...FOLDED_OVER, ...cover(-0.03, -0.03)],
+  // The paper on the right falls away steeply, and is behind the sheet close by the line.
+  'in front of the sheet': [
+    [0, 0, -0.5],
+    [0, 0, 0.5],
+    [-0.5, -0.05, 0],
+    [0.15, -2, 0],
+    ...cover(-0.3, -0.3),
+  ],
+};
+const COVERED_SIZE = 256;
+
+/** The shape that has a model's nodes at these places. */
+function posedAs(model: OrigamiModel, nodes: readonly Corner[]): SolverShape {
+  const shape = createSolverShape(nodes.length, model.prepared.creaseParams.length);
+  shape.offsets.set(nodes.flat().map((at, i) => at - model.originalPositions[i]!));
+  return shape;
+}
+
+/** How much line shows of paper posed under a sheet that covers all of it. */
+window.runHiddenLineChecks = () =>
+  Object.entries(COVERED_POSES).map(([pose, corners]) => {
+    const row: HiddenLineRow = { pose, bare: 0, byDepth: 0, inOrder: 0 };
+    const canvas = document.createElement('canvas');
+    let solver: WebglSolver | null = null;
+    try {
+      const prepared = prepareFoldModel(COVERED_PAPER, { triangulate: true, auxLines: true });
+      const model = new OrigamiModel(prepared);
+      solver = new WebglSolver(canvas, model, { foldPercent: 0 });
+      const white: [number, number, number] = [1, 1, 1];
+      const ink: [number, number, number] = [0, 0, 0];
+      const settings: RenderSettings = {
+        ...RENDER_SETTINGS,
+        frontColor: white,
+        backColor: white,
+        background: white,
+        mountainColor: ink,
+        valleyColor: ink,
+        auxColor: ink,
+        showAux: true,
+        lighting: false,
+        // The papers' own borders run close by, and would be ink over ink.
+        edgeWidthPx: 0,
+        mountainWidthPx: 8,
+        valleyWidthPx: 8,
+        auxWidthPx: 6,
+      };
+      const above = { yaw: 0, pitch: 0, zoom: 1 };
+      const camera = cameraUniforms(above, [0, 0, 0], 1, COVERED_SIZE, COVERED_SIZE);
+      const lineShown = (posed: Corner[]) => {
+        solver!.writeShape(posedAs(model, posed), false);
+        const pixels = solver!.renderToImage(camera, settings, COVERED_SIZE, COVERED_SIZE);
+        let shown = 0;
+        for (let i = 0; i < pixels.length; i += 4) if (pixels[i]! < 128) shown += 1;
+        return shown;
+      };
+      row.bare = lineShown([...corners.slice(0, 4), ...cover(-0.9, -0.9)]);
+      row.byDepth = lineShown(corners);
+      solver.setFoldedOrder(COVERED_ORDER);
+      row.inOrder = lineShown(corners);
+    } catch (cause) {
+      row.error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      solver?.dispose();
+    }
+    return row;
+  });
+
+/** Paper of squares, posed with its layers passing through one another, and how a finished fold stacks them. */
+interface CrossedPaper {
+  fold: FoldDocument;
+  pose: Corner[];
+  order: FoldedOrder;
+}
+
+/** Squares that each lie on this many of the ones before them, every other one with its front up. */
+const stackedUp = (squares: number, on: number): FoldedOrder => ({
+  // Two triangles to a square.
+  faces: Int32Array.from({ length: 2 * squares }, (_, triangle) => triangle >> 1),
+  frontUp: Uint8Array.from({ length: squares }, (_, k) => 1 - (k % 2)),
+  pairs: Uint32Array.from(
+    Array.from({ length: squares }, (_, upper) =>
+      Array.from({ length: Math.min(on, upper) }, (_, below) => [upper, upper - 1 - below]).flat()
+    ).flat()
+  ),
+  largest: Uint32Array.from({ length: squares }, (_, k) => 2 * k),
+});
+
+/** How far each end or crease of a strip is off square, at its bottom and the other way at its top. */
+const PLEAT_LEANS = [0, 0.06, -0.09, 0.04, -0.05, 0.08, 0];
+const PLEATS = PLEAT_LEANS.length - 1;
+
+/** A strip folded to and fro, each of its ends and creases at a height of its own. */
+const pleated = (heights: readonly number[]): Omit<CrossedPaper, 'order'> => ({
+  fold: {
+    vertices_coords: [1, -1].flatMap((way, row) =>
+      PLEAT_LEANS.map((lean, k): [number, number] => [k + way * lean, row])
+    ),
+    // The creases and the two ends, then the bottom and the top.
+    edges_vertices: [
+      ...PLEAT_LEANS.map((_, k): [number, number] => [k, k + PLEATS + 1]),
+      ...[0, PLEATS + 1].flatMap((row) =>
+        PLEAT_LEANS.slice(1).map((_, k): [number, number] => [row + k, row + k + 1])
+      ),
+    ],
+    edges_assignment: [
+      ...PLEAT_LEANS.map((_, k) => (k % PLEATS === 0 ? 'B' : k % 2 ? 'V' : 'M')),
+      ...Array.from({ length: 2 * PLEATS }, () => 'B' as const),
+    ],
+    faces_vertices: PLEAT_LEANS.slice(1).map((_, k) => [k, k + 1, k + PLEATS + 2, k + PLEATS + 1]),
+    [AUX_LINES_KEY]: [
+      [
+        [0.15, 0.2],
+        [PLEATS - 0.2, 0.55],
+      ],
+      [
+        [0.3, 0.9],
+        [PLEATS - 0.1, 0.35],
+      ],
+    ],
+  },
+  pose: [1, -1].flatMap((way) =>
+    PLEAT_LEANS.map((lean, k): Corner => [
+      (k % 2 ? 0.5 : -0.5) + way * lean,
+      heights[k]! + 0.2 * way * lean,
+      -0.5 * way,
+    ])
+  ),
+});
+const PLEATED = pleated([0, 0.07, 0.02, 0.1, -0.03, 0.05, 0.08]);
+
+/** Loose papers of every size, each folded in half by an angle of its own and thrown on the ones before. */
+const heaped = (papers: number): CrossedPaper => {
+  const each = Array.from({ length: papers }, (_, k) => k);
+  /** A number of a paper's own, from 0 to 1. */
+  const own = (k: number, share: number) => (0.5 + k * share) % 1;
+  return {
+    fold: {
+      // Two squares either side of a crease.
+      vertices_coords: each.flatMap((k) =>
+        [0, 1].flatMap((y) => [0, 1, 2].map((x): [number, number] => [3 * k + x, y]))
+      ),
+      edges_vertices: each.flatMap((k) =>
+        [
+          [1, 4],
+          [0, 1],
+          [1, 2],
+          [2, 5],
+          [5, 4],
+          [4, 3],
+          [3, 0],
+        ].map(([a, b]): [number, number] => [6 * k + a!, 6 * k + b!])
+      ),
+      edges_assignment: each.flatMap(() => ['V', 'B', 'B', 'B', 'B', 'B', 'B'] as const),
+      faces_vertices: each.flatMap((k) =>
+        [
+          [0, 1, 4, 3],
+          [1, 2, 5, 4],
+        ].map((face) => face.map((corner) => 6 * k + corner))
+      ),
+    },
+    pose: each.flatMap((k) => {
+      const [size, turned, bent] = [0.3 + own(k, 0.62), 6.28 * own(k, 0.41), 3.14 * own(k, 0.73)];
+      const [x, z] = [own(k, 0.27) - 0.5, own(k, 0.57) - 0.5];
+      return [-1, 1].flatMap((along) =>
+        [-1, 0, 1].map((half): Corner => {
+          const across = half < 0 ? -1 : half * Math.cos(bent);
+          const [u, v] = [size * across, size * along];
+          return [
+            x + u * Math.cos(turned) - v * Math.sin(turned),
+            0.12 * k + (half > 0 ? size * Math.sin(bent) : 0) + 0.4 * (own(k, 0.31) - 0.5) * u,
+            z + u * Math.sin(turned) + v * Math.cos(turned),
+          ];
+        })
+      );
+    }),
+    order: stackedUp(2 * papers, 2 * papers),
+  };
+};
+
+const CROSSED_PAPERS: Record<string, CrossedPaper> = {
+  'a pleated strip': { ...PLEATED, order: stackedUp(PLEATS, PLEATS) },
+  // A layer can be covered by one that is itself under another, which its order says nothing of.
+  'a strip of neighbours': { ...PLEATED, order: stackedUp(PLEATS, 1) },
+  // The end that will be on top is still far below the other: the order is only true of layers at one end.
+  'a strip still open': {
+    ...pleated([1, 0.88, 0.97, 0.12, 0, 0.09, 0.02]),
+    order: stackedUp(PLEATS, PLEATS),
+  },
+  'a heap of papers': heaped(16),
+};
+const CROSSED_VIEWS: Record<string, [yaw: number, pitch: number]> = {
+  'from above': [0.4, -0.1],
+  'from below': [0.7, Math.PI - 0.3],
+  'on a slant': [Math.PI / 4, -0.955],
+  'along the creases': [1.4, -1.3],
+  'along the strip': [0.2, -1.2],
+  'almost edge on': [0.5, -1.52],
+};
+
+/**
+ * Whether a live frame draws the lines the saved picture does, where layers pass through one
+ * another: each frame's ink against its own picture's.
+ */
+window.runLineAgreement = () => {
+  const size = 512;
+  const pen = 4;
+  const page = document.createElement('canvas');
+  page.width = page.height = size;
+  const context = page.getContext('2d', { willReadFrequently: true })!;
+  /** The pixels a picture's lines cover, each drawn so wide and this much longer at both ends. */
+  const inked = (lines: readonly PaperLineItem[], width: number, longer: number) => {
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, size, size);
+    context.lineWidth = width;
+    context.beginPath();
+    for (const { a, b } of lines) {
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const more = longer / Math.hypot(dx, dy);
+      if (more <= -0.5) continue;
+      context.moveTo(a[0] - more * dx, a[1] - more * dy);
+      context.lineTo(b[0] + more * dx, b[1] + more * dy);
+    }
+    context.stroke();
+    const { data } = context.getImageData(0, 0, size, size);
+    return (x: number, y: number) => data[4 * (size * y + x)]! < 128;
+  };
+  const white: [number, number, number] = [1, 1, 1];
+  const ink: [number, number, number] = [0, 0, 0];
+  const settings: RenderSettings = {
+    ...RENDER_SETTINGS,
+    frontColor: white,
+    backColor: white,
+    background: white,
+    mountainColor: ink,
+    valleyColor: ink,
+    borderColor: ink,
+    auxColor: ink,
+    showAux: true,
+    lighting: false,
+    edgeWidthPx: pen,
+    mountainWidthPx: pen,
+    valleyWidthPx: pen,
+    auxWidthPx: pen,
+  };
+
+  const rows: LineAgreementRow[] = [];
+  for (const [paper, { fold, pose, order }] of Object.entries(CROSSED_PAPERS)) {
+    let solver: WebglSolver | null = null;
+    try {
+      const prepared = prepareFoldModel(fold, { triangulate: true, auxLines: true });
+      const model = new OrigamiModel(prepared);
+      solver = new WebglSolver(document.createElement('canvas'), model, { foldPercent: 0 });
+      solver.writeShape(posedAs(model, pose), false);
+      const positions = Float32Array.from(pose.flat());
+      const center = centroid(positions);
+      const radius = boundingRadius(positions, center);
+      for (const [view, [yaw, pitch]] of Object.entries(CROSSED_VIEWS)) {
+        const camera = cameraUniforms({ yaw, pitch, zoom: 1.2 }, center, radius, size, size);
+        for (const inOrder of [false, true]) {
+          const row = { paper, view, inOrder, ink: 0, stray: 0, missing: 0 };
+          rows.push(row);
+          solver.setFoldedOrder(inOrder ? order : null);
+          const pixels = solver.renderToImage(camera, settings, size, size);
+          const { items } = meshToPaperScene(positions, meshTopologyFor(prepared), camera, {
+            sheet: sheetExtent(model.originalPositions),
+            ...(inOrder ? { foldedOrder: order } : {}),
+          });
+          const lines = items.filter(
+            (item): item is PaperLineItem => item.kind === 'line' && !item.hidden
+          );
+          const by = inked(lines, pen + 3, 1.5);
+          const within = inked(lines, pen - 2, -3);
+          for (let y = 0; y < size; y += 1) {
+            for (let x = 0; x < size; x += 1) {
+              // The rows of what GL reads back run up.
+              const drawn = pixels[4 * (size * (size - 1 - y) + x)]! < 128;
+              if (drawn) row.ink += 1;
+              if (drawn && !by(x, y)) row.stray += 1;
+              if (!drawn && within(x, y)) row.missing += 1;
+            }
+          }
+        }
+      }
+    } catch (cause) {
+      const error = cause instanceof Error ? cause.message : String(cause);
+      rows.push({ paper, view: 'none', inOrder: false, ink: 0, stray: 0, missing: 0, error });
+    } finally {
+      solver?.dispose();
     }
   }
   return rows;

@@ -21,7 +21,12 @@ import {
 } from '../../diagram/document/diagramDocument';
 import { cpStep, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
-import { keptPicture, type DiagramCaptureRequest } from './diagramCapture';
+import {
+  beginCaptureRun,
+  endStepCapture,
+  keptPicture,
+  type DiagramCaptureRequest,
+} from './diagramCapture';
 
 const bindings = vi.hoisted(() => ({
   runtime: null as CpCaptureRuntime | null,
@@ -156,6 +161,21 @@ describe('captureDiagramStep', () => {
     expect(state().diagramCaptures).toEqual({});
   });
 
+  it('writes nothing once stopped, though the kernel had folded by then and its picture was drawn', async () => {
+    const stepId = state().addDiagramStep()!;
+    const before = state().diagramHistory.past.length;
+    const fold = deferredFold();
+    const capturing = state().captureDiagramStep(stepId, flatRequest);
+    await fold.started;
+    // Too late for the kernel: it answers as though nobody had pressed it.
+    expect(state().stopDiagramCapture(stepId)).toBe(true);
+    fold.finish();
+    expect(await capturing).toEqual({ status: 'stopped' });
+    expect(stepsIn(state().diagram!)[0]!.source).toBeNull();
+    expect(state().diagramHistory.past).toHaveLength(before);
+    expect(state()).toMatchObject({ oristudioCpFoldRuns: {}, diagramCaptures: {} });
+  });
+
   it('drops what it captured when the step’s picture changed while it folded', async () => {
     const stepId = state().addDiagramStep()!;
     const fold = deferredFold();
@@ -247,6 +267,11 @@ describe('captureDiagramStep', () => {
     const stepId = stepsIn(state().diagram!)[0]!.id;
     useWorkspaceStore.setState({ diagramReadOnly: true });
     expect(await state().captureDiagramStep(stepId, linkRequest)).toEqual({ status: 'read-only' });
+    // Nor a run from anywhere else, but for one that only reads.
+    const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
+    expect(beginCaptureRun(store, stepId)).toEqual({ status: 'read-only' });
+    expect(beginCaptureRun(store, stepId, false, undefined, true)).not.toHaveProperty('status');
+    endStepCapture(store, stepId);
   });
 });
 

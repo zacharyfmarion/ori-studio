@@ -8,9 +8,12 @@ import {
   widestPenCssPx,
   type SimulatorCamera,
   type SimulatorFramePayload,
+  type SimulatorLoadOptions,
   type SimulatorShapeRead,
   type SimulatorWorkerApi,
 } from './simulatorSession';
+import type { SheetFoldedOrder, SheetFoldFace } from './foldedOrderMatch';
+import { framingOf } from './framingFollow';
 import type { SimulatorShape } from './simulatorShape';
 import { simulatorExportTarget } from './simulatorExportTarget';
 import { MAX_CONCURRENT_SIMULATIONS, MAX_LIVE_SIMULATOR_SESSIONS } from './simulatorLimits';
@@ -28,6 +31,7 @@ import { DEFAULT_PAPER_EXPORT_SETTINGS } from '../lib/paperExportSettings';
 import { simulatorRunConfig } from '../lib/simulatorRunConfig';
 import { DEFAULT_SIMULATOR_SETTINGS, simulatorMaterialOptions } from '../lib/simulatorSettings';
 import { paperPresetRows } from '../lib/paperPresetRows';
+import { insideEvenOdd } from '../cp-workspace/picking/polygonContains';
 import {
   createPaperExportSession,
   paintPaperExport,
@@ -691,11 +695,13 @@ describe('a Diagram step’s picture (flatScene, shapeScene, sessionCapture)', (
     for (let tick = 0; tick < 3; tick += 1) await session.tick({ token: info.token });
     const saved = session.sessionCapture({ ...still, token: info.token })!;
     if (typeof saved.shape === 'string') throw new Error(`expected a shape, got ${saved.shape}`);
-    expect(session.shapeScene(fold, saved.shape, still)).toEqual(saved.scene);
+    expect(session.shapeScene(fold, saved.shape, { ...still, foldedOrder: null })).toEqual(
+      saved.scene
+    );
 
     const other = { ...still, view: { yaw: -0.6, pitch: 0.4, zoom: 0.8 } };
     const turned = session.sessionCapture({ ...other, token: info.token })!.scene;
-    expect(session.shapeScene(fold, saved.shape, other)).toEqual(turned);
+    expect(session.shapeScene(fold, saved.shape, { ...other, foldedOrder: null })).toEqual(turned);
     expect(turned).not.toEqual(saved.scene);
     session.dispose();
   }, 30_000);
@@ -706,9 +712,11 @@ describe('a Diagram step’s picture (flatScene, shapeScene, sessionCapture)', (
     const info = session.load(fold, {});
     const { shape } = session.sessionCapture({ ...still, token: info.token })!;
     if (typeof shape === 'string') throw new Error(`expected a shape, got ${shape}`);
-    expect(session.shapeScene(miura(4, 4), shape, still)).toBe('mismatch');
+    expect(session.shapeScene(miura(4, 4), shape, { ...still, foldedOrder: null })).toBe(
+      'mismatch'
+    );
     const short = { ...shape, state: shape.state.slice(1) };
-    expect(session.shapeScene(fold, short, still)).toBe('mismatch');
+    expect(session.shapeScene(fold, short, { ...still, foldedOrder: null })).toBe('mismatch');
     session.dispose();
   });
 
@@ -1348,29 +1356,26 @@ describe('export snapshots', () => {
     session.dispose();
   }, 30_000);
 
-  it('builds with the style as the simulator draws it, and its widest pen', async () => {
+  it('builds in the style’s light, and the same whatever its pens', async () => {
     const session = createSimulatorSession();
     const info = session.load(miura(8, 8), {});
     session.setFoldPercent(95);
     await frame(session.settle(6000, {}));
     const id = session.beginExportSnapshot({ token: info.token })!;
     const scene = (style: PaperStyle) => session.exportScene(id, { style, markHidden: true });
-    // Folds drawn as edges at a mountain pen far wider than the valley's: the
-    // simulator's policy decides which pen the hidden test allows for.
-    const raw: PaperStyle = {
-      ...EXPORT_STYLE,
-      foldsAsEdges: true,
-      mountainFolds: { ...EXPORT_STYLE.mountainFolds, width: 6 },
-      valleyFolds: { ...EXPORT_STYLE.valleyFolds, width: 1 },
-    };
-    expect(scene(raw)).toEqual(scene(surfacePaperStyle(raw, PAPER_STYLE_POLICIES.simulator)));
+    const shown = scene(EXPORT_STYLE);
+    const { light } = EXPORT_STYLE;
+    expect(scene({ ...EXPORT_STYLE, light: { ...light, enabled: !light.enabled } })).not.toEqual(
+      shown
+    );
+    // What shows of a line is where no paper covers it, however wide it is drawn.
     const wide: PaperStyle = {
       ...EXPORT_STYLE,
       edges: { ...EXPORT_STYLE.edges, width: 6 },
       mountainFolds: { ...EXPORT_STYLE.mountainFolds, width: 6 },
       valleyFolds: { ...EXPORT_STYLE.valleyFolds, width: 6 },
     };
-    expect(scene(wide)).not.toEqual(scene(EXPORT_STYLE));
+    expect(scene(wide)).toEqual(shown);
     session.dispose();
   }, 30_000);
 
@@ -1505,7 +1510,10 @@ describe('the export dialog’s page of a simulation', () => {
     // editor's node tool reshapes it; nothing else changed. And again when a
     // line came to be drawn after the faces that only touch it
     // (`lineDrawOrder.ts`): the same elements in another order, but for two
-    // pieces of crease the faces either side had painted over and buried.
+    // pieces of crease the faces either side had painted over and buried. And
+    // again when the sized page, which drops its hidden faces, came to hold only
+    // what shows of each face and line (`shownPaper.ts`), and the default one,
+    // which keeps them, to cut its creases where the paper over them begins.
     const session = createSimulatorSession();
     const info = session.load(miura(6, 6), {});
     session.setFoldPercent(60);
@@ -2622,4 +2630,203 @@ describe('reading and restoring a shape', () => {
       session.dispose();
     }, 30_000);
   });
+});
+
+describe('the layer order of the finished fold', () => {
+  const SIZE = 512;
+  const still = {
+    // Straight down on the paper.
+    view: { yaw: 0, pitch: 0, zoom: 1 },
+    size: SIZE,
+    style: EXPORT_STYLE,
+    markHidden: true,
+  };
+
+  /**
+   * A strip of three panels, both ends folded over the middle and so over each other,
+   * as the app hands a sheet to the worker: each face wound to show its front from
+   * above, and a valley's angle negative.
+   */
+  const LETTER: FoldDocument = {
+    vertices_coords: [
+      [0, 0, 0],
+      [140, 0, 0],
+      [270, 0, 0],
+      [400, 0, 0],
+      [400, 0, -200],
+      [270, 0, -200],
+      [140, 0, -200],
+      [0, 0, -200],
+    ],
+    edges_vertices: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+      [6, 7],
+      [7, 0],
+      [1, 6],
+      [2, 5],
+    ],
+    edges_assignment: ['B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'V', 'V'],
+    edges_foldAngle: [null, null, null, null, null, null, null, null, -180, -180],
+    faces_vertices: [
+      [7, 6, 1, 0],
+      [6, 5, 2, 1],
+      [5, 4, 3, 2],
+    ],
+  };
+  const PANELS = ['left', 'middle', 'right'];
+
+  /** The finished letter with one of its ends on top, its faces numbered as {@link PANELS}. */
+  function finished(top: 'left' | 'right'): SheetFoldedOrder {
+    const panel = (from: number, to: number, frontUp: boolean): SheetFoldFace => ({
+      ring: [
+        [from, -100],
+        [to, -100],
+        [to, 100],
+        [from, 100],
+      ],
+      frontUp,
+    });
+    return {
+      faces: [panel(-200, -60, false), panel(-60, 70, true), panel(70, 200, false)],
+      width: 400,
+      height: 200,
+      pairs: Uint32Array.from([0, 1, 2, 1, ...(top === 'left' ? [0, 2] : [2, 0])]),
+    };
+  }
+
+  /** Two places across a picture of it, one on either side of where its ends cross. */
+  const places = ({ bounds }: PaperScene) =>
+    [0.25, 0.75].map((across) => ({
+      x: bounds.minX + across * (bounds.maxX - bounds.minX),
+      y: (bounds.minY + bounds.maxY) / 2,
+    }));
+  // The panels on top there. By depth each end is over the other on one side.
+  const CROSSED = [['right'], ['left']];
+  const LEFT_ON_TOP = [['left'], ['left']];
+  const RIGHT_ON_TOP = [['right'], ['right']];
+
+  function facesAt(scene: PaperScene, at: { x: number; y: number }): number[] {
+    const covers = (ring: ReadonlyArray<readonly [number, number]>) => {
+      const outline = ring.map(([x, y]) => ({ x, y }));
+      return insideEvenOdd(outline, at);
+    };
+    return scene.items.flatMap((item) =>
+      item.kind === 'face' && !item.hidden && item.rings.some(covers) ? [item.face] : []
+    );
+  }
+
+  /** The letter all but shut, where its ends pass through each other. */
+  async function letter(options: SimulatorLoadOptions = {}) {
+    const session = createSimulatorSession();
+    const info = session.load(LETTER, { solver: { foldPercent: 96 }, ...options });
+    const { token } = info;
+    const settled = await frame(session.settle(20_000, { token }));
+    const faces = [...new Set(new Int32Array(info.faceGroups))];
+    const capture = () => session.sessionCapture({ ...still, token })!;
+    const freeze = () =>
+      session.beginExportSnapshot({
+        token,
+        camera: { view: still.view, width: SIZE, height: SIZE },
+      })!;
+
+    /** The panels a picture shows at its places. */
+    const shownIn = (scene: PaperScene | null) =>
+      scene &&
+      places(scene).map((at) => facesAt(scene, at).map((face) => PANELS[faces.indexOf(face)]));
+
+    /** The panels a press on each of them grips: the ones whose pin refuses it. */
+    const gripped = async () => {
+      const { center, radius } = framingOf(new Float32Array(positionsOf(settled)));
+      const camera = cameraUniforms(still.view, center, radius, SIZE, SIZE);
+      const at = places(capture().scene!);
+      const held = at.map((): string[] => []);
+      for (const [panel, face] of faces.entries()) {
+        await session.setPinnedFaces([face], token);
+        at.forEach((point, place) => {
+          const press = { ...point, cssWidth: SIZE, cssHeight: SIZE };
+          const start = session.beginPull(press, { camera, perspective: true }, token);
+          if (start?.outcome === 'pinned-face') held[place]!.push(PANELS[panel]!);
+          session.endPull('cancel', token);
+        });
+      }
+      return held;
+    };
+    return { session, token, capture, freeze, shownIn, gripped };
+  }
+
+  it('is what a step’s picture and an export show, and a press grips, until it is taken off', async () => {
+    const { session, token, capture, freeze, shownIn, gripped } = await letter();
+    const asked: Array<[SheetFoldedOrder | null, string[][]]> = [
+      [null, CROSSED],
+      [finished('left'), LEFT_ON_TOP],
+      [finished('right'), RIGHT_ON_TOP],
+      [null, CROSSED],
+    ];
+    for (const [order, onTop] of asked) {
+      await session.setFoldedOrder(order, token);
+      expect(shownIn(capture().scene)).toEqual(onTop);
+      expect(shownIn(session.exportScene(freeze(), still))).toEqual(onTop);
+      expect(await gripped()).toEqual(onTop);
+    }
+    session.dispose();
+  }, 30_000);
+
+  it('is the same picture whether the load names it or the session is given it later', async () => {
+    // The older of two sessions, so only its token reaches it.
+    const live = await letter();
+    const opened = await letter({ foldedOrder: finished('left') });
+    await live.session.setFoldedOrder(finished('left'), live.token);
+    expect(opened.shownIn(opened.capture().scene)).toEqual(LEFT_ON_TOP);
+    expect(live.capture()).toEqual(opened.capture());
+    live.session.dispose();
+  }, 30_000);
+
+  it('is what a shape a step saved shows as well, drawn with no session', async () => {
+    // Copy view from, onto a step nobody has open.
+    const { session, capture, shownIn } = await letter({ foldedOrder: finished('left') });
+    const { scene, shape } = capture();
+    if (typeof shape === 'string') throw new Error(`expected a shape, got ${shape}`);
+    const drawnIn = (foldedOrder: SheetFoldedOrder | null) => {
+      const drawn = session.shapeScene(LETTER, shape, { ...still, foldedOrder });
+      if (drawn === 'mismatch') throw new Error('expected the letter, got another sheet');
+      return drawn;
+    };
+    expect(drawnIn(finished('left'))).toEqual(scene);
+    expect(shownIn(drawnIn(finished('right')))).toEqual(RIGHT_ON_TOP);
+    expect(shownIn(drawnIn(null))).toEqual(CROSSED);
+    session.dispose();
+  }, 30_000);
+
+  it('moves no paper, and leaves it settled and framed as it was', async () => {
+    const { session, token, capture } = await letter();
+    const before = capture();
+    await session.setFoldedOrder(finished('left'), token);
+    const after = capture();
+    expect(after.scene).not.toEqual(before.scene);
+    expect(after.scene?.bounds).toEqual(before.scene?.bounds);
+    expect(after.shape).toEqual(before.shape);
+    expect(after.settled).toBe(true);
+    expect((await frame(session.tick({ token }))).stepsThisTick).toBe(0);
+    session.dispose();
+  }, 30_000);
+
+  it('stays on a frame an export froze in it', async () => {
+    const { session, token, freeze, shownIn } = await letter({ foldedOrder: finished('right') });
+    const id = freeze();
+    await session.setFoldedOrder(null, token);
+    expect(shownIn(session.exportScene(id, still))).toEqual(RIGHT_ON_TOP);
+    session.dispose();
+  }, 30_000);
+
+  it('is nothing to the flat sheet, whose panels lie beside each other', async () => {
+    const { session, token, capture } = await letter({ foldedOrder: finished('left') });
+    session.setFoldPercent(0, token);
+    expect(capture().scene).toEqual(session.flatScene(LETTER, still));
+    session.dispose();
+  }, 30_000);
 });
