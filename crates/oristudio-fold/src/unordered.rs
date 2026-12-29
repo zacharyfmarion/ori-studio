@@ -43,6 +43,22 @@ use crate::witness::{Broken, WitnessOrder};
 
 type Point = [f64; 2];
 
+impl State {
+    /// All of this paper moved by `motion`, turned over when that mirrors it,
+    /// and seen from where it was. None when it does not fold there, which only
+    /// a defect makes happen.
+    pub(crate) fn moved(&self, motion: &Isometry) -> Option<State> {
+        let mut parts = self.parts().clone();
+        parts.root_isometry = motion.after(&parts.root_isometry);
+        let order = if motion.front_up() {
+            self.order().clone()
+        } else {
+            self.order().turned_over()
+        };
+        Unordered::new(parts, None).ok()?.state(order).ok()
+    }
+}
+
 /// Parts whose order is still to be decided, checked up to it.
 #[derive(Debug, Clone)]
 pub struct Unordered {
@@ -290,18 +306,23 @@ impl Unordered {
     }
 
     /// Every order `fixed` and the constraints allow. After an operation, the
-    /// search runs around the faces it moved.
+    /// search runs around the faces it moved; where some of `fixed` is carried
+    /// ([`FixedKind::Carried`]), around the rest.
     pub fn complete(
         &self,
         fixed: &[FixedPair],
         limits: &CompletionLimits,
     ) -> Result<Completions, CompletionRefusal> {
-        match &self.after {
-            Some(after) => {
-                complete::complete_around(&self.view, &self.problem, fixed, &after.focus, limits)
-            }
-            None => complete::complete(&self.view, &self.problem, fixed, limits),
+        let around =
+            |focus| complete::complete_around(&self.view, &self.problem, fixed, focus, limits);
+        if let Some(after) = &self.after {
+            return around(&after.focus);
         }
+        let seeds = fixed.iter().filter(|pair| pair.kind == FixedKind::Seed);
+        if seeds.clone().count() == fixed.len() {
+            return complete::complete(&self.view, &self.problem, fixed, limits);
+        }
+        around(&seeds.flat_map(|pair| [pair.upper, pair.lower]).collect())
     }
 
     /// A session for checking many choices against `fixed` (the Layer order

@@ -1,4 +1,6 @@
-use super::combination::{CombinationGenerator, CombinationInferenceFailure};
+use super::combination::{
+    CombinationGenerator, CombinationInferenceFailure, CombinationInterrupted,
+};
 use super::{
     AdditionalEstimationError, EquivalenceCondition, EquivalenceConditionSet, FaceOrder,
     FoldGraphError, FoldSetupError, HierarchySeedError, HierarchyTable, InitialHierarchy,
@@ -12,12 +14,28 @@ use std::collections::{HashMap, HashSet};
 /// space and hands over to [`CombinationGenerator`].
 const COMBINATION_GENERATOR_THRESHOLD: usize = 2000;
 
+/// Steps each subface's [`CombinationGenerator`] may take per search, in a
+/// search that has an iteration budget: one iteration can otherwise stay inside
+/// it forever.
+///
+/// Not the iteration budget itself, because a step is a different size. It takes
+/// longer the deeper the stack is, and in a first search it can leave an
+/// arrangement behind to remember. Of 1,045 real drawings one needs any steps at
+/// all, and settles after 1,598. In made-up stacks with nothing to find, this
+/// many took 1.4 s and 57 MB for 40 layers and 8.4 s and 171 MB for 120; ten
+/// times as many took 72 s and 1.6 GB for the 120.
+const COMBINATION_STEP_BUDGET: u64 = 100_000;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PermutationError {
     InvalidDigit {
         digit: usize,
         num_digits: usize,
     },
+    /// The combination generator spent its steps ([`COMBINATION_STEP_BUDGET`]).
+    /// Not a statement about the subface: see
+    /// [`WorkerOverlapSearchError::Exhausted`], which it becomes.
+    Exhausted,
     /// The user stopped the fold. See [`crate::cancel`].
     Cancelled,
 }
@@ -25,6 +43,15 @@ pub enum PermutationError {
 impl From<crate::cancel::Cancelled> for PermutationError {
     fn from(_: crate::cancel::Cancelled) -> Self {
         Self::Cancelled
+    }
+}
+
+impl From<CombinationInterrupted> for PermutationError {
+    fn from(interrupted: CombinationInterrupted) -> Self {
+        match interrupted {
+            CombinationInterrupted::Exhausted => Self::Exhausted,
+            CombinationInterrupted::Cancelled => Self::Cancelled,
+        }
     }
 }
 
@@ -250,7 +277,8 @@ pub enum WorkerOverlapSearchError {
         valid_count: usize,
         reduced_subface_count: usize,
     },
-    /// The search ran past its iteration budget without settling.
+    /// The search ran past its iteration budget without settling, or one subface
+    /// did past [`COMBINATION_STEP_BUDGET`]: `iterations` is whichever it was.
     ///
     /// **Not a statement about the model.** It means the search gave up, which
     /// is a different claim from "no stacking exists" and has to stay
@@ -295,13 +323,18 @@ impl WorkerOverlapSearchError {
 
 impl From<SubFaceSearchError> for WorkerOverlapSearchError {
     fn from(error: SubFaceSearchError) -> Self {
-        Self::SubFace(error)
+        match error {
+            SubFaceSearchError::Permutation(PermutationError::Exhausted) => Self::Exhausted {
+                iterations: COMBINATION_STEP_BUDGET,
+            },
+            error => Self::SubFace(error),
+        }
     }
 }
 
 impl From<PermutationError> for WorkerOverlapSearchError {
     fn from(error: PermutationError) -> Self {
-        Self::SubFace(SubFaceSearchError::Permutation(error))
+        SubFaceSearchError::Permutation(error).into()
     }
 }
 
@@ -509,6 +542,8 @@ pub struct WorkerOverlapEnumerator {
     ///
     /// Off for the flat path, which keeps upstream's `while (Sid != 0)` exactly.
     iteration_budget: Option<u64>,
+    /// [`COMBINATION_STEP_BUDGET`] in a search that has an iteration budget.
+    combination_budget: Option<u64>,
 }
 
 /// Outer iterations a 3D component's layer-order search may spend.
@@ -612,6 +647,7 @@ impl WorkerOverlapEnumerator {
             conditions: conditions.cloned(),
             promote_on_condition_contradiction: false,
             iteration_budget: None,
+            combination_budget: None,
         })
     }
 
@@ -625,6 +661,7 @@ impl WorkerOverlapEnumerator {
     /// Bound the outer search loop. See [`FOLD_3D_ITERATION_BUDGET`].
     pub fn within_iteration_budget(mut self, budget: u64) -> Self {
         self.iteration_budget = Some(budget);
+        self.combination_budget = Some(COMBINATION_STEP_BUDGET);
         self
     }
 
@@ -639,6 +676,34 @@ impl WorkerOverlapEnumerator {
     #[cfg(test)]
     pub(crate) fn iteration_budget(&self) -> Option<u64> {
         self.iteration_budget
+    }
+
+    /// Two layers at the last order they can have, already handed to the
+    /// combination generator, which has no steps left to look for another.
+    #[cfg(test)]
+    pub(crate) fn out_of_steps_after_this_order() -> Self {
+        let hierarchy = InitialHierarchy {
+            faces_total: 2,
+            relations: Vec::new(),
+        };
+        let subfaces = [SubFace {
+            face_ids: vec![0, 1],
+        }];
+        let mut worker = Self::from_subfaces(&subfaces, &[0], &hierarchy, None)
+            .expect("two layers")
+            .within_iteration_budget(1);
+        worker.combination_budget = Some(0);
+        let search = &mut worker.entries[0].search;
+        assert_ne!(search.next(2), Ok(0), "on to the second order of two");
+        search.combination = CombinationGenerator::new(
+            &search.face_ids,
+            &search.global_face_id_map(),
+            &[],
+            &[],
+            &HierarchyTable::from_initial(&hierarchy),
+        )
+        .ok();
+        worker
     }
 
     pub fn valid_count(&self) -> usize {
@@ -670,6 +735,19 @@ impl WorkerOverlapEnumerator {
         )
     }
 
+    /// Step off the order the last search found, and say whether there is
+    /// anything left to search.
+    ///
+    /// Running out of steps here reads as nothing left. It is the order after
+    /// this one that was given up on, which is no reason to lose this one.
+    pub fn step_past_order(&mut self) -> Result<bool, PermutationError> {
+        match self.next(self.valid_count) {
+            Ok(changed) => Ok(changed > 0),
+            Err(PermutationError::Exhausted) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     pub fn possible_overlapping_search(
         &mut self,
         swap: bool,
@@ -686,6 +764,9 @@ impl WorkerOverlapEnumerator {
         let mut changed_subface = 1usize;
         let conditions = self.conditions.clone();
         let conditions = conditions.as_ref();
+        for entry in &mut self.entries {
+            entry.search.combination_steps_left = self.combination_budget;
+        }
         let mut iterations = 0u64;
         while changed_subface != 0 {
             iterations += 1;
@@ -1070,6 +1151,9 @@ pub struct SubFacePermutationSearch {
     /// Oriedita `SubFace.cgTotal`: permutations counted before each generator
     /// reset the accelerator drives, so the reported total keeps accumulating.
     combination_total: usize,
+    /// Steps [`Self::combination`] may still take in the current search; `None`
+    /// is upstream's unbounded loop.
+    combination_steps_left: Option<u64>,
 }
 
 impl SubFacePermutationSearch {
@@ -1084,6 +1168,7 @@ impl SubFacePermutationSearch {
             quadruple_conditions: Vec::new(),
             combination: None,
             combination_total: 0,
+            combination_steps_left: None,
         }
     }
 
@@ -1206,15 +1291,10 @@ impl SubFacePermutationSearch {
     /// no combinations left (0).
     fn run_combination_generator(&mut self) -> Result<usize, PermutationError> {
         loop {
-            // Site 6. `CombinationGenerator::process` returns `bool`, where
-            // `false` means "no combinations left" — so its own body must not be
-            // made fallible, or a cancel becomes that answer. The checkpoint
-            // lives here instead, in the caller that already returns `Result`.
-            crate::cancel::check()?;
             let Some(combination) = self.combination.as_mut() else {
                 return Ok(0);
             };
-            if !combination.process() {
+            if !combination.process(&mut self.combination_steps_left)? {
                 return Ok(0);
             }
             let digit = combination.add_guide_and_check(&mut self.generator)?;
@@ -2503,6 +2583,41 @@ mod combination_generator_tests {
         assert!(found);
         assert_eq!(search.permutation_count(), 2002);
         assert_eq!(search.current_ordering(), vec![1, 2, 0, 3, 4, 5, 6, 7, 8]);
+    }
+
+    /// A search with an iteration budget bounds the accelerator's steps as well.
+    /// One without, which every unseeded flat fold is, bounds neither.
+    #[test]
+    fn only_a_search_with_a_budget_bounds_the_accelerator() {
+        let worker = || {
+            WorkerOverlapEnumerator::from_subfaces(
+                &[SubFace {
+                    face_ids: (0..9).collect(),
+                }],
+                &[0],
+                &InitialHierarchy {
+                    faces_total: 9,
+                    relations: Vec::new(),
+                },
+                Some(&EquivalenceConditionSet {
+                    triple_conditions: forbidden_orderings(),
+                    quadruple_conditions: Vec::new(),
+                }),
+            )
+            .expect("nine layers")
+        };
+        let settled = worker().possible_overlapping_search(true);
+        assert_eq!(settled.map(|overlap| overlap.found), Ok(false));
+
+        let mut bounded = worker().within_iteration_budget(1);
+        assert_eq!(bounded.combination_budget, Some(COMBINATION_STEP_BUDGET));
+        bounded.combination_budget = Some(0);
+        assert_eq!(
+            bounded.possible_overlapping_search(true),
+            Err(WorkerOverlapSearchError::Exhausted {
+                iterations: COMBINATION_STEP_BUDGET
+            })
+        );
     }
 
     /// Below the switch point nothing changes: the same subface with one fewer

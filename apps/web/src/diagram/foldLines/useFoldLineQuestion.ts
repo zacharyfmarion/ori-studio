@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { stepById, stepNumber } from '../document/diagramDocument';
-import { stepAfter } from './foldLinesBetween';
+import { stepAfter } from '../document/neighbourSteps';
 import { stepWithFoldLines } from './settleFoldLines';
 
 /**

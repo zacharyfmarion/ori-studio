@@ -226,7 +226,7 @@ pub struct ReverseFolded {
 /// A reverse fold whose completion left more than one order (plan D4).
 #[derive(Debug, Clone)]
 pub struct ReverseChoice {
-    pending: Pending,
+    pub(crate) pending: Pending,
     context: Context,
 }
 
@@ -376,6 +376,27 @@ impl State {
         choices: &ReverseChoices,
         limits: &CompletionLimits,
     ) -> Result<ReverseOutcome, CompoundRefused> {
+        self.reverse_with_fixes(op, choices, limits, true)
+    }
+
+    /// [`State::reverse_fold_within`] for a search, which has no use for the
+    /// fixes: a refusal comes without them.
+    pub(crate) fn search_reverse_within(
+        &self,
+        op: &ReverseFold,
+        choices: &ReverseChoices,
+        limits: &CompletionLimits,
+    ) -> Result<ReverseOutcome, CompoundRefused> {
+        self.reverse_with_fixes(op, choices, limits, false)
+    }
+
+    fn reverse_with_fixes(
+        &self,
+        op: &ReverseFold,
+        choices: &ReverseChoices,
+        limits: &CompletionLimits,
+        fixes: bool,
+    ) -> Result<ReverseOutcome, CompoundRefused> {
         let tip = self.tip(op).map_err(CompoundRefused::Refused)?;
         let Some(plan) = tip.choose(self, choices)? else {
             return Ok(ReverseOutcome::ChooseOpening(Box::new(tip.analysis(self))));
@@ -396,9 +417,11 @@ impl State {
             Ok(completions) => completions,
             Err(refusal) => {
                 let refusal = no_order(refusal);
-                return Err(CompoundRefused::Refused(
-                    self.diagnose(op, &tip, &plan, &prepared, refusal, limits),
-                ));
+                return Err(CompoundRefused::Refused(if fixes {
+                    self.diagnose(op, &tip, &plan, &prepared, refusal, limits)
+                } else {
+                    refusal.into()
+                }));
             }
         };
         if completions.is_unique() {

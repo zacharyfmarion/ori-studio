@@ -330,6 +330,23 @@ impl FoldGraph {
         }
     }
 
+    /// The arrangement of one component of a 3D figure's overlay, sealed as
+    /// [`Self::from_subface_segments`] seals the flat one when its gate fails.
+    ///
+    /// Unlike the flat path there is no upstream to follow past that, so an
+    /// arrangement sealing cannot fix keeps no faces and the caller refuses it:
+    /// a layer order read off a wrong arrangement would be invented.
+    pub(crate) fn from_cell_segments(segments: &[LineSegment]) -> Self {
+        let graph = Self::from_segments(segments, true);
+        if graph.include_faces {
+            return graph;
+        }
+        match split_at_missed_junctions(segments) {
+            Some(sealed) => Self::from_segments(&sealed, true),
+            None => graph,
+        }
+    }
+
     pub(crate) fn from_segments(segments: &[LineSegment], calculate_faces: bool) -> Self {
         let mut points = VertexIndex::with_capacity(segments.len() * 2);
         let mut lines = Vec::with_capacity(segments.len());
@@ -1423,7 +1440,8 @@ const MISSED_JUNCTION_RADIUS: f64 = Epsilon::UNKNOWN_001;
 /// interior — within [`MISSED_JUNCTION_RADIUS`] of it and clear of its ends —
 /// or `None` when no vertex does.
 ///
-/// **Ori Studio native**, for [`FoldGraph::from_subface_segments`] only. A
+/// **Ori Studio native**, for [`FoldGraph::from_subface_segments`] and
+/// [`FoldGraph::from_cell_segments`] only. A
 /// vertex is whatever [`VertexIndex`] welds the segment ends into, so a cut
 /// lands exactly on the point the graph will build, and the arrangement
 /// traces as if `divide_intersections` had found the junction. Candidates come

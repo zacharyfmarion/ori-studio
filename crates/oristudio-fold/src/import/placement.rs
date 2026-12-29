@@ -31,6 +31,7 @@ use oristudio_geometry::outline::{self, RefusalReason};
 use oristudio_geometry::{Frame, convex};
 
 use super::{CreasePatternInput, ImportKind, ImportRefusal, ImportSpace, UnsupportedShape};
+use crate::isometry::Isometry;
 use crate::numerics::TOL;
 use crate::sheet::{Sheet, SheetShape};
 
@@ -43,6 +44,8 @@ pub(super) struct Placement {
     /// reads.
     flip_y: bool,
     map: Map,
+    /// Then the sheet is turned onto itself ([`Recovered::turned`]).
+    turn: Option<Isometry>,
 }
 
 /// How the pattern, as drawn, lands on the sheet.
@@ -83,10 +86,25 @@ struct OutlineMap {
 }
 
 /// The sheet a pattern lands on, and how.
-pub(super) struct Recovered {
+#[derive(Debug, Clone)]
+pub(crate) struct Recovered {
     pub(super) placement: Placement,
     pub(super) sheet: Sheet,
     pub(super) shape: SheetShape,
+}
+
+impl Recovered {
+    /// The pattern another way round: turned on the sheet by `turn`, which
+    /// brings the sheet onto itself.
+    pub(crate) fn turned(mut self, turn: Isometry) -> Recovered {
+        self.placement.turn = Some(turn);
+        self
+    }
+
+    /// An input point in sheet coordinates.
+    pub(crate) fn to_sheet(&self, p: Point) -> Point {
+        self.placement.to_sheet(p)
+    }
 }
 
 /// The input's border segments chained into loops, in model space (y-down,
@@ -268,6 +286,7 @@ pub(super) fn recover(
                 scale: [sides[0] / turned[0], sides[1] / turned[1]],
                 sides,
             }),
+            turn: None,
         },
         sheet,
         shape,
@@ -304,6 +323,7 @@ fn by_corners(
         placement: Placement {
             flip_y,
             map: Map::Outline(map),
+            turn: None,
         },
         shape: SheetShape::Polygon {
             points: sheet.outline().to_vec(),
@@ -323,14 +343,40 @@ impl Placement {
     /// An input point in sheet coordinates; within the tolerance of a side
     /// of a rectangle, or of a corner of any other sheet, exactly on it.
     pub(super) fn to_sheet(&self, p: Point) -> Point {
+        let q = self.place(p);
         match &self.map {
-            Map::Frame(map) => map.to_sheet(if self.flip_y { [p[0], -p[1]] } else { p }),
-            Map::Outline(map) => map.to_sheet(if self.flip_y { p } else { [p[0], -p[1]] }),
+            Map::Frame(map) => map.snap(q),
+            Map::Outline(map) => map.snap(q),
         }
+    }
+
+    /// [`Self::to_sheet`] without its rounding.
+    fn place(&self, p: Point) -> Point {
+        let mirrored = [p[0], -p[1]];
+        let q = match &self.map {
+            Map::Frame(map) => map.apply(if self.flip_y { mirrored } else { p }),
+            Map::Outline(map) => map.apply(if self.flip_y { p } else { mirrored }),
+        };
+        self.turn.map_or(q, |turn| turn.apply(q))
+    }
+
+    /// The same as a map, `x' = a x + b y + c`, `y' = d x + e y + f`, stored
+    /// `[a, b, c, d, e, f]`.
+    pub(super) fn affine(&self) -> [f64; 6] {
+        let [o, x, y] = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]].map(|p| self.place(p));
+        [
+            x[0] - o[0],
+            y[0] - o[0],
+            o[0],
+            x[1] - o[1],
+            y[1] - o[1],
+            o[1],
+        ]
     }
 
     /// A sheet point in the input's coordinates.
     pub(super) fn to_input(&self, p: Point) -> Point {
+        let p = self.turn.map_or(p, |turn| turn.inverse().apply(p));
         let mirror = match &self.map {
             Map::Frame(_) => self.flip_y,
             Map::Outline(_) => !self.flip_y,
@@ -345,13 +391,18 @@ impl Placement {
 
 impl FrameMap {
     /// A model point in sheet coordinates.
-    fn to_sheet(&self, model: Point) -> Point {
+    fn apply(&self, model: Point) -> Point {
         let unit = self.frame.model_to_unit(model);
         let turned = if self.quarter_turn {
             [self.found_height - unit[1], unit[0]]
         } else {
             unit
         };
+        [turned[0] * self.scale[0], turned[1] * self.scale[1]]
+    }
+
+    /// A sheet point; within the tolerance of a side, exactly on it.
+    fn snap(&self, p: Point) -> Point {
         let snap = |v: f64, side: f64| {
             if v.abs() <= TOL {
                 0.0
@@ -361,10 +412,7 @@ impl FrameMap {
                 v
             }
         };
-        [
-            snap(turned[0] * self.scale[0], self.sides[0]),
-            snap(turned[1] * self.scale[1], self.sides[1]),
-        ]
+        [snap(p[0], self.sides[0]), snap(p[1], self.sides[1])]
     }
 
     /// A sheet point in model space.
@@ -436,6 +484,7 @@ impl OutlineMap {
         self.factor[1].atan2(self.factor[0])
     }
 
+    /// A drawn point in sheet coordinates.
     fn apply(&self, [x, y]: Point) -> Point {
         let [re, im] = self.factor;
         [
@@ -444,10 +493,8 @@ impl OutlineMap {
         ]
     }
 
-    /// A drawn point in sheet coordinates; within the tolerance of a corner,
-    /// exactly on it.
-    fn to_sheet(&self, p: Point) -> Point {
-        let q = self.apply(p);
+    /// A sheet point; within the tolerance of a corner, exactly on it.
+    fn snap(&self, q: Point) -> Point {
         self.corners
             .iter()
             .copied()
@@ -614,6 +661,22 @@ mod tests {
         assert!(close(r.placement.to_input([0.5, 1.0]), [2.0, 0.0]));
         assert!(close(r.placement.to_input([0.1, 0.3]), [0.6, 0.8]));
         assert_eq!(r.sheet, tall);
+    }
+
+    #[test]
+    fn a_pattern_can_be_turned_on_its_sheet() {
+        let square = outline(
+            ImportSpace::Model,
+            &[[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]],
+        );
+        // A quarter, counter-clockwise, about the middle.
+        let quarter = Isometry([0.0, -1.0, 1.0, 1.0, 0.0, 0.0]);
+        let r = recovered(&square, Some(&Sheet::square())).turned(quarter);
+        assert!(close(r.to_sheet([4.0, 4.0]), [1.0, 1.0]));
+        assert!(close(r.to_sheet([1.0, 3.0]), [0.75, 0.25]));
+        assert!(close(r.placement.to_input([0.75, 0.25]), [1.0, 3.0]));
+        let [a, b, c, d, e, f] = r.placement.affine();
+        assert!(close([a + 3.0 * b + c, d + 3.0 * e + f], [0.75, 0.25]));
     }
 
     #[test]

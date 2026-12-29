@@ -1284,6 +1284,11 @@ export interface OristudioCpFoldedFigureEntry {
    */
   heldAt?: Point | null;
   displayStyle: OristudioCpFoldedFigureDisplayStyle;
+  /**
+   * Set by a refold that kept {@link displayStyle} because it was picked for
+   * the figure, so the next refold keeps it too. See `refoldedDisplayStyle`.
+   */
+  displayStylePicked?: true;
   status: OristudioCpFoldedFigureStatus;
   snapshot: OristudioCpFoldedFigureSnapshot | null;
   /**

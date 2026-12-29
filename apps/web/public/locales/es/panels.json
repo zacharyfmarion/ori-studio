@@ -274,6 +274,7 @@
       "layerOrderSolution": "Solución {{number}}",
       "layerOrderUndetermined": "No se pudo determinar el orden de capas de este modelo.",
       "layerOrderWaiting": "Se está buscando su orden de capas",
+      "paperNeedsLayerOrder": "Este pliegue no tiene orden de capas, así que no se puede mostrar como papel",
       "pitch": "Inclinación",
       "placement": "Posición",
       "pose": "Pose",

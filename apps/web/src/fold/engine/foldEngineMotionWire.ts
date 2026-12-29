@@ -47,6 +47,14 @@ export interface FoldStacking {
   orders: Uint32Array;
   /** For each corner of `ring`, what the edge to the panel's next corner is drawn as: a {@link FOLD_PANEL_EDGE}. */
   edges: Uint8Array;
+  /** Which of the paper's crease marks are drawn: from the first of these two up to the second. */
+  marks: Uint32Array;
+}
+
+/** An order for a part of the way: from one of the paper's moments up to where the next order takes over. */
+export interface FoldMovingStacking extends FoldStacking {
+  /** By its place in {@link FoldMovingPaper.moments}. The first order holds from the start. */
+  from: number;
 }
 
 /** One sheet of paper on its way from one state to another, or at rest in one. */
@@ -56,24 +64,26 @@ export interface FoldMovingPaper {
   /** The panels' corners, counter-clockwise on the sheet, as vertices: panel `p`'s are `ring[ring_start[p]]` up to `ring[ring_start[p + 1]]`. */
   ring_start: Uint32Array;
   ring: Uint32Array;
-  /** Crease marks (partial creases) on the sheet: `x0, y0, x1, y1` each, those the start has first. */
+  /** Crease marks (partial creases) on the sheet: `x0, y0, x1, y1` each. Each order says which of them are drawn. */
   marks: Float32Array;
-  /** How many of `marks` the start has. The goal has all of them. */
-  start_marks: number;
   /** The moments `places` gives, from 0 to 1, ascending; just 1 for paper at rest. */
   moments: Float32Array;
   /** Where every vertex is at every moment: `x, y, z` for each, one moment after another. */
   places: Float32Array;
-  /** At every moment, the most any panel leans from how it lay at the start, and from how it lies at the goal, in radians. */
+  /**
+   * At every moment, the most any panel has leaned by then from how it lay at
+   * the start, and will from then on from how it lies at the goal, in radians.
+   */
   start_lean: Float32Array;
   goal_lean: Float32Array;
   /**
-   * The order while the paper still lies as it did at the start, while it
-   * moves, and once it lies as it will at the goal. Paper at rest has the
-   * goal's alone.
+   * The order while the paper still lies as it did at the start, those while it
+   * moves, and the order once it lies as it will at the goal. Paper at rest has
+   * the goal's alone. Most paper keeps one order while it moves; it has more
+   * where some layers part, or meet, while others are on their way.
    */
   start: FoldStacking | null;
-  moving: FoldStacking | null;
+  moving: readonly FoldMovingStacking[];
   goal: FoldStacking;
 }
 
@@ -101,7 +111,7 @@ export interface FoldMotionLeg {
 
 /** The buffers of `paper`, for a transfer between threads. */
 export function foldMovingPaperBuffers(paper: FoldMovingPaper): ArrayBuffer[] {
-  const stackings = [paper.start, paper.moving, paper.goal].filter((one) => one !== null);
+  const stackings = [paper.start, ...paper.moving, paper.goal].filter((one) => one !== null);
   return [
     paper.sheet,
     paper.ring_start,
@@ -111,6 +121,9 @@ export function foldMovingPaperBuffers(paper: FoldMovingPaper): ArrayBuffer[] {
     paper.places,
     paper.start_lean,
     paper.goal_lean,
-    ...stackings.flatMap((one) => [one.plane, one.layer, one.lead, one.orders, one.edges]),
+    ...stackings.flatMap((one) => [
+      ...[one.plane, one.layer, one.lead, one.orders],
+      ...[one.edges, one.marks],
+    ]),
   ].map((list) => list.buffer as ArrayBuffer);
 }

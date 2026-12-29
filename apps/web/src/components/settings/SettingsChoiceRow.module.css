@@ -1,0 +1,53 @@
+/* A few radios in a row of a settings card (SettingsChoiceRow.tsx). */
+.row {
+  display: grid;
+  gap: 2px;
+  padding: 10px 18px 14px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 13.5px;
+}
+
+.option > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-primary);
+}
+
+.description {
+  max-width: 520px;
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+@media (pointer: coarse) {
+  .option {
+    min-height: var(--touch-target);
+  }
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .row {
+    padding: 8px 14px 14px;
+  }
+
+  .option {
+    font-size: 15px;
+  }
+
+  .description {
+    font-size: 13.5px;
+  }
+}

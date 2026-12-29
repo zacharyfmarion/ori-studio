@@ -3040,6 +3040,13 @@ describe('a crease pattern’s held faces', () => {
     expect('heldAt' in figures[2]!).toBe(false);
   });
 
+  it('round-trips a style picked for a figure, and writes nothing for one its fold landed in', () => {
+    const picked = { ...foldedFigure(), id: 'generated-2', displayStylePicked: true as const };
+    const { figures } = opened(save([picked, foldedFigure()], []));
+    expect(figures[0]!.displayStylePicked).toBe(true);
+    expect('displayStylePicked' in figures[1]!).toBe(false);
+  });
+
   it('reads a value that is neither a spot nor null as a figure saved before held faces', () => {
     const text = save([{ ...foldedFigure(), heldAt: null }], []).replace(
       '"heldAt": null',

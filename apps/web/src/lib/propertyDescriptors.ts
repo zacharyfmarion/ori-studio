@@ -146,9 +146,14 @@ export type SelectField = FieldBase & {
  */
 export type PropertyCredit = 'affine-spread';
 
+export interface SegmentedPropertyOption extends PropertyOption {
+  /** Why this option alone is held back: greyed, with this as its tooltip. */
+  reason?: string;
+}
+
 export type SegmentedField = FieldBase & {
   kind: 'segmented';
-  options: readonly PropertyOption[];
+  options: readonly SegmentedPropertyOption[];
   /**
    * `stacked` puts the label over the control and the control across the
    * row, as the Step pane's Show as is: for choices too wide to sit beside

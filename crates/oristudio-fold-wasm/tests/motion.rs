@@ -4,8 +4,9 @@
 //!
 //! Every motion is held to what a viewer would notice: it starts and lands
 //! where the two states lie, its paper stays joined and its own size but
-//! where a point turns through its own layers, and a step with none jumps to
-//! where it lands, with the reason.
+//! where a point turns through its own layers, layers flat on each other are
+//! always in an order, and a step with none jumps to where it lands, with the
+//! reason.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -13,13 +14,14 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use oristudio_fold::spatial::Pose;
-use oristudio_fold::spatial::transition::{CutReason, MovingPaper, PanelEdge};
+use oristudio_fold::spatial::transition::{CutReason, Moment, MovingPaper, PanelEdge};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::io::kernel::{cp_json, load};
 use oristudio_fold_wasm::io::{CpFormat, jump, send_to_edit_text};
 use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::motion::Leg;
 use oristudio_fold_wasm::wire::{BridgeError, Choices, Outcome, Paper};
+use oristudio_geometry::convex;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -129,7 +131,54 @@ fn moving(leg: &Leg) -> &MovingPaper {
     assert_eq!(paper.moments.last().map(|m| m.at), Some(1.0));
     let past = past_flat(paper).to_degrees();
     assert!(past < 1.0, "a crease folds {past}° past flat");
+    let area = unordered(paper);
+    assert!(area < 1e-6, "{area} of paper flat on paper in no order");
     paper
+}
+
+/// How much paper at most lies flat on other paper while it moves, with no
+/// order between the two to say which is on top.
+fn unordered(paper: &MovingPaper) -> f64 {
+    const FLAT: f64 = 1e-5;
+    let mut most = 0.0_f64;
+    for (k, moment) in paper.moments.iter().enumerate() {
+        // Closer to an end than this, that end's order draws it.
+        if moment.start_lean.min(moment.goal_lean) < 1.0_f64.to_radians() {
+            continue;
+        }
+        let order = paper.moving.iter().rev().find(|(from, _)| *from <= k);
+        let plane = order.map_or(&[][..], |(_, order)| &order.plane);
+        let faces: Vec<Vec3> = paper
+            .panels
+            .iter()
+            .map(|ring| normal(ring, &moment.places))
+            .collect();
+        for (a, up) in faces.iter().enumerate() {
+            let [origin, next] = [0, 1].map(|k| moment.places[paper.panels[a][k]]);
+            let from = |p: Vec3| [0, 1, 2].map(|i| p[i] - origin[i]);
+            let along = from(next).map(|x| x / distance(next, origin));
+            let axes = [along, cross(*up, along)];
+            let laid = |panel: usize| -> Vec<Point> {
+                let corners = paper.panels[panel].iter().map(|&v| from(moment.places[v]));
+                convex::normalize(
+                    &corners
+                        .map(|p| axes.map(|axis| dot(p, axis)))
+                        .collect::<Vec<_>>(),
+                )
+            };
+            for b in 0..a {
+                let on_it = |&v: &usize| dot(from(moment.places[v]), *up).abs() < FLAT;
+                if plane[a] != plane[b]
+                    && dot(*up, faces[b]).abs() > 0.999
+                    && paper.panels[b].iter().all(on_it)
+                {
+                    let both = convex::clip(&laid(a), &laid(b));
+                    most = most.max(convex::signed_area(&both).abs());
+                }
+            }
+        }
+    }
+    most
 }
 
 fn distance(a: Vec3, b: Vec3) -> f64 {
@@ -364,6 +413,20 @@ fn a_panel_leans_as_far_as_it_has_turned() {
 }
 
 #[test]
+fn layers_that_part_a_little_at_a_time_keep_to_one_order() {
+    let mut bridge = Bridge::new();
+    let square = square(&mut bridge);
+    let fold = along("valley", [[0.5, 0.0], [0.5, 1.0]], [0.75, 0.5]);
+    let folded = land(&mut bridge, square, fold.clone());
+    let fields = json!({ "landing": { "kind": "outer" }, "angle": 160.0, "on": [0.75, 0.5] });
+    let ajar = land(&mut bridge, square, with(fold, fields));
+    for [from, to] in [[folded, ajar], [ajar, folded]] {
+        let leg = only(motion(&bridge, Some(from), to));
+        assert_eq!(moving(&leg).moving.len(), 1);
+    }
+}
+
+#[test]
 fn turning_the_model_over_moves_no_paper() {
     let mut bridge = Bridge::new();
     let (_, triangle) = triangle(&mut bridge);
@@ -392,11 +455,21 @@ fn a_precrease_goes_there_and_back() {
             "kind": "pinch", "at": { "kind": "point", "at": [x, 0.5] }, "length": 0.1
         } })
     };
-    for (parent, step, marks) in [
-        (square, flat.clone(), 0),
-        (square, with(flat, pinch(0.3)), 1),
-        (raised, standing.clone(), 0),
-        (raised, with(standing, pinch(0.8)), 1),
+    // The edge that a strip is folded behind, creased in its top layer only.
+    let behind = along("mountain", [[0.1, 0.0], [0.1, 1.0]], [0.05, 0.5]);
+    let behind = land(&mut bridge, square, behind);
+    let edge = precrease(
+        [[0.15, 0.0], [0.15, 1.0]],
+        [0.12, 0.5],
+        json!({ "seed": { "scope": "flaps", "at": [[0.12, 0.5]] }, "layers": "chosen" }),
+    );
+    let [left, right] = [[0.0, 0.0], [1.0, 0.0]];
+    for (parent, step, marks, stays) in [
+        (square, flat.clone(), 0, right),
+        (square, with(flat, pinch(0.3)), 1, right),
+        (raised, standing.clone(), 0, left),
+        (raised, with(standing, pinch(0.8)), 1, left),
+        (behind, edge, 0, right),
     ] {
         let landed = land(&mut bridge, parent, step);
         let legs = motion(&bridge, None, landed);
@@ -405,11 +478,20 @@ fn a_precrease_goes_there_and_back() {
         assert!(stretch(there) < 1e-9 && stretch(back) < 1e-9);
         // It ends as it began, creased, with the flap over it in between.
         joins(&legs[0], &still(&bridge, parent), &resting_goal(&legs[0]));
-        joins(&legs[1], &resting_goal(&legs[0]), &still(&bridge, landed));
-        assert!(!there.goal.orders.is_empty());
-        assert!(back.goal.orders.is_empty());
-        assert_eq!([there.marks.len(), back.start_marks], [0, 0]);
+        let landed = still(&bridge, landed);
+        joins(&legs[1], &resting_goal(&legs[0]), &landed);
+        assert!(there.goal.orders.len() > landed.goal.orders.len());
+        assert_eq!(back.goal.orders.len(), landed.goal.orders.len());
+        assert_eq!(there.marks.len(), 0);
         assert_eq!(back.marks.len(), marks);
+        assert_eq!(back.goal.marks, 0..marks);
+        // The paper on the other side of the crease never moves.
+        for paper in [there, back] {
+            let stays = vertex(paper, stays);
+            let lies = paper.moments[0].places[stays];
+            let moves = |moment: &Moment| distance(moment.places[stays], lies) > 1e-9;
+            assert!(!paper.moments.iter().any(moves));
+        }
     }
 }
 
@@ -470,6 +552,28 @@ fn a_reverse_fold_square_to_the_spine_stays_out_of_its_own_paper() {
             assert!(given < 0.1, "at {height} the paper stretches by {given}");
         }
     }
+}
+
+/// Folded in half, and its corner over: the corner of one layer lies inside
+/// the other's. Turned inside, the outer one goes around the inner one, and
+/// has no way there but through it.
+#[test]
+fn a_point_turned_around_another_jumps() {
+    let mut bridge = Bridge::new();
+    let square = square(&mut bridge);
+    let half = along("valley", [[0.5, 0.0], [0.5, 1.0]], [0.9, 0.5]);
+    let half = land(&mut bridge, square, half);
+    let corner = along("valley", [[0.0, 0.0], [0.5, 0.5]], [0.45, 0.1]);
+    let folded = land(&mut bridge, half, corner);
+    let reverse = with(
+        along("inside-reverse", [[0.09, 0.09], [0.0, 0.18]], [0.03, 0.06]),
+        json!({ "seed": { "scope": "flaps", "at": [[0.03, 0.06], [0.06, 0.03]] } }),
+    );
+    let landed = land(&mut bridge, folded, reverse);
+    let leg = only(motion(&bridge, None, landed));
+    assert_eq!(leg.cut, Some(CutReason::Crossing));
+    let [start, goal] = [folded, landed].map(|state| still(&bridge, state));
+    holds("the reverse fold", &leg, &start, &goal);
 }
 
 /// Two folds shown as one, as a pleat's are: asked from the state before both.

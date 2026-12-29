@@ -98,29 +98,29 @@ afterEach(() => {
 function restyle() {
   act(() => {
     const store = useSettingsStore.getState();
-    store.setPaperStyleField('display', 'mountainFolds', {
+    store.setPaperStyleField('mountainFolds', {
       ...DEFAULT_PAPER_STYLE.mountainFolds,
       color: MOUNTAIN,
     });
-    store.setPaperStyleField('display', 'valleyFolds', {
+    store.setPaperStyleField('valleyFolds', {
       ...DEFAULT_PAPER_STYLE.valleyFolds,
       color: VALLEY,
     });
-    store.setPaperStyleField('display', 'mountainDiagramCreases', {
+    store.setPaperStyleField('mountainDiagramCreases', {
       ...DEFAULT_PAPER_STYLE.mountainDiagramCreases,
       color: DIAGRAM_MOUNTAIN,
     });
-    store.setPaperStyleField('display', 'valleyDiagramCreases', {
+    store.setPaperStyleField('valleyDiagramCreases', {
       ...DEFAULT_PAPER_STYLE.valleyDiagramCreases,
       color: DIAGRAM_VALLEY,
     });
-    store.setPaperStyleField('display', 'edges', { ...DEFAULT_PAPER_STYLE.edges, color: EDGE });
-    store.setPaperStyleField('display', 'auxCreases.pen', {
+    store.setPaperStyleField('edges', { ...DEFAULT_PAPER_STYLE.edges, color: EDGE });
+    store.setPaperStyleField('auxCreases.pen', {
       ...DEFAULT_PAPER_STYLE.auxCreases.pen,
       color: AUX,
     });
-    store.setPaperStyleField('display', 'paper.front', FRONT);
-    store.setPaperStyleField('display', 'paper.back', BACK);
+    store.setPaperStyleField('paper.front', FRONT);
+    store.setPaperStyleField('paper.back', BACK);
   });
 }
 
@@ -285,7 +285,7 @@ describe('usePaperStyleTokens', () => {
     act(() =>
       useSettingsStore
         .getState()
-        .setPaperStyleField('display', 'arrows', { ...DEFAULT_PAPER_STYLE.arrows, width: 3 })
+        .setPaperStyleField('arrows', { ...DEFAULT_PAPER_STYLE.arrows, width: 3 })
     );
     expect(latest?.arrowWidth).toBeCloseTo(3 * PT_TO_CSS_PX, 9);
     // The arrow pen is not a colour, so the colour key holds.
@@ -311,7 +311,7 @@ describe('usePaperStyleTokens', () => {
       erode: 0,
     });
     act(() =>
-      useSettingsStore.getState().setPaperStyleFields('display', {
+      useSettingsStore.getState().setPaperStyleFields({
         'auxCreases.visible': false,
         erode: 0.05,
       })
@@ -463,7 +463,7 @@ describe('the theme’s inks inside the workspace', () => {
     const inline = (name: string) => workspace?.style.getPropertyValue(name);
     expect(inline('--references-arrow')).toBe(DEFAULT_PAPER_STYLE.arrows.color);
     act(() =>
-      useSettingsStore.getState().setPaperStyleField('display', 'arrows', {
+      useSettingsStore.getState().setPaperStyleField('arrows', {
         ...DEFAULT_PAPER_STYLE.arrows,
         color: '#405060',
       })

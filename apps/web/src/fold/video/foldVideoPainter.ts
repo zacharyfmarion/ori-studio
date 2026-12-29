@@ -31,6 +31,7 @@ import {
 import {
   foldPartingPlanes,
   foldStageAt,
+  foldStagesOf,
   type FoldMovingStage,
   type FoldPartingPlanes,
 } from './foldMovingStage';
@@ -71,8 +72,7 @@ interface PaintedStage {
 interface PaintedPaper {
   mesh: FoldMovingMesh;
   parting: FoldPartingPlanes;
-  /** Paper at rest has the goal's alone. */
-  stages: Partial<Record<FoldMovingStage, PaintedStage>> & { goal: PaintedStage };
+  stages: ReadonlyMap<FoldMovingStage, PaintedStage>;
 }
 
 export class FoldVideoPainter {
@@ -110,7 +110,7 @@ export class FoldVideoPainter {
     if (this.core.contextLost) throw new WebGlContextLostError();
     const { mesh, parting, stages } = this.painted(paper);
     const camera = this.aim(shot);
-    const stage = stages[foldStageAt(paper, parting, progress, camera)] ?? stages.goal;
+    const stage = stages.get(foldStageAt(paper, parting, progress, camera))!;
     placeFoldPaper(mesh, progress);
     turnFoldPlanes(mesh, stage.lead, stage.planes);
     stage.source.pose(mesh.places, stage.planes);
@@ -129,7 +129,7 @@ export class FoldVideoPainter {
   keep(papers: readonly FoldMovingPaper[]): void {
     for (const [paper, { stages }] of this.papers) {
       if (papers.includes(paper)) continue;
-      for (const { source } of Object.values(stages)) source.dispose();
+      for (const { source } of stages.values()) source.dispose();
       this.papers.delete(paper);
     }
   }
@@ -147,25 +147,19 @@ export class FoldVideoPainter {
 
   private paint(paper: FoldMovingPaper): PaintedPaper {
     const mesh = foldMovingMesh(paper);
-    const { start, moving, goal, start_marks, marks } = paper;
-    for (const stacking of [start, moving, goal]) {
-      if (stacking && foldCoveringTriangles(mesh, stacking) > MOST_COVERING) {
-        throw new FoldPaperTooDeepError();
-      }
+    const orders = foldStagesOf(paper);
+    if (orders.some(([, order]) => foldCoveringTriangles(mesh, order) > MOST_COVERING)) {
+      throw new FoldPaperTooDeepError();
     }
     return {
       mesh,
       parting: foldPartingPlanes(mesh),
-      stages: {
-        ...(start && { start: this.stage(mesh, start, start_marks) }),
-        ...(moving && { moving: this.stage(mesh, moving, start_marks) }),
-        goal: this.stage(mesh, goal, marks.length / 4),
-      },
+      stages: new Map(orders.map(([stage, order]) => [stage, this.stage(mesh, order)])),
     };
   }
 
-  private stage(mesh: FoldMovingMesh, stacking: FoldStacking, marks: number): PaintedStage {
-    const payload = foldStackingPayload(mesh, stacking, marks);
+  private stage(mesh: FoldMovingMesh, stacking: FoldStacking): PaintedStage {
+    const payload = foldStackingPayload(mesh, stacking);
     const source = FoldedMeshSource.create(this.canvas, payload);
     if (!source) {
       throw this.core.contextLost

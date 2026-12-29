@@ -195,10 +195,21 @@ export function sharedPart(a: readonly Pt[], b: readonly Pt[]): { area: number; 
   return piecesPart(sharedPieces(a, b));
 }
 
+/** A ring, and the box around it: its least x and y, and its greatest. */
+export interface BoxedRing {
+  ring: readonly Pt[];
+  box: readonly [number, number, number, number];
+}
+
+export function boxed(ring: readonly Pt[]): BoxedRing {
+  const [xs, ys] = [ring.map(([x]) => x), ring.map(([, y]) => y)];
+  return { ring, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+}
+
 /** Whether two rings overlap by a part wider than `minWidth`: a box apart first, as the cheap answer. */
 export function overlapsWider(
-  a: { ring: readonly Pt[]; box: readonly [number, number, number, number] },
-  b: { ring: readonly Pt[]; box: readonly [number, number, number, number] },
+  a: BoxedRing,
+  b: BoxedRing,
   minWidth: number = OVER_MIN_WIDTH
 ): boolean {
   const [aMinX, aMinY, aMaxX, aMaxY] = a.box;

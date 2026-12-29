@@ -23,6 +23,8 @@ export interface FoldVideoExportedEvent extends FoldVideoSettings {
   turned: boolean;
   /** Whether any step it plays cuts to its result. */
   cuts: boolean;
+  /** Of each step from or to a picture drawn from a crease pattern, whether it was made out how its paper gets there. */
+  recognised: readonly boolean[];
   steps: number;
   /** How long the file took to make, not to save. */
   encodeMs: number;
@@ -51,9 +53,16 @@ export function trackFoldVideoExported(
     pattern: video.pattern ? 'on' : 'off',
     turned: video.turned ? 'yes' : 'no',
     cuts: video.cuts ? 'some' : 'none',
+    recognised: recognisedOf(video.recognised),
     step_count_bucket: bucketCount(video.steps, COUNT_BUCKETS),
     encode_ms_bucket: bucketCount(video.encodeMs, FOLD_VIDEO_ENCODE_MS_BUCKETS),
   });
+}
+
+function recognisedOf(steps: readonly boolean[]): 'no_patterns' | 'none' | 'some' | 'all' {
+  if (steps.length === 0) return 'no_patterns';
+  if (steps.every(Boolean)) return 'all';
+  return steps.some(Boolean) ? 'some' : 'none';
 }
 
 /** The video's window was closed without a file: on which steps, and how the last press of Export went. */

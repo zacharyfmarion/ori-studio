@@ -20,13 +20,17 @@ import { cpDocumentOf } from '../document/cpDocumentAsset';
 import {
   isCpDocumentAsset,
   ownsPattern,
+  posedRenderOf,
   type DiagramAsset,
   type DiagramCpDocumentAsset,
   type DiagramStep,
 } from '../document/diagramDocument';
 
 /** What a crease is in a flat fold of its pattern: folded one way or the other, lying flat, or the paper's edge. */
-export type CreaseRole = 'mountain' | 'valley' | 'flat' | 'edge';
+export const CREASE_ROLES = ['mountain', 'valley', 'flat', 'edge'] as const;
+export type CreaseRole = (typeof CREASE_ROLES)[number];
+/** What it is where it is folded. */
+export const FOLDED_ROLES: readonly CreaseRole[] = ['mountain', 'valley'];
 
 export interface SheetCrease extends Ends {
   role: CreaseRole;
@@ -43,6 +47,14 @@ export interface StepPattern {
   rounding: number;
 }
 
+/**
+ * Whether a step is shown as its crease pattern, which draws its folds rather
+ * than having them made. One that its import has not folded yet is shown so for
+ * want of a picture.
+ */
+export const isShownAsPattern = ({ source, importStatus }: DiagramStep): boolean =>
+  posedRenderOf(source)?.mode === 'crease-pattern' && importStatus === undefined;
+
 /** A box, by its middle and its sides. */
 interface Box {
   middle: Point;
@@ -50,7 +62,8 @@ interface Box {
   height: number;
 }
 
-function boxOf(points: readonly Point[]): Box | null {
+/** The sheet whose outline, or edges, end at these points; null where they span none. */
+export function sheetBoxOf(points: readonly Point[]): Box | null {
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { x, y } of points) {
     minX = Math.min(minX, x);
@@ -63,15 +76,21 @@ function boxOf(points: readonly Point[]): Box | null {
   return { middle: { x: (minX + maxX) / 2, y: (minY + maxY) / 2 }, width, height };
 }
 
+/** Where a point drawn on `sheet` is, as a {@link StepPattern} has its creases. */
+export function inSharesOf({ middle, width, height }: Box): (point: Point) => Point {
+  const unit = Math.max(width, height);
+  return ({ x, y }) => ({ x: (x - middle.x) / unit, y: (y - middle.y) / unit });
+}
+
 /** Lines drawn on `box` as creases of the sheet it is. A crease folded by 0° lies flat. */
 function onSheet(
-  { middle, width, height }: Box,
+  box: Box,
   lines: readonly Pick<SheetStroke, 'x1' | 'y1' | 'x2' | 'y2' | 'role' | 'foldDegrees'>[]
 ): SheetCrease[] {
-  const unit = Math.max(width, height);
+  const inShares = inSharesOf(box);
   return lines.map(({ x1, y1, x2, y2, role, foldDegrees }) => ({
-    from: { x: (x1 - middle.x) / unit, y: (y1 - middle.y) / unit },
-    to: { x: (x2 - middle.x) / unit, y: (y2 - middle.y) / unit },
+    from: inShares({ x: x1, y: y1 }),
+    to: inShares({ x: x2, y: y2 }),
     role:
       role === 'edge'
         ? 'edge'
@@ -120,7 +139,7 @@ const isRounded = ({ strokes }: SheetThumbnail) => {
  * pattern in that one's units rather than the drawing's.
  */
 export function drawnPattern(thumbnail: SheetThumbnail, sheet?: Box): StepPattern | null {
-  const drawn = boxOf(
+  const drawn = sheetBoxOf(
     thumbnail.strokes
       .filter(({ role }) => role === 'edge')
       .flatMap(({ x1, y1, x2, y2 }) => [
@@ -168,7 +187,7 @@ export function stepPatternOf(
   assets: Readonly<Record<string, DiagramAsset>>
 ): StepPattern | null {
   if (source?.kind !== 'cp') return null;
-  const sheet = boxOf(source.scope.region.boundary.flat());
+  const sheet = sheetBoxOf(source.scope.region.boundary.flat());
   if (!sheet) return null;
   if (!ownsPattern(source))
     return kept(source.thumbnail, sheet, () => drawnPattern(source.thumbnail, sheet));

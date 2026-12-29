@@ -182,7 +182,8 @@ vi.mock('../../cp-workspace/sheets/useCpSheetIndexState', () => ({
 const INDEX = {};
 const SHEET = { id: 0 };
 const FOLD = { faces_vertices: [[0, 1, 2]] };
-vi.mock('./linkStatus', () => ({
+vi.mock('./linkStatus', async (original) => ({
+  ...(await original<typeof import('./linkStatus')>()),
   stepSheet: () => SHEET,
   // Given the sheet's lines as the mesh holds them, a moved aux line is a changed mesh.
   stepLinkStatus: (...args: unknown[]) =>

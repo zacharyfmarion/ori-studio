@@ -3,7 +3,13 @@ import { createGlStateMachine, GL_ENUMS } from '@treemaker/origami-simulator/tes
 import { DEFAULT_PAPER_STYLE as style } from '../../lib/paper/paperStyle';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import type { FoldVideoSize } from './foldVideo';
-import { atRest, flapOver, flapsAround, shotOf } from './foldMovingPaper.testSupport';
+import {
+  atRest,
+  flapOver,
+  flapsAround,
+  shotOf,
+  thickFlapOpens,
+} from './foldMovingPaper.testSupport';
 import { FoldPaperTooDeepError, FoldVideoPainter } from './foldVideoPainter';
 
 const white = { style, background: '#ffffff' };
@@ -62,6 +68,32 @@ describe('drawing a moving paper', () => {
     expect(over).toBe(under);
     expect(landing).toBe(goal);
     expect(new Set([start, under, goal]).size).toBe(3);
+  });
+
+  it('goes on to the next order where layers part on the way', () => {
+    const on = easel();
+    const paper = thickFlapOpens();
+    const meshes = [0, 0.3, 0.7, 1].map((at) => meshOf(on, paper, at));
+    expect(new Set(meshes).size).toBe(4);
+    expect(meshOf(on, paper, 0.5)).toBe(meshes[1]);
+  });
+
+  it('draws a crease mark only once the paper has it', () => {
+    const on = easel();
+    const bare = flapOver();
+    const marks = Uint32Array.of(0, 1);
+    const marked = {
+      ...{ ...bare, marks: Float32Array.of(0.1, 0.2, 0.3, 0.4) },
+      goal: { ...bare.goal, marks },
+    };
+    const lines = (paper: FoldMovingPaper, progress: number) =>
+      on
+        .picture(paper, progress)
+        .draws.filter((draw) => draw.uniforms.has('u_halfWidthPx'))
+        .reduce((sum, { count }) => sum + count, 0);
+    expect(lines(marked, 0)).toBe(lines(bare, 0));
+    expect(lines(marked, 0.5)).toBe(lines(bare, 0.5));
+    expect(lines(marked, 1)).toBeGreaterThan(lines(bare, 1));
   });
 
   it('fills the whole canvas with the background first', () => {

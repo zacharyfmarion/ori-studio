@@ -33,6 +33,7 @@ describe('trackFoldVideoExported', () => {
       styleChanged: false,
       turned: false,
       cuts: true,
+      recognised: [],
       steps: 26,
       encodeMs: 14321,
     });
@@ -50,6 +51,7 @@ describe('trackFoldVideoExported', () => {
       pattern: 'off',
       turned: 'no',
       cuts: 'some',
+      recognised: 'no_patterns',
       step_count_bucket: '<=50',
       encode_ms_bucket: '<=15000',
     });
@@ -73,6 +75,7 @@ describe('trackFoldVideoExported', () => {
       styleChanged: true,
       turned: false,
       cuts: false,
+      recognised: [],
       steps: 26,
       encodeMs: 14321,
     });
@@ -89,7 +92,7 @@ describe('trackFoldVideoExported', () => {
     expect(JSON.stringify(sent)).not.toMatch(/1234|876|2\.35|123456|7\.5/);
   });
 
-  it('says so of a turned model without captions or cuts, and of crease patterns', () => {
+  it('says so of a turned model without captions or cuts, of crease patterns, and of steps made out from some', () => {
     trackFoldVideoExported('diagram', {
       ...DEFAULT_FOLD_VIDEO_SETTINGS.diagram,
       captions: false,
@@ -99,6 +102,7 @@ describe('trackFoldVideoExported', () => {
       styleChanged: true,
       turned: true,
       cuts: false,
+      recognised: [true, false],
       steps: 1,
       encodeMs: 400_000,
     });
@@ -110,9 +114,23 @@ describe('trackFoldVideoExported', () => {
       pattern: 'on',
       turned: 'yes',
       cuts: 'none',
+      recognised: 'some',
       step_count_bucket: '<=1',
       encode_ms_bucket: '>300000',
     });
+  });
+
+  it.each([
+    [[false, false], 'none'],
+    [[false, true], 'some'],
+    [[true, true], 'all'],
+  ])('says of how many steps from or to a crease pattern the way was made out', (each, told) => {
+    trackFoldVideoExported('diagram', {
+      ...DEFAULT_FOLD_VIDEO_SETTINGS.diagram,
+      ...{ scope: 'all', style: 'diagram', styleChanged: false, turned: false, cuts: false },
+      ...{ recognised: each, steps: 2, encodeMs: 1 },
+    });
+    expect(runtime.track.mock.calls[0]?.[1]).toMatchObject({ recognised: told });
   });
 });
 

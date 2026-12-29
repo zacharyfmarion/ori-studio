@@ -77,7 +77,7 @@ afterEach(() => {
 describe('effectiveObjectPaperStyle', () => {
   it('is the display style with the object’s pins on top', () => {
     expect(effectiveObjectPaperStyle(figure())).toBe(DEFAULT_PAPER_STYLE);
-    useSettingsStore.getState().setPaperStyleField('display', 'erode', 0.1);
+    useSettingsStore.getState().setPaperStyleField('erode', 0.1);
     const pinned = { ...figure(), appearance: { 'paper.front': '#ff0000' } };
     expect(effectiveObjectPaperStyle(pinned)).toEqual({
       ...DEFAULT_PAPER_STYLE,
@@ -85,7 +85,7 @@ describe('effectiveObjectPaperStyle', () => {
       paper: { ...DEFAULT_PAPER_STYLE.paper, front: '#ff0000' },
     });
     // The pin wins over the display style for its own field only.
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#00ff00');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#00ff00');
     expect(effectiveObjectPaperStyle(pinned).paper.front).toBe('#ff0000');
     expect(effectiveObjectPaperStyle(figure()).paper.front).toBe('#00ff00');
   });

@@ -19,6 +19,8 @@
 
 mod support;
 
+use std::cmp::Ordering::Equal;
+
 use oristudio_fold::{
     ClosurePolicy, CreaseKind, Direction, Extent, Fix, Folded, Letter, PlainFold, Refused, Seed,
     Sheet, StartSide, State,
@@ -39,6 +41,17 @@ fn book() -> State {
 /// The book folded top down along y = ½.
 fn quarter() -> State {
     fold(&book(), &all(y_eq(0.5), [0.25, 0.9], Valley)).state
+}
+
+/// The square with a strip along its left edge folded behind it.
+fn strip_behind() -> State {
+    fold(&square(), &all(x_eq(0.1), [0.05, 0.5], Mountain)).state
+}
+
+/// The book with the free edge of its top layer folded back over it.
+fn edge_folded_back() -> State {
+    let edge = depth(x_eq(0.1), [0.05, 0.5], Valley, [0.95, 0.5], 1);
+    fold(&book(), &edge).state
 }
 
 // Sheet points inside each quarter, away from every crease.
@@ -692,5 +705,82 @@ fn groups_and_depths_offer_a_layer_creased_along_the_line() {
             vec![vec![face(&s, first)], both.clone()],
             "{direction:?}"
         );
+    }
+}
+
+/// The sheet segments of the creases a state's last step made, in order.
+fn made_last(state: &State) -> Vec<[Point; 2]> {
+    let mut made: Vec<[Point; 2]> = state
+        .creases()
+        .iter()
+        .filter(|crease| crease.made_at == state.step())
+        .map(|crease| {
+            let mut ends = crease
+                .vertices
+                .map(|v| state.parts().vertices[v.0 as usize]);
+            ends.sort_by(|p, q| p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1])));
+            ends
+        })
+        .collect();
+    made.sort_by(|a, b| a.concat().partial_cmp(&b.concat()).unwrap_or(Equal));
+    made
+}
+
+/// On the way, in a film, the chosen layers are folded. What is joined to them
+/// and not creased goes over whole with them, whichever side of the line has
+/// it, and no other layer is creased.
+#[test]
+fn the_paper_is_folded_on_the_way() {
+    // The paper, the line, a point on the side that turns, and one of the
+    // chosen layer's there and on the side that stays, on the sheet.
+    let cases = [
+        // By itself.
+        (book(), 0.25, 0.1, [0.9, 0.5], [0.6, 0.5]),
+        // With the edge folded back over it.
+        (edge_folded_back(), 0.25, 0.15, [0.85, 0.5], [0.6, 0.5]),
+        // With the strip behind it, which is as wide as twice the edge.
+        (strip_behind(), 0.15, 0.12, [0.12, 0.5], [0.6, 0.5]),
+        // With the other layer of the book, joined to it on that side.
+        (book(), 0.25, 0.4, [0.6, 0.5], [0.9, 0.5]),
+    ];
+    for (paper, x, toward, turns, stays) in cases {
+        let line = x_eq(x);
+        let op = layers(all(line, [toward, 0.5], Valley), &[turns]);
+        let creased = chosen(&paper, &op, &Extent::Whole);
+        let folded = paper
+            .precrease_folded(&creased)
+            .unwrap_or_else(|e| panic!("at {x}: {e}"));
+        assert_valid(&folded);
+        assert_eq!(made_last(&folded), made_last(&creased.state), "at {x}");
+
+        let image = |state: &State, p: Point| state.image_of(p).unwrap_or([f64::NAN; 2]);
+        assert!(close(image(&folded, stays), image(&paper, stays)), "at {x}");
+        let [from, to] = [&paper, &folded].map(|state| image(state, turns));
+        assert!(close([2.0 * x - from[0], from[1]], to), "at {x}");
+        // Toward the viewer, so over the rest of its layer.
+        assert!(above(&folded, face(&folded, turns), face(&folded, stays)));
+    }
+}
+
+/// Some chosen layers cannot be folded without another: away from the viewer
+/// the edge would go through the strip behind it, and the outer two layers of
+/// three are held by the one between them. The bottom one of those turns about
+/// a crease it had, so that it is not enough to fold the top one.
+#[test]
+fn layers_that_others_hold_are_not_folded_on_the_way() {
+    let bottom = precrease(&square(), &all(x_eq(0.25), [0.9, 0.5], Valley)).state;
+    let two = fold(&bottom, &all(x_eq(0.4), [0.9, 0.5], Valley)).state;
+    let top = depth(x_eq(0.1), [0.0, 0.5], Valley, [0.9, 0.5], 1);
+    let three = fold(&two, &top).state;
+    let outer = &[[0.75, 0.5], [0.2, 0.5]];
+    for (paper, op) in [
+        (
+            strip_behind(),
+            layers(all(x_eq(0.15), [0.12, 0.5], Mountain), &[[0.12, 0.5]]),
+        ),
+        (three, layers(all(x_eq(0.25), [0.15, 0.5], Valley), outer)),
+    ] {
+        let creased = chosen(&paper, &op, &Extent::Whole);
+        assert!(paper.precrease_folded(&creased).is_err());
     }
 }

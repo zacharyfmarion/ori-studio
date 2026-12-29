@@ -250,6 +250,7 @@
       "layerOrderSolution": "해 {{number}}",
       "layerOrderUndetermined": "이 모델의 층 순서를 정할 수 없습니다.",
       "layerOrderWaiting": "층 순서를 찾는 중입니다",
+      "paperNeedsLayerOrder": "이 접기에는 층 순서가 없어 종이로 표시할 수 없습니다",
       "pitch": "기울기",
       "placement": "배치",
       "pose": "포즈",

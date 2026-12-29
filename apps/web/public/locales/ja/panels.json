@@ -250,6 +250,7 @@
       "layerOrderSolution": "解 {{number}}",
       "layerOrderUndetermined": "この図の重なり順を決められませんでした。",
       "layerOrderWaiting": "重なり順を探しています",
+      "paperNeedsLayerOrder": "この折りには重なり順がないため、「用紙」で表示できません",
       "pitch": "傾き",
       "placement": "配置",
       "pose": "ポーズ",
