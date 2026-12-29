@@ -272,7 +272,8 @@ other six, two only say to repeat earlier steps, and one only unfolds.
 **Creases that a step tells to make.** With the lines turned on for every step of 28
 diagrams, 20 steps in three of them no longer get the creases of the next, 88 lines in
 all. 19 of those have lines of their author's on them already. No other step changed.
-Turning them all on takes as long as before.
+Turning them all on takes as long as before, but for one diagram of 146 steps with many
+such creases: 1.5 s where it took 1.2.
 
 **Speed**, as first built: 12 ms for a typical pair of the long sequence and under
 100 ms for the largest; all 204 take 2.8 s, spread over the import. In the app, Add
