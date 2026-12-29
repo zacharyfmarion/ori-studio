@@ -42,7 +42,7 @@ const near = (a: PicturePoint, b: PicturePoint) =>
 type Drawn = Pick<KnownDiagramAnnotation, 'kind' | 'from' | 'to'>;
 
 /** Whether two lines are drawn alike, whichever end each starts from. */
-const sameLine = (a: Drawn, b: Drawn) =>
+export const sameLine = (a: Drawn, b: Drawn) =>
   a.kind === b.kind &&
   ((near(a.from, b.from) && near(a.to, b.to)) || (near(a.from, b.to) && near(a.to, b.from)));
 

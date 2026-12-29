@@ -5,9 +5,10 @@
  * them; when it folds nothing, the creases it adds.
  *
  * A next step shown as its crease pattern draws its folds itself, so only the
- * creases it adds are taken.
+ * creases it adds are taken. Of those, one it tells to make by a line of its
+ * author's (`creasesToMake.ts`) is drawn there too, and not a step early.
  *
- * Asked as often as wanted: worked out once for the same two steps.
+ * Asked as often as wanted: worked out once for the same steps.
  *
  * Pure but for the memos.
  */
@@ -28,6 +29,7 @@ import { intoBox, outlineIntoBox, stepWindow, trimmedAtFrame } from '../zoom/zoo
 import { paperFacesOnce, type StepFaces } from '../zoom/zoomImprint';
 import { stretchInside } from '../zoom/zoomModel';
 import { changedCreases, saysSomething, type ChangedCrease } from './changedCreases';
+import { creasesToMake, foldLinesOfAuthor } from './creasesToMake';
 import { foldedSheet } from './foldedSheet';
 import { placeFoldLines, type CreasesOnPaper, type PlacedFoldLine } from './placeFoldLines';
 import { isShownAsPattern, stepPatternOf, type StepPattern } from './stepPattern';
@@ -59,7 +61,7 @@ export type NoFoldLines =
   | 'another-design'
   /** The next step makes no new fold or crease. */
   | 'no-new-fold'
-  /** The next step is shown as its crease pattern, which draws its new folds. */
+  /** The next step shows all it makes itself: in its crease pattern, or by lines of its author's. */
   | 'next-shows-folds'
   /** All it folds or creases is hidden in this picture. */
   | 'hidden'
@@ -67,6 +69,8 @@ export type NoFoldLines =
   | 'too-many';
 
 export type FoldLines = { readonly lines: readonly FoldLine[] } | { readonly none: NoFoldLines };
+
+type Assets = Readonly<Record<string, DiagramAsset>>;
 
 /** The shortest line drawn, as a share of what the step shows: shorter, it is a speck. */
 const SHORTEST = 0.01;
@@ -126,7 +130,8 @@ function onStep(step: DiagramStep, placed: readonly PlacedFoldLine[]): FoldLine[
 function workedOut(
   step: DiagramStep,
   next: DiagramStep | null,
-  assets: Readonly<Record<string, DiagramAsset>>
+  assets: Assets,
+  beyond: DiagramStep | null
 ): FoldLines {
   const now = stepPatternOf(step.source, assets);
   const faces = facesOf(step, now);
@@ -136,6 +141,8 @@ function workedOut(
   if (!now || !then) return { none: 'nothing-to-compare' };
   const change = changedCreases(now, then);
   if (!change) return { none: 'another-design' };
+  const nextTells = creasesToMake({ before: step, step: next, after: beyond }, assets);
+  const creases = change.creases.filter((crease) => !nextTells?.(crease));
 
   const onPaper = { unit: now.unit, rounding: then.rounding };
   const drawn = (creases: readonly ChangedCrease[], by: Partial<CreasesOnPaper>) =>
@@ -144,20 +151,18 @@ function workedOut(
   const folds = showsFolds ? [] : drawn(change.folds, { folded: foldedSheet(then) });
   const folding = !showsFolds && (saysSomething(change.turned) || saysSomething(change.folds));
   const had = now.creases.filter(({ role }) => role === 'flat');
-  const lines = folds.length > 0 || folding ? folds : drawn(change.creases, { had });
+  const lines = folds.length > 0 || folding ? folds : drawn(creases, { had });
   if (lines.length > MAX_STEP_ANNOTATIONS) return { none: 'too-many' };
   if (lines.length > 0) return { lines };
-  if (showsFolds && !saysSomething(change.creases) && saysSomething(change.folds))
-    return { none: 'next-shows-folds' };
-  return {
-    none: saysSomething(folding ? change.folds : change.creases) ? 'hidden' : 'no-new-fold',
-  };
+  if (saysSomething(folding ? change.folds : creases)) return { none: 'hidden' };
+  const nextShows = [change.creases, showsFolds ? change.folds : []].some(saysSomething);
+  return { none: !folding && nextShows ? 'next-shows-folds' : 'no-new-fold' };
 }
 
 /** What is read of a step's pattern: its lines, and the sheet they are on. */
 function patternParts(
   step: DiagramStep | null,
-  assets: Readonly<Record<string, DiagramAsset>>
+  assets: Assets
 ): readonly [lines: object | undefined, sheet: object | undefined] {
   const source = step?.source;
   if (source?.kind !== 'cp') return [undefined, undefined];
@@ -167,15 +172,36 @@ function patternParts(
   ];
 }
 
+/** What is read of a step to know which creases it tells to make: nothing, where it tells of none. */
+function tellingParts(
+  step: DiagramStep | null,
+  after: DiagramStep | null,
+  assets: Assets
+): readonly unknown[] {
+  const lines = step ? foldLinesOfAuthor(step) : [];
+  if (!step || lines.length === 0) return [];
+  return [
+    ...lines,
+    step.picture,
+    posedRenderOf(step.source),
+    step.zoom?.frame,
+    ...patternParts(after, assets),
+    after !== null && (isLockedStep(after) || isShownAsPattern(after)),
+  ];
+}
+
 /**
- * What the lines `step` takes from `next` are worked out from, part by part:
- * while each is the same object, so are the lines. A next step turned, or
- * given another picture of the same pattern, changes none.
+ * What the lines `step` takes from `next` are worked out from, part by part,
+ * but for the lines of its author's on `step` itself: while each is the same
+ * object, so are the lines. A next step turned, or given another picture of
+ * the same pattern, changes none, unless its author drew mountain or valley
+ * lines on it.
  */
-export function foldLinesFrom(
+function partsRead(
   step: DiagramStep,
   next: DiagramStep | null,
-  assets: Readonly<Record<string, DiagramAsset>>
+  assets: Assets,
+  beyond: DiagramStep | null
 ): readonly unknown[] {
   return [
     step.picture,
@@ -187,34 +213,56 @@ export function foldLinesFrom(
     posedRenderOf(next?.source)?.mode,
     next?.importStatus,
     next !== null && isLockedStep(next),
+    ...tellingParts(next, beyond, assets),
   ];
 }
 
 export const samePartsAs = (a: readonly unknown[], b: readonly unknown[]) =>
-  a.every((part, index) => part === b[index]);
+  a.length === b.length && a.every((part, index) => part === b[index]);
 
 /** The answers given, by the step's picture and the next one's lines. */
 const answers = new WeakMap<object, WeakMap<object, { from: readonly unknown[]; is: FoldLines }>>();
 const NONE = {};
 
-/** The lines `step` takes from `next`, the step after it ({@link stepAfter}). */
+/**
+ * The lines `step` takes from `next`, the step after it ({@link stepAfter}).
+ * `beyond`, the one after that, is asked only where `next` has lines of its
+ * author's.
+ */
 export function foldLinesBetween(
   step: DiagramStep,
   next: DiagramStep | null,
-  assets: Readonly<Record<string, DiagramAsset>>
+  assets: Assets,
+  beyond: DiagramStep | null = null
 ): FoldLines {
   let given = answers.get(step.picture ?? NONE);
   if (!given) answers.set(step.picture ?? NONE, (given = new WeakMap()));
-  const from = foldLinesFrom(step, next, assets);
+  const read = partsRead(step, next, assets, beyond);
+  // Lines of its author's on the step itself say only which creases are not the next one's.
+  const isAsked = next !== null && foldLinesOfAuthor(next).length > 0;
+  const from = isAsked ? [...read, ...foldLinesOfAuthor(step)] : read;
   const [nextLines = NONE] = patternParts(next, assets);
   const last = given.get(nextLines);
   if (last && samePartsAs(last.from, from)) return last.is;
-  const is = workedOut(step, next, assets);
+  const is = workedOut(step, next, assets, beyond);
   given.set(nextLines, { from, is });
   return is;
 }
 
+/** The two steps after `step`: the one it takes its lines from, and the one after that. */
+function stepsAhead(document: DiagramDocument, { id }: DiagramStep) {
+  const next = stepAfter(document, id);
+  return { next, beyond: next && stepAfter(document, next.id) };
+}
+
 /** The lines `step`, as `document` has it or is about to, takes from the step after it there. */
 export function foldLinesOf(document: DiagramDocument, step: DiagramStep): FoldLines {
-  return foldLinesBetween(step, stepAfter(document, step.id), document.assets);
+  const { next, beyond } = stepsAhead(document, step);
+  return foldLinesBetween(step, next, document.assets, beyond);
+}
+
+/** What those lines are worked out from ({@link partsRead}), to see whether an edit of anything but the step's own marks changed them. */
+export function foldLinesFrom(document: DiagramDocument, step: DiagramStep): readonly unknown[] {
+  const { next, beyond } = stepsAhead(document, step);
+  return partsRead(step, next, document.assets, beyond);
 }

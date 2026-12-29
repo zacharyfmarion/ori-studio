@@ -9,7 +9,9 @@
  *   whether they want fold lines, both wait, and the first with a line to draw
  *   is the one to ask about ({@link foldLinesToAskAbout}).
  * - **Lines are drawn again** on a step whose picture or pattern changed, or
- *   whose next step's did. One still in its place stays the mark it is; the
+ *   whose next step's did; and where the lines their author drew on those two,
+ *   or the step after them, now say that another step makes a crease
+ *   (`creasesToMake.ts`). One still in its place stays the mark it is; the
  *   rest go, and what is new is drawn under the other marks.
  * - **What the author does to a line stands.** One they change is theirs, and
  *   where they changed or deleted one none is drawn again; nor is one along a
@@ -36,11 +38,16 @@ import {
   type DiagramStep,
   type DiagramStepFoldLines,
 } from '../document/diagramDocument';
-import { stepAfter } from '../document/neighbourSteps';
 import { stepReach } from '../zoom/zoomModel';
 import { hasFoldLines } from './foldLineCounts';
-import { foldLinesFrom, foldLinesOf, samePartsAs, type FoldLine } from './foldLinesBetween';
-import { linesOnStep } from './linesOnStep';
+import {
+  foldLinesFrom,
+  foldLinesOf,
+  samePartsAs,
+  type FoldLine,
+  type FoldLines,
+} from './foldLinesBetween';
+import { linesOnStep, sameLine } from './linesOnStep';
 import {
   foldLineSwitch,
   hasOwnFoldLines,
@@ -55,10 +62,9 @@ type Switches = Map<string, DiagramStepFoldLines>;
 const stepsById = (document: DiagramDocument): Steps =>
   new Map(stepsOf(document).map((step) => [step.id, step]));
 
-const linesOf = (document: DiagramDocument, step: DiagramStep): readonly FoldLine[] => {
-  const answer = foldLinesOf(document, step);
-  return 'lines' in answer ? answer.lines : [];
-};
+const linesIn = (answer: FoldLines): readonly FoldLine[] => ('lines' in answer ? answer.lines : []);
+const linesOf = (document: DiagramDocument, step: DiagramStep) =>
+  linesIn(foldLinesOf(document, step));
 
 /**
  * The switches as the edit leaves them: a step's gone with it or its pattern,
@@ -104,11 +110,19 @@ const sameFold = (
   edited: DiagramDocument,
   step: DiagramStep
 ): was is DiagramStep =>
-  was !== undefined &&
-  samePartsAs(
-    foldLinesFrom(was, stepAfter(base, step.id), base.assets),
-    foldLinesFrom(step, stepAfter(edited, step.id), edited.assets)
-  );
+  was !== undefined && samePartsAs(foldLinesFrom(base, was), foldLinesFrom(edited, step));
+
+/** Whether `step`, as `edited` has it, takes a line that it did not in `base`, where it was `was`. */
+function takesAnother(
+  base: DiagramDocument,
+  was: DiagramStep | undefined,
+  edited: DiagramDocument,
+  step: DiagramStep
+): boolean {
+  if (sameFold(base, was, edited, step)) return false;
+  const had = was ? linesOf(base, was) : [];
+  return linesOf(edited, step).some((line) => !had.some((other) => sameLine(line, other)));
+}
 
 /** A step without the lines the app drew on it. */
 function undrawn(step: DiagramStep): DiagramStep {
@@ -196,12 +210,13 @@ export function settleFoldLines(
     const was = before.get(step.id);
     if (now !== then || !sameFold(base, was, edited, step))
       return redrawn(step, linesOf(edited, step), now.removed, newId);
-    if (was.annotations !== step.annotations) {
-      const taken = takenAway(was, step, linesOf(edited, step), now.removed);
-      if (taken.length > 0)
-        switches.set(step.id, { ...now, removed: [...(now.removed ?? []), ...taken] });
-    }
-    return step;
+    if (was.annotations === step.annotations) return step;
+    const [had, has] = [foldLinesOf(base, was), foldLinesOf(edited, step)];
+    const taken = takenAway(was, step, linesIn(had), now.removed);
+    const removed = taken.length > 0 ? [...(now.removed ?? []), ...taken] : now.removed;
+    if (removed !== now.removed) switches.set(step.id, { ...now, removed });
+    // With a line of its author's come or gone, another step can be the one to make a crease.
+    return has === had ? step : redrawn(step, linesIn(has), removed, newId);
   };
 
   const steps = edited.steps.map((entry) =>
@@ -245,7 +260,7 @@ export function foldLinesToAskAbout(
   const found = stepsOf(edited).find(
     (step) =>
       waitsForFoldLines(edited, step) &&
-      !sameFold(base, before.get(step.id), edited, step) &&
+      takesAnother(base, before.get(step.id), edited, step) &&
       stepWithFoldLines(edited, step) !== null
   );
   return found?.id ?? null;

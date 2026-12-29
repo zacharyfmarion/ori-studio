@@ -150,7 +150,7 @@ function stepBeforeOf(last: DiagramStep, now: StepPattern, assets: Assets): Step
 // The paper under a step's lines
 
 /** The mountain and valley lines that a step shows of its author's: all that tells which creases it is to make. */
-const foldLinesOfAuthor = (step: DiagramStep): KnownDiagramAnnotation[] =>
+export const foldLinesOfAuthor = (step: DiagramStep): KnownDiagramAnnotation[] =>
   stepAsDrawn(step).annotations.filter(
     (mark): mark is KnownDiagramAnnotation =>
       isKnownAnnotation(mark) &&
