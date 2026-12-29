@@ -13,6 +13,7 @@ import type { GlCore } from '../src/webgl/glCore.js';
 import {
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_HIGHLIGHT_MIX,
+  EMPHASIS_MIX,
   MeshRenderer,
   type MeshDrawOptions,
   type MeshTopology,
@@ -406,6 +407,35 @@ describe('a renderer with a folded order', () => {
     );
     expect(lighted).toEqual(expected);
     expect(lighted).not.toEqual(plain);
+  });
+
+  it('shows an emphasized layer over all the others, and looks its lines up as ever', () => {
+    const { renderer, frame } = open(STACK);
+    const mesh = renderer();
+    mesh.setFoldedOrder(STACK.order);
+    // The layer the fold has at the bottom, most of it under the others.
+    const bottom = STACK.triangles.flatMap(({ layer }, i) => (layer === 3 ? [i] : []));
+    mesh.setEmphasisTriangles(bottom);
+    const [plain, emphasized] = [false, true].map((highlight) =>
+      frame(() => draw(mesh, PAPER, { highlight }))
+    );
+    const tint = [...DEFAULT_HIGHLIGHT_COLOR, EMPHASIS_MIX].join();
+    const alone = ruled({ ...STACK, triangles: bottom.map((i) => STACK.triangles[i]!) }, ABOVE);
+    const over = plain!.color.map(seen).map((label, pixel) => {
+      const there = alone[pixel]!.filter(Boolean);
+      return there.length
+        ? there.map((own) => `h:t${bottom[Number(own.slice(1))]}:${tint}`)
+        : [label];
+    });
+    expect(wrong(emphasized!.color, over)).toEqual([]);
+    expect(wrong(plain!.color, over).some(({ shows }) => !shows.startsWith('h:'))).toBe(true);
+    expect(emphasized!.depth).toEqual(plain!.depth);
+
+    const [lines, underLines] = [false, true].map((highlight) =>
+      frame(() => draw(mesh, INKED, { highlight }))
+    );
+    expect(underLines!.look).toEqual(lines!.look);
+    expect(underLines!.passes).toBe(lines!.passes.replace(/lines$/, 'highlight lines'));
   });
 
   // Ten layers have eighteen sides with something over them: eight to a round, three rounds.
