@@ -59,8 +59,9 @@ pub struct Bridge {
 /// A held state and the step that landed it.
 #[derive(Debug)]
 pub(crate) enum Held {
-    /// A flat sheet.
-    Sheet(State),
+    /// Flat paper that no step landed: the sheet a sequence starts from, or
+    /// a crease pattern read as a diagram's step has it (`crate::recognise`).
+    Given(State),
     /// A turn or a rotation of `parent`, flat or 3D: the same paper seen
     /// another way; for a 3D state, its home camera turned.
     View { state: Normalised, parent: u32 },
@@ -122,10 +123,10 @@ pub(crate) fn shape(state: &Normalised) -> StateRef<'_> {
 
 impl Held {
     /// The state its step was made from, or the one an import replaced; none
-    /// for a sheet.
+    /// where no step landed it.
     pub(crate) fn made_from(&self) -> Option<u32> {
         match self {
-            Held::Sheet(_) => None,
+            Held::Given(_) => None,
             Held::View { parent, .. }
             | Held::Jump { parent, .. }
             | Held::Fold { parent, .. }
@@ -139,7 +140,7 @@ impl Held {
     /// The held state, flat or 3D.
     fn state(&self) -> StateRef<'_> {
         match self {
-            Held::Sheet(state) => StateRef::Flat(state),
+            Held::Given(state) => StateRef::Flat(state),
             Held::PlacedCompound { folded, .. } => StateRef::Spatial(&folded.state),
             Held::View { state, .. } | Held::Returned { state, .. } | Held::Jump { state, .. } => {
                 shape(state)
@@ -164,7 +165,7 @@ impl Bridge {
             Ok(state) => {
                 let summary = flat_summary(&state);
                 Outcome::Ok(SheetMade {
-                    state: self.hold(Held::Sheet(state)),
+                    state: self.hold(Held::Given(state)),
                     summary,
                 })
             }
@@ -517,7 +518,7 @@ impl Bridge {
             }
             Held::Jump { rebase, .. } => (None, None, None, *rebase),
             Held::PlacedCompound { folded, .. } => (None, Some(folded.report.clone()), None, None),
-            Held::Sheet(_) | Held::View { .. } | Held::Returned { .. } => (None, None, None, None),
+            Held::Given(_) | Held::View { .. } | Held::Returned { .. } => (None, None, None, None),
         };
         Applied {
             state: self.hold(held),
@@ -535,14 +536,14 @@ impl Bridge {
 
     /// The summary of the step that landed `state` (plan D14): its
     /// front-relative counts, the crease-pattern diff from its parent and,
-    /// for a fold, "Layers". None for a flat sheet. The parent of a fold, a
+    /// for a fold, "Layers". None where no step landed it. The parent of a fold, a
     /// turn or a rotation must still be held, and of a compound fold that
     /// did not keep its summary as it landed; an import's summary is the
     /// pattern it brings ([`imported`]), which needs none. A 3D fold of a
     /// 3D parent has no "Layers" yet: its cross-section is a plane's.
     pub fn step_summary(&self, state: u32) -> Result<Outcome<Summarised>, BridgeError> {
         let summary = match self.held(state)? {
-            Held::Sheet(_) => Ok(None),
+            Held::Given(_) => Ok(None),
             Held::PlacedCompound { folded, parent } => Ok(Some(StepSummary::between(
                 self.parent(state, *parent)?,
                 StateRef::Spatial(&folded.state),
@@ -588,7 +589,7 @@ impl Bridge {
 
     /// The picture of the step that landed `state` (plan D12, per step), on
     /// its parent with the landed state's cover at the arrow's head. None for
-    /// a flat sheet, a turn, a rotation or an import. A pictured step's
+    /// paper no step landed, a turn, a rotation or an import. A pictured step's
     /// parent must still be held. A 3D fold of flat paper is pictured on it
     /// with its line and arrow, as the same fold folded flat is (plan
     /// "Downstream"); one of a 3D parent has no flat picture (none).
@@ -597,7 +598,7 @@ impl Bridge {
             Held::PlacedCompound { folded, .. } => {
                 return Ok(Outcome::Ok(folded.picture.clone()));
             }
-            Held::Sheet(_) | Held::View { .. } | Held::Jump { .. } | Held::Returned { .. } => {
+            Held::Given(_) | Held::View { .. } | Held::Jump { .. } | Held::Returned { .. } => {
                 Ok(None)
             }
             Held::Fold {
@@ -772,7 +773,7 @@ impl Bridge {
         }
     }
 
-    fn hold(&mut self, held: Held) -> u32 {
+    pub(crate) fn hold(&mut self, held: Held) -> u32 {
         // Wrapping (which no session reaches) skips 0 and every handle still
         // held, so a live handle never names a second state.
         loop {
@@ -1069,7 +1070,8 @@ fn anchored_refusal(refused: AnchoredRefused, kind: ActionKind) -> Refusal {
                 *step = remedies
                     .iter()
                     .find(|r| r.line == *line && r.side == *side)
-                    .and_then(|r| StoredStep::of(&r.fold, kind == ActionKind::Precrease));
+                    .and_then(|r| StoredStep::of(&r.fold, kind == ActionKind::Precrease))
+                    .map(Box::new);
             }
             refusal
         }

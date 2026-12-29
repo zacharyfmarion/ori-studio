@@ -17,9 +17,8 @@ import {
   type DiagramPictureKind,
   type DiagramStepEnlargedVia,
 } from '../../analytics';
-import { lacksPaperFaces, stepWithPaperFaces } from '../../diagram/capture/stepPaperFaces';
+import { lacksPaperFaces, type PaperFacesBackfill } from '../../diagram/capture/stepPaperFaces';
 import {
-  DEFAULT_DIAGRAM_STYLE,
   isLockedStep,
   isTurn,
   stepAsset,
@@ -38,58 +37,7 @@ import {
   type LandedFirstFrame,
   type SeededStep,
 } from '../../diagram/zoom/zoomFrames';
-import type { CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
-import { openLayerOrderResolveBatch } from '../../layer-order/host/hostEngineGateway';
 import type { DiagramCommit, DiagramCaptureStore } from './diagramCapture';
-import { editPattern } from './diagramPatternSources';
-
-/** The faces of older flat steps, folded again from their pattern: each step with its faces, by id, where it could be given them. */
-export type PaperFacesBackfill = (
-  steps: readonly DiagramStep[]
-) => Promise<ReadonlyMap<string, DiagramStep>>;
-
-/**
- * The backfill against the store's crease pattern: nothing for a step that
- * has its faces or can have none, nor with no pattern open; a fold that
- * fails, is refused or draws another picture leaves that step to Refresh.
- */
-export function storePaperFacesBackfill(store: DiagramCaptureStore): PaperFacesBackfill {
-  return async (steps) => {
-    const faced = new Map<string, DiagramStep>();
-    const wanting = steps.filter(lacksPaperFaces);
-    const pattern = editPattern(store);
-    if (wanting.length === 0 || !pattern) return faced;
-    const style = store.get().diagram?.style ?? DEFAULT_DIAGRAM_STYLE;
-    // A step drawn in its layer order is folded in it again (H7): one host engine worker for them all, if any.
-    const layerOrders = openLayerOrderResolveBatch();
-    const resolveLayerOrder: CaptureLayerOrderResolve = (source, record) =>
-      layerOrders.resolve(source, record);
-    try {
-      const sheets = await pattern.whileAlive(pattern.sheets());
-      const runtime = pattern.runtime();
-      // A step held by another face than its sheet's is not current: its faces are Refresh's.
-      const heldSpots = pattern.heldSpots();
-      for (const step of wanting) {
-        const got = await pattern.whileAlive(
-          stepWithPaperFaces(runtime, {
-            step,
-            document: pattern.document,
-            sheets,
-            heldSpots,
-            style,
-            resolveLayerOrder,
-          })
-        );
-        if (got.status === 'faces') faced.set(step.id, got.step);
-      }
-    } catch {
-      // Left without: the frame is copied in picture units, and the Step pane says Refresh.
-    } finally {
-      layerOrders.close();
-    }
-    return faced;
-  };
-}
 
 /**
  * The faces a backfill found put on their steps — each only while its step

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedCreases, type ChangedCrease } from './changedCreases';
+import { changedCreases, isLaterStep, type ChangedCrease } from './changedCreases';
 import type { CreaseRole, SheetCrease, StepPattern } from './stepPattern';
 
 type Crease = [role: CreaseRole, x1: number, y1: number, x2: number, y2: number];
@@ -138,5 +138,34 @@ describe('what a next pattern changes', () => {
       ];
       expect(change(pieces, columns('valley', 0))!.folds).toHaveLength(1);
     });
+  });
+});
+
+describe('a next pattern drawn turned round', () => {
+  const upright = (x: number): Crease => ['valley', x, -0.5, x, 0.5];
+  const DESIGN = [-0.4, -0.25, 0.1, 0.3].map(upright);
+  /** Turned by quarters about the middle, as a whole sheet is. */
+  const turned = (creases: Crease[], quarters: number): Crease[] =>
+    quarters === 0
+      ? creases
+      : turned(
+          creases.map(([role, x1, y1, x2, y2]): Crease => [role, -y1, x1, -y2, x2]),
+          quarters - 1
+        );
+
+  it('is a later step of the same paper, with a fold more or without', () => {
+    for (const quarters of [0, 1, 2, 3]) {
+      const next = pattern(turned([...DESIGN, ACROSS], quarters));
+      expect(isLaterStep(pattern(DESIGN), next), `${quarters} quarters`).toBe(true);
+    }
+    expect(isLaterStep(pattern(DESIGN), pattern([-0.35, -0.1, 0.2, 0.45].map(upright)))).toBe(
+      false
+    );
+  });
+
+  it('is so on a sheet that is longer one way, which lies the other way then', () => {
+    const [wide, tall] = [{ height: 0.6 }, { width: 0.6 }];
+    expect(isLaterStep(pattern([], wide), pattern([], tall))).toBe(true);
+    expect(isLaterStep(pattern([], wide), pattern([], { width: 0.7 }))).toBe(false);
   });
 });

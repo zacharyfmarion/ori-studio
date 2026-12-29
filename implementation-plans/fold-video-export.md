@@ -92,10 +92,16 @@ not a clock, so a sequence plays alike on every machine. That is about a second;
 of the external corpus no step that moves needs a twentieth of it.
 
 The engine's answer is `FoldMotionLeg` (`foldEngineMotionWire.ts`): places for
-33 moments, and three orders of the same panels — as they lay at the start,
-while they move, and as they lie at the goal. With each moment comes how far
-the panel that has turned most leans from either end, which says when an end's
-own order may be used.
+33 moments, and orders of the same panels — as they lay at the start, while
+they move, and as they lie at the goal. With each moment comes how far the
+panel that has turned most leans from either end, which says when an end's own
+order may be used.
+
+Nearly every motion has one order while it moves. Where many folds open or
+close in one step, some layers still lie flat on each other while others are
+already on their way, and nothing but their order says which is on top. Such a
+motion is given in stretches, each with an order of its own, that change where
+those layers part or meet (`stretches` in `transition/stacking.rs`).
 
 A Repeat gives one leg for each fold it makes; a precrease two (there and back,
 a small pinch too); a pleat one, both hinges together; a turn none for the
@@ -118,10 +124,10 @@ is that the paper moves under it:
 
 - `FoldedMeshSource.pose(positions, planes)` puts new places in the position
   texture and new normals in the plan. Nothing else is rebuilt between frames.
-- A leg is drawn with one of its three orders. Close to an end (the panel that
-  has turned most leans under 5°, and under half the eye's height over that
-  plane) it is that end's, whose masks do not depend on depth, so near-touching
-  layers cannot flicker. In between it is the moving order.
+- A leg is drawn with one of its orders. Close to an end (the panel that has
+  turned most leans under 5°, and under half the eye's height over that plane)
+  it is that end's, whose masks do not depend on depth, so near-touching layers
+  cannot flicker. In between it is the order of that part of the way.
 - A crease's line lies on the paper on either side of it (`edgeBeside`), so a
   flap that starts to rise does not cover half of the line it turns about. Where
   two panels of a plane share the line, each draws the half on its own paper: a
@@ -256,12 +262,15 @@ cameras.
   the next picture shows no later state of the same sequence, the step plays its
   own folds, and the next one fades in. Several folds in one step are quickened to
   about eight seconds in all.
-- *Steps that stand still*: those with no link to Fold (uploads, linked crease
-  patterns), those whose next picture shows the same state, and those whose picture
-  is of paper that Fold no longer has: the sequence was changed there, or the step is
-  gone from it or no longer folds. The window names these last ones. They are told as
-  the card tells an out-of-date picture, by the fingerprint of the state it was drawn
-  from (`foldStepLink.ts`).
+- *Steps drawn from a crease pattern* show paper that no sequence knows how to fold. The
+  engine makes out what was done to it from each to the next, and plays that
+  (`implementation-plans/recognise-folds-between-patterns.md`).
+- *Steps that stand still*: those with no paper to fold (uploads, and crease patterns
+  shown in 3D or simulated), those whose next picture shows the same state, and those
+  whose picture is of paper that Fold or the crease pattern no longer has: it was changed
+  there, or the step is gone from the sequence or no longer folds. The window names these
+  last ones. They are told as the card tells an out-of-date picture, for a step of Fold by
+  the fingerprint of the state it was drawn from (`foldStepLink.ts`).
 - *Words* are the step's own text, after its number unless the diagram's pages hide the
   numbers.
 - *Turns.* An entry that turns the model over or round plays as a turn of the model,

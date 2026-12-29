@@ -734,7 +734,11 @@ export function segmentThumbnailSvg(
  * that *is* the paper's edge has its midpoint precisely there — which is how a
  * square loses half its border to a plain inside test.
  */
-export function pointOnSegmentBoundary(segment: CpSegment, point: Point, epsilon = 1e-6): boolean {
+export function pointOnSegmentBoundary(
+  segment: Pick<CpSegment, 'boundary'>,
+  point: Point,
+  epsilon = 1e-6
+): boolean {
   for (const ring of segment.boundary) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
       const a = ring[i]!;
@@ -755,7 +759,7 @@ export function pointOnSegmentBoundary(segment: CpSegment, point: Point, epsilon
 }
 
 /** Even-odd point-in-segment test across all boundary rings (for export). */
-export function pointInSegment(segment: CpSegment, point: Point): boolean {
+export function pointInSegment(segment: Pick<CpSegment, 'boundary'>, point: Point): boolean {
   let inside = false;
   for (const ring of segment.boundary) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {

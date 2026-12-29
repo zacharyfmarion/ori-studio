@@ -17,7 +17,7 @@ import {
 } from '../../fold/canvas/placed/foldPlacedViews';
 import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import type { FoldMotionLeg } from '../../fold/engine/foldEngineMotionWire';
-import type { FoldSession } from '../../fold/session/foldSession';
+import type { FoldSession, FoldSessionRuntime } from '../../fold/session/foldSession';
 import { foldStepSentence } from '../../fold/stepSentence';
 import type {
   FoldVideoDrawing,
@@ -29,30 +29,42 @@ import type {
   ReadFoldVideoDrawings,
 } from '../../fold/video/foldVideo';
 import { FOLD_VIDEO_NO_MOTION, FOLD_VIDEO_TURN_MS } from '../../fold/video/foldVideoPace';
-import { foldVideoPatternOf, type FoldVideoPatternState } from '../../fold/video/foldVideoPattern';
+import { foldVideoPatternOf } from '../../fold/video/foldVideoPattern';
 import type { FoldVideoServices } from '../../fold/video/foldVideoServices';
 import { unlessStopped } from '../../fold/video/unlessStopped';
 import type { PaperScene } from '../../lib/paper/paperScene';
+import type { TurnKind } from '../../lib/steps/turn';
+import type { DiagramLinkContext } from '../capture/linkStatus';
 import { cardOnTable } from '../capture/spatialPoseCarry';
 import { cardOf } from '../capture/stepCards';
+import { lacksPaperFaces, type PaperFacesBackfill } from '../capture/stepPaperFaces';
 import {
+  isStep,
   isTurn,
   type DiagramDocument,
   type DiagramEntry,
   type DiagramStep,
   type DiagramTurn,
 } from '../document/diagramDocument';
+import { linksToEdit, stepPapers, type StepPapers } from '../recognise/stepPapers';
+import { createStepRecogniser, type StepRecogniser } from '../recognise/stepRecogniser';
+import { turnedView } from '../recognise/turnedView';
 import { diagramVideoDrawing } from './diagramVideoDrawing';
 import {
-  holdDiagramVideoEngine,
+  diagramVideoEngine,
+  isDrawnState,
   type DiagramVideoEngine,
   type DiagramVideoMotion,
+  type DiagramVideoState,
 } from './diagramVideoEngine';
 import { diagramVideoPatterns } from './diagramVideoPattern';
 import { diagramVideoPose, diagramVideoTurnPose } from './diagramVideoPose';
+import { diagramVideoRecognised } from './diagramVideoRecognised';
+import { holdDiagramVideoSequence } from './diagramVideoSequence';
 import {
   diagramVideoScript,
   diagramVideoSteps,
+  isDrawn,
   linkedFoldSteps,
   type DiagramVideoPaper,
   type DiagramVideoStates,
@@ -67,6 +79,12 @@ export interface DiagramVideoReaderOptions {
   selected: string | null;
   /** The session that has `sequence`. Asked for only where a step is linked to it, so that the engine starts for no other diagram. */
   session: () => FoldSession;
+  /** The engine that session has, for the steps that are drawn from crease patterns. Started only where there are some. */
+  runtime: FoldSessionRuntime;
+  /** Edit's crease pattern as it is now. Asked for only where a step is linked to it. */
+  editPattern: () => Promise<DiagramLinkContext['cp']>;
+  /** Asked for the steps with older pictures, which were kept without the faces of their paper. */
+  paperFaces: PaperFacesBackfill;
   t: TFunction;
   /** Hears why a step stands still, or has no paper, that the engine had no answer for. */
   onUnanswered: (cause: unknown) => void;
@@ -81,19 +99,17 @@ interface ReadStep {
 
 /** The paper the video has come to. */
 interface LyingPaper {
-  /** The state it is in, by the step of the sequence that folds to it; null for the sheet. */
-  id: string | null;
-  state: FoldVideoPatternState;
+  state: DiagramVideoState;
   /** Where it is seen from, in its own frame, and in what light. */
   camera: FoldVideoPose;
   light: DiagramStep['light'];
 }
 
-/** What a step plays that the engine has no answer for. */
-const NO_FOLDS: Omit<DiagramVideoMotion, 'state'> = { legs: [], folds: [], collapsed: [] };
+const NOTHING_LANDED: DiagramVideoStates = new Map();
+const NO_EDIT_PATTERN: DiagramLinkContext['cp'] = { document: null, sheets: null, heldSpots: [] };
 
-/** A step as its drawing is asked for. */
-interface DrawnStep {
+/** A step that a studio was given, as its drawing is asked for. */
+interface GivenStep {
   entry: DiagramEntry;
   pose: FoldVideoPose;
   /** Its drawing is all there is of it. */
@@ -105,24 +121,32 @@ export function diagramVideoReaders({
   sequence,
   selected,
   session,
+  runtime,
+  editPattern,
+  paperFaces,
   t,
   onUnanswered,
 }: DiagramVideoReaderOptions): Pick<FoldVideoServices, 'read' | 'readDrawings'> {
   const { assets, hanStyle } = document;
-  /** The steps each studio was given. */
-  const given = new WeakMap<FoldVideoStudio, DrawnStep[]>();
+  const given = new WeakMap<FoldVideoStudio, GivenStep[]>();
 
   const read: ReadFoldVideo = async ({ studio, signal, onOpen, onStep }) => {
     if (signal.aborted) return;
     const wait = unlessStopped(signal);
     const linked = linkedFoldSteps(document, sequence);
-    const engine =
-      sequence && linked.length > 0
-        ? holdDiagramVideoEngine(session(), sequence, onUnanswered)
-        : null;
+    const held =
+      sequence && linked.length > 0 ? holdDiagramVideoSequence(session(), sequence) : null;
+    let recogniser: StepRecogniser | null = null;
     try {
-      const landed: DiagramVideoStates = engine ? await wait(engine.landed(linked)) : new Map();
-      const steps = diagramVideoSteps(document, sequence, landed);
+      const landed = held ? await wait(held.landed(linked)) : NOTHING_LANDED;
+      const diagram = await wait(withPaperFaces(signal));
+      const papers = await wait(papersOfSteps(diagram));
+      const steps = diagramVideoSteps(diagram, sequence, landed, papers.status);
+      const { paperOf } = papers;
+      if (steps.some(({ paper }) => paper && isDrawn(paper.from)))
+        recogniser = createStepRecogniser({ runtime, paperOf });
+      const recognised = recogniser && diagramVideoRecognised(recogniser, assets);
+      const engine = diagramVideoEngine({ sequence: held, recognised, onUnanswered });
       const script = diagramVideoScript(document, steps);
       const chosen = steps.findIndex(({ entry }) => entry.id === selected);
       const shown = chosen < 0 ? null : chosen;
@@ -131,8 +155,8 @@ export function diagramVideoReaders({
       );
       opened.catch(() => undefined);
 
-      const drawn: DrawnStep[] = [];
-      given.set(studio, drawn);
+      const taken: GivenStep[] = [];
+      given.set(studio, taken);
       const patternOf = diagramVideoPatterns();
       // The engine works on each step while the studio takes what came before it.
       await oneAhead(steps, wait, {
@@ -142,21 +166,38 @@ export function diagramVideoReaders({
             : readStep(entry, paper, {
                 pattern: patternOf(entry) ?? undefined,
                 lying: before?.left ?? null,
+                turns: turnsAfter(steps, k),
                 engine,
               }),
-        take: async ({ read, found }, { entry }, k) => {
+        take: async ({ read, found, left }, { entry, paper, untold }, k) => {
           await wait(studio.addStep(k, read));
-          drawn.push({ entry, pose: read.pose, alone: read.opening === null });
-          onStep(k, found);
+          taken.push({ entry, pose: read.pose, alone: read.opening === null });
+          const apart = k > 0 && read.opening !== undefined;
+          const recognised = left !== null && left.state.at === paper?.then;
+          onStep(k, { ...found, ...(apart && { apart }), ...(untold && { recognised }) });
         },
       });
       await opened;
     } catch (error) {
       if (!signal.aborted) throw error;
     } finally {
-      engine?.release();
+      recogniser?.end();
+      held?.release();
     }
   };
+
+  /** The diagram, its older pictures with the faces of their paper where those can still be had. */
+  const withPaperFaces = async (signal: AbortSignal): Promise<DiagramDocument> => {
+    const older = document.steps.filter(
+      (entry): entry is DiagramStep => isStep(entry) && lacksPaperFaces(entry)
+    );
+    if (older.length === 0) return document;
+    const faced = await paperFaces(older, signal);
+    return { ...document, steps: document.steps.map((entry) => faced.get(entry.id) ?? entry) };
+  };
+
+  const papersOfSteps = async (diagram: DiagramDocument): Promise<StepPapers> =>
+    stepPapers(diagram, linksToEdit(diagram) ? await editPattern() : NO_EDIT_PATTERN);
 
   const readStep = async (
     step: DiagramStep,
@@ -164,48 +205,47 @@ export function diagramVideoReaders({
     {
       pattern,
       lying,
+      turns,
       engine,
     }: {
-      /** The one its link keeps, for a step without paper. */
+      /** The one its link keeps, for a step that Fold does not have the paper of. */
       pattern: PaperScene | undefined;
       lying: LyingPaper | null;
-      engine: DiagramVideoEngine | null;
+      /** How the model is turned before the next step. */
+      turns: readonly TurnKind[];
+      engine: DiagramVideoEngine;
     }
   ): Promise<ReadStep> => {
     const { light } = step;
     // On one line: the video breaks its words into lines of its own.
     const words = step.text.replace(/\s*[\r\n]+\s*/g, ' ');
-    const start =
-      lying && lying.id === paper?.from
-        ? { state: lying.state, opening: undefined }
-        : paper && (await engine?.still(paper.from));
+    const start = paper && (await startOf(paper, lying, turns, engine));
     if (!paper || !start) {
       const pose = diagramVideoPose(step, assets, null) ?? diagramVideoTurnPose();
       return alone({ words, pose, light, pattern });
     }
-    const { scene } = start.state;
-    const pose = diagramVideoPose(step, assets, scene) ?? {
+    const { state, opening } = start;
+    const pose = diagramVideoPose(step, assets, state) ?? {
       ...diagramVideoTurnPose(),
-      rotation: foldHomeRotation(scene.view),
+      rotation: foldHomeRotation(state.scene.view),
     };
-    const moved = await engine?.motion(paper, start.state);
-    const { legs, folds, state, collapsed } = moved ?? { ...NO_FOLDS, state: start.state };
+    const lyingAfter = (legs: readonly FoldMotionLeg[]) =>
+      turnedView(cameraAfter(pose, legs).rotation, turns);
+    const moved = (await engine.motion(paper, state, lyingAfter)) ?? stillIn(state);
+    const { legs, folds } = moved;
     return {
       read: {
-        opening: start.opening,
+        opening,
         legs: legs.length > 0 ? legs : [FOLD_VIDEO_NO_MOTION],
         words,
         pose,
         light,
-        pattern: foldVideoPatternOf(start.state, state, collapsed),
+        pattern: isDrawnState(state)
+          ? pattern
+          : foldVideoPatternOf(state, moved.state, moved.collapsed),
       },
       found: { folds, cut: legs.find(({ cut }) => cut)?.cut ?? null },
-      left: {
-        id: moved ? paper.to : paper.from,
-        state,
-        camera: cameraAfter(pose, legs),
-        light,
-      },
+      left: { state: moved.left, camera: cameraAfter(pose, legs), light },
     };
   };
 
@@ -216,14 +256,14 @@ export function diagramVideoReaders({
   ): ReadStep => {
     const card = cardOf(turn)!;
     const words = foldStepSentence(t, { op: 'turn', turn: card });
+    const pattern = before?.read.pattern;
     const lying = before?.left;
-    if (!lying)
-      return alone({ words, pose: diagramVideoTurnPose(), pattern: before?.read.pattern });
-    const { id, state, light } = lying;
+    if (!lying) return alone({ words, pose: diagramVideoTurnPose(), pattern });
+    const { state, light } = lying;
     const camera = { ...lying.camera, window: null };
     const seenNext =
-      next && !isTurn(next.entry) && next.paper?.from === id
-        ? diagramVideoPose(next.entry, assets, state.scene)
+      next && !isTurn(next.entry) && next.paper?.from === state.at
+        ? diagramVideoPose(next.entry, assets, state)
         : null;
     const turned = seenNext?.rotation ?? multiplyMat3(cardOnTable(card), camera.rotation);
     return {
@@ -232,7 +272,7 @@ export function diagramVideoReaders({
         words,
         pose: { ...camera, turned },
         light,
-        pattern: foldVideoPatternOf(state, state),
+        pattern: isDrawnState(state) ? pattern : foldVideoPatternOf(state, state),
       },
       found: { folds: [FOLD_VIDEO_TURN_MS], cut: null },
       left: { ...lying, camera: { ...camera, rotation: turned } },
@@ -264,6 +304,40 @@ export function diagramVideoReaders({
 
   return { read, readDrawings };
 }
+
+/** The turns of the model between a step and the next one. */
+function turnsAfter(steps: readonly DiagramVideoStep[], at: number): TurnKind[] {
+  const later = steps.slice(at + 1);
+  const next = later.findIndex(({ entry }) => !isTurn(entry));
+  return later
+    .slice(0, next < 0 ? undefined : next)
+    .flatMap(({ entry }) => (isTurn(entry) ? [cardOf(entry)!] : []));
+}
+
+/**
+ * The paper a step starts with; null where none can be had, or it is of no
+ * use: of a picture that starts anew, with nothing done to the paper before the
+ * next one does, there is no more to see than the picture.
+ */
+async function startOf(
+  paper: DiagramVideoPaper,
+  lying: LyingPaper | null,
+  turns: readonly TurnKind[],
+  engine: DiagramVideoEngine
+) {
+  if (lying?.state.at === paper.from) return { state: lying.state, opening: undefined };
+  const isUsed = turns.length > 0 || engine.goesOn(paper);
+  return isUsed ? engine.still(paper.from) : null;
+}
+
+/** What a step plays that the engine has no answer for. */
+const stillIn = (state: DiagramVideoState): DiagramVideoMotion => ({
+  legs: [],
+  folds: [],
+  state,
+  collapsed: [],
+  left: state,
+});
 
 /** A step without paper: its picture, or a turn's symbol, is all there is of it. */
 const alone = (

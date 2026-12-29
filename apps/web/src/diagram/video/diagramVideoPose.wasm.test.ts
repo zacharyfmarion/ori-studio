@@ -202,7 +202,7 @@ function movedInPicture(picture: DiagramScenePicture): DiagramScenePicture {
 
 /** The pose of a step with that picture of that state. */
 const poseOf = (render: DiagramCpRender, picture: DiagramScenePicture, { input }: State) =>
-  diagramVideoPose(cpStep('step', render, picture), {}, input.shown)!;
+  diagramVideoPose(cpStep('step', render, picture), {}, { scene: input.shown })!;
 
 const FLAT: DiagramFlatRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
 /** From down in front and to the side, and nearer. */

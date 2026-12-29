@@ -19,8 +19,9 @@ import {
   type Stretch,
 } from '../../fold/sequence/creaseStretches';
 import { BoundsIndex, type IndexedBounds } from '../../lib/boundsIndex';
+import type { Point } from '../../lib/geometry';
 import { uncoveredSpans } from '../../lib/uncoveredSpans';
-import type { CreaseRole, SheetCrease, StepPattern } from './stepPattern';
+import { CREASE_ROLES, type CreaseRole, type SheetCrease, type StepPattern } from './stepPattern';
 
 /**
  * A stretch of a crease on the sheet, and its letter from the paper's front;
@@ -47,10 +48,18 @@ export const SPECK = 0.004;
 
 export const lengthOf = ({ from, to }: Ends) => Math.hypot(to.x - from.x, to.y - from.y);
 
+/** Whether creases that change are more than specks. */
+export const saysSomething = (creases: readonly ChangedCrease[]) =>
+  creases.some((crease) => lengthOf(crease) > SPECK);
+
 /** Folds along this many lines are a design of their own, not one or two folds a next step may drop. */
 const DESIGN_FOLDS = 4;
 /** A next pattern that has less than this much of a design's folds is another design's. */
 const SAME_DESIGN = 0.5;
+
+/** How far apart one crease is drawn in two patterns, at most. */
+export const toleranceOf = (one: StepPattern, other: StepPattern) =>
+  HAIRLINE + one.rounding + other.rounding;
 
 /** The box a crease lies in, `by` wider on every side. */
 export const boundsOf = ({ from, to }: Ends, by = 0): IndexedBounds => ({
@@ -61,7 +70,7 @@ export const boundsOf = ({ from, to }: Ends, by = 0): IndexedBounds => ({
 });
 
 /** A pattern's creases to look others up among. */
-interface Lookup {
+export interface PatternLookup {
   /** What of `crease` no crease of the pattern in one of `roles` lies along. */
   uncovered(crease: Ends, roles: readonly CreaseRole[]): Stretch[];
 }
@@ -71,7 +80,7 @@ interface Lookup {
  * both its ends where another's are is found by them; the rest by the box
  * they lie in, or two unrelated patterns would take every pair of creases.
  */
-function lookup({ creases }: StepPattern, tolerance: number): Lookup {
+export function patternLookup({ creases }: StepPattern, tolerance: number): PatternLookup {
   const place = (value: number) => Math.round((value / HAIRLINE) * 100);
   const keyOf = ({ from, to }: Ends) => {
     const [a, b] = [`${place(from.x)},${place(from.y)}`, `${place(to.x)},${place(to.y)}`];
@@ -107,13 +116,12 @@ function isDesign(folds: readonly SheetCrease[], tolerance: number): boolean {
 function isAnotherDesign(now: StepPattern, next: StepPattern, tolerance: number): boolean {
   const folds = now.creases.filter(({ role }) => role === 'mountain' || role === 'valley');
   if (!isDesign(folds, tolerance)) return false;
-  const later = lookup(next, tolerance);
+  const later = patternLookup(next, tolerance);
   let [all, gone] = [0, 0];
   for (const fold of folds) {
     const length = lengthOf(fold);
     all += length;
-    for (const [start, end] of later.uncovered(fold, ['mountain', 'valley', 'flat', 'edge']))
-      gone += (end - start) * length;
+    for (const [start, end] of later.uncovered(fold, CREASE_ROLES)) gone += (end - start) * length;
   }
   return gone > (1 - SAME_DESIGN) * all;
 }
@@ -124,13 +132,13 @@ function isAnotherDesign(now: StepPattern, next: StepPattern, tolerance: number)
  * design that keeps too little of the folds this step already has.
  */
 export function changedCreases(now: StepPattern, next: StepPattern): CreaseChange | null {
-  const tolerance = HAIRLINE + now.rounding + next.rounding;
+  const tolerance = toleranceOf(now, next);
   if (
     Math.abs(now.width - next.width) > tolerance ||
     Math.abs(now.height - next.height) > tolerance
   )
     return null;
-  const before = lookup(now, tolerance);
+  const before = patternLookup(now, tolerance);
   const folds: ChangedCrease[] = [];
   const turned: ChangedCrease[] = [];
   const creases: ChangedCrease[] = [];
@@ -138,7 +146,7 @@ export function changedCreases(now: StepPattern, next: StepPattern): CreaseChang
     const letter = crease.role;
     if (letter === 'edge') continue;
     if (letter === 'flat') {
-      for (const stretch of before.uncovered(crease, ['mountain', 'valley', 'flat', 'edge']))
+      for (const stretch of before.uncovered(crease, CREASE_ROLES))
         creases.push({ ...cutOf(crease, stretch), letter: null });
       continue;
     }
@@ -153,4 +161,32 @@ export function changedCreases(now: StepPattern, next: StepPattern): CreaseChang
   if ((folds.length > 0 || creases.length > 0) && isAnotherDesign(now, next, tolerance))
     return null;
   return { folds, turned, creases };
+}
+
+/** A pattern as it is drawn on the same sheet a quarter turned. */
+const quarterTurned = (pattern: StepPattern): StepPattern => {
+  const turn = ({ x, y }: Point): Point => ({ x: -y, y: x });
+  return {
+    ...pattern,
+    creases: pattern.creases.map(({ from, to, role }) => ({
+      from: turn(from),
+      to: turn(to),
+      role,
+    })),
+    width: pattern.height,
+    height: pattern.width,
+  };
+};
+
+/**
+ * Whether `next` can be a later step of the same paper as `now`, drawn as it
+ * is or turned round: some authors go on with a turned copy.
+ */
+export function isLaterStep(now: StepPattern, next: StepPattern): boolean {
+  let drawn = next;
+  for (let quarters = 0; quarters < 4; quarters += 1) {
+    if (changedCreases(now, drawn)) return true;
+    drawn = quarterTurned(drawn);
+  }
+  return false;
 }

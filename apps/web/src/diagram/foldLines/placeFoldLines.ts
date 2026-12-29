@@ -32,14 +32,21 @@ import {
 } from '../../fold/sequence/creaseStretches';
 import { BoundsIndex } from '../../lib/boundsIndex';
 import type { Point } from '../../lib/geometry';
-import type { SceneBounds } from '../../lib/paper/paperScene';
 import type { PicturePoint } from '../annotate/annotationModel';
-import { boundsMeet, cutsAlong, partsBetween, ringBounds, runsOver } from '../zoom/faceStretches';
+import {
+  cutsAlong,
+  faceRings,
+  layersAlong,
+  onRings,
+  partsBetween,
+  type FaceRing,
+} from '../zoom/faceStretches';
 import {
   facePlacement,
   faceSpreadMove,
   faceSpreadPieces,
   pointToPicture,
+  scaleOf,
   topUnspread,
   type StepFaces,
 } from '../zoom/zoomImprint';
@@ -113,18 +120,6 @@ export interface CreasesOnPaper {
   had?: readonly Ends[];
 }
 
-/** A face's ring, on the paper or in the picture, and the box it lies in. */
-interface FaceRing {
-  face: number;
-  ring: readonly Pt[];
-  bounds: SceneBounds;
-}
-
-const faceRings = (rings: readonly Pt[][]): FaceRing[] =>
-  rings.flatMap((ring, face) =>
-    ring.length < 3 ? [] : [{ face, ring, bounds: ringBounds(ring) }]
-  );
-
 /** What the picture is read by: its faces, and how near counts as at one place, in scene px. */
 interface Reading {
   faces: StepFaces;
@@ -149,7 +144,7 @@ function readingOf(faces: StepFaces, { unit, rounding, folded }: CreasesOnPaper)
   const { bounds, epsilon } = faces;
   const [width, height] = [bounds.maxX - bounds.minX, bounds.maxY - bounds.minY];
   const paper = faceRings(faces.paper);
-  const scale = (paper[0] && facePlacement(faces, paper[0].face)?.scale) ?? 0;
+  const scale = scaleOf(faces);
   const rounded = rounding * unit * scale;
   const together = 2 * (epsilon + rounded);
   return {
@@ -175,32 +170,13 @@ interface OnFace {
   flat: Run;
 }
 
-/** The stretches of a segment that lie on faces, by their rings: longer than `rim`, and within it of the ring. */
-function onRings(
-  rings: readonly FaceRing[],
-  [a, b]: Run,
-  rim: number
-): { face: number; on: Stretch }[] {
-  const length = lengthOf([a, b]);
-  if (!(length > rim)) return [];
-  const way: Pt = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-  const box = ringBounds([a, b]);
-  return rings.flatMap(({ face, ring, bounds }) => {
-    if (!boundsMeet(bounds, box, rim)) return [];
-    return runsOver(ring, a, way, rim)
-      .map(([start, end]) => [Math.max(0, start / length), Math.min(1, end / length)] as const)
-      .filter(([start, end]) => (end - start) * length > rim)
-      .map((on) => ({ face, on }));
-  });
-}
-
 /** A crease face by face, hidden or not. */
 function onFaces({ faces, paper, unit }: Reading, crease: ChangedCrease): OnFace[] {
   const lies: Run = [
     [crease.from.x * unit, crease.from.y * unit],
     [crease.to.x * unit, crease.to.y * unit],
   ];
-  return onRings(paper, lies, RIM * unit).flatMap(({ face, on }): OnFace[] => {
+  return onRings(paper, ...lies, RIM * unit).flatMap(({ face, on }): OnFace[] => {
     const place = facePlacement(faces, face);
     if (!place) return [];
     const letter = seenLetter(crease.letter, place.reflected);
@@ -262,16 +238,11 @@ function creasedWith(
   had: readonly Ends[]
 ): ChangedCrease[] {
   if (made.length === 0 || had.length === 0) return [];
-  const { faces, togetherOnSheet: near } = reading;
-  const layers = faceRings(faces.unspread);
+  const { faces, unit, togetherOnSheet: near } = reading;
   const along = made
     .flatMap((crease) => onFaces(reading, crease))
-    .flatMap(({ flat }) =>
-      onRings(layers, flat, faces.epsilon).flatMap(({ face, on: [start, end] }) => {
-        const run: Run = [pointAlong(flat, start), pointAlong(flat, end)];
-        return sheetAlong(reading, face, run) ?? [];
-      })
-    );
+    .flatMap(({ flat }) => layersAlong(faces, ...flat))
+    .map(([from, to]): Ends => ({ from: onSheet(from, unit), to: onSheet(to, unit) }));
   const index = new BoundsIndex(had.map((crease) => boundsOf(crease, near)));
   const beside = new Set(along.flatMap((stretch) => index.intersecting(boundsOf(stretch))));
   return [...beside]

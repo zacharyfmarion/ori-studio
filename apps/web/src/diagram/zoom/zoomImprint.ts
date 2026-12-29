@@ -281,7 +281,7 @@ function creasePatternFaces(
  * ----------------------------------------------------------------------- */
 
 /** The picture's frame's longer side in scene px: one picture unit. */
-function unitOf(bounds: SceneBounds): number {
+export function unitOf(bounds: SceneBounds): number {
   return Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
 }
 
@@ -444,6 +444,12 @@ export function fitPlacement(paper: readonly Pt[], picture: readonly Pt[]): Plac
 export function facePlacement(faces: StepFaces, face: number): Placement | null {
   const paper = faces.paper[face];
   return paper && paper.length >= 3 ? fitPlacement(paper, faces.unspread[face]!) : null;
+}
+
+/** How many px of a step's picture a unit of its paper is, on every face alike; 0 where none shows it. */
+export function scaleOf(faces: StepFaces): number {
+  const face = faces.paper.findIndex((ring) => ring.length >= 3);
+  return facePlacement(faces, face)?.scale ?? 0;
 }
 
 /* --------------------------------------------------------------------------

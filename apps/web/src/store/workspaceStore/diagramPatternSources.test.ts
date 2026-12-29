@@ -10,7 +10,12 @@ import { editPatternDocument, editPatternOpen } from '../../diagram/capture/useE
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
 import { useWorkspaceStore } from '../workspaceStore';
-import { editLinkContextNow, editPattern, watchEditPattern } from './diagramPatternSources';
+import {
+  editLinkContext,
+  editLinkContextNow,
+  editPattern,
+  watchEditPattern,
+} from './diagramPatternSources';
 
 const engines = vi.hoisted(() => ({ listeners: new Set<(loss: { engine: string }) => void>() }));
 vi.mock('../../engines/engineHost', async (importOriginal) => ({
@@ -19,6 +24,11 @@ vi.mock('../../engines/engineHost', async (importOriginal) => ({
     engines.listeners.add(listener);
     return () => engines.listeners.delete(listener);
   },
+}));
+const sheets = vi.hoisted(() => ({ ensureCpSheetIndex: vi.fn() }));
+vi.mock('../../cp-workspace/sheets/cpSheetIndex', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../cp-workspace/sheets/cpSheetIndex')>()),
+  ...sheets,
 }));
 const lose = (engine: string) => {
   for (const listener of [...engines.listeners]) listener({ engine });
@@ -103,6 +113,22 @@ describe('Edit’s pattern as it stands', () => {
     expect(now.heldSpots).toEqual(spots);
     expect(editPatternDocument(state())).toBe(document);
     expect(editPatternOpen(state())).toBe(true);
+  });
+
+  it('is waited for where its sheets have not been read, but not past the end of its engine', async () => {
+    useWorkspaceStore.setState({ oristudioCpDocument: EDIT });
+    const index = {};
+    sheets.ensureCpSheetIndex.mockResolvedValueOnce(index);
+    expect(await editLinkContext({ get: state })).toMatchObject({ document, sheets: index });
+    expect(sheets.ensureCpSheetIndex).toHaveBeenCalledWith(document);
+
+    sheets.ensureCpSheetIndex.mockRejectedValueOnce(new Error('sheets that do not read'));
+    expect(await editLinkContext({ get: state })).toMatchObject({ document, sheets: null });
+
+    sheets.ensureCpSheetIndex.mockReturnValueOnce(new Promise(() => {}));
+    const waiting = editLinkContext({ get: state });
+    lose('oristudio-cp');
+    expect(await waiting).toMatchObject({ document, sheets: null });
   });
 
   it('is no document and no sheets with none open', () => {

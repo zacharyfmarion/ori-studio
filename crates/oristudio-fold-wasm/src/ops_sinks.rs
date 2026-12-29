@@ -73,14 +73,14 @@ use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 /// A sink op (`FoldSinkOp`): the line, as a fold along one names it; the
 /// side, by `moving` (or the tools' `side` of a model line) or the seed's
 /// point; and the seed naming the point, or the sunk tip of an unsink.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SinkOp {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
     pub line: LineInput,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving: Option<Point>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<Side>,
     pub seed: SeedInput,
 }
