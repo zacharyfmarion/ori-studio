@@ -131,9 +131,9 @@ export type DiagramStepLayerOrderVia = 'edit' | 'review';
 
 /**
  * The flat fold the dialog opens on for a step: the one it shows; for one
- * shown as its crease pattern or simulated — a flagged step's Review… — the
- * pose its folded way last had (D19), or a new flat pose, as Show as Folded
- * would draw it. None for one shown in 3D, whose creases fold in 3D, or a
+ * shown as its crease pattern or simulated — a flagged step's Review…, or
+ * Edit… beside Folded layer order — the pose its folded way last had (D19), or
+ * a new flat pose, as Show as Folded would draw it. None for one shown in 3D, whose creases fold in 3D, or a
  * saved Defox view.
  */
 export function flatPoseOf(stepId: string, linked: DiagramCpSource): FlatRender | null {
@@ -236,7 +236,8 @@ function stepHeldPin(hold: StepLayerOrderHold): LayerOrderHeld {
  * the dialog restores it. `region` is the step's sheet, out of every pattern
  * the document holds (`layerOrderRegionOf`): the crease-pattern pane shows it
  * alone, as the step's crease-pattern picture does. `hold` is where `folded`
- * was held, which the Hold still pin starts from.
+ * was held, which the Hold still pin starts from; null for a step that stays
+ * Simulated, which stores neither a held face nor a flat fold's turn.
  */
 export function stepLayerOrderRequest(
   stepId: string,
@@ -247,7 +248,7 @@ export function stepLayerOrderRequest(
   folded: StepFoldSource,
   saved: StepLayerOrder | null,
   region: LayerOrderRegion,
-  hold: StepLayerOrderHold
+  hold: StepLayerOrderHold | null
 ): LayerOrderRequest {
   const diagram = store.get().diagram;
   const number = diagram ? stepNumber(diagram, stepId) : null;
@@ -261,7 +262,7 @@ export function stepLayerOrderRequest(
     ...(number !== null
       ? { name: i18n.t('panels:diagram.layerOrder.stepName', 'Step {{number}}', { number }) }
       : {}),
-    held: stepHeldPin(hold),
+    ...(hold ? { held: stepHeldPin(hold) } : { rotate: false }),
   };
 }
 

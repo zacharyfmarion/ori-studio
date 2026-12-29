@@ -52,8 +52,10 @@ import {
   type CameraUniforms,
   type GlContextAttributeOverrides,
   type FoldDocument,
+  type FoldedOrder,
   type FoldProfile,
   type OrbitView,
+  type PickTopology,
   type PrepareFoldOptions,
   type RenderSettings,
   type SimulatorDiagnostics,
@@ -63,6 +65,7 @@ import {
   type SolverShape,
   type PullOutcome,
 } from '@treemaker/origami-simulator';
+import { foldedOrderOf, type SheetFoldedOrder } from './foldedOrderMatch';
 import {
   pickFacesInFrame,
   pullHitInFrame,
@@ -144,6 +147,11 @@ export interface SimulatorLoadOptions {
    * did comes back as the model's `restored`.
    */
   shape?: SimulatorShape | null;
+  /**
+   * The layers of this sheet's finished fold, to draw it in from the first frame,
+   * as {@link SimulatorWorkerApi.setFoldedOrder} would. By depth alone when omitted.
+   */
+  foldedOrder?: SheetFoldedOrder | null;
   /**
    * Send the paper with each frame whose framing has just measured it
    * ({@link SimulatorFramePayload.measured}), for a host that lays something of
@@ -407,6 +415,11 @@ interface Session {
   gpuRender: WebglSolver | null;
   /** One per triangle: its crease-pattern face. See {@link SimulatorModelInfo.faceGroups}. */
   faceGroups: Int32Array;
+  /**
+   * The finished fold's layers, matched to this model's triangles, that every picture
+   * and pick of it is made in; null for depth alone. See {@link SheetFoldedOrder}.
+   */
+  foldedOrder: FoldedOrder | null;
   /** The nodes the pins hold; null when nothing is pinned. What a pull pulls against. */
   pinnedNodes: Uint8Array | null;
   /** The faces those pins are, ascending: what a shape read names as points. */
@@ -545,6 +558,8 @@ interface SceneFrame {
   perspective: boolean;
   showFaces: boolean;
   showEdges: boolean;
+  /** The order its layers are drawn in; null for depth alone. See {@link Session.foldedOrder}. */
+  foldedOrder: FoldedOrder | null;
 }
 
 /** A frame frozen for an export dialog, with the session it came from. */
@@ -561,6 +576,12 @@ export interface SimulatorStillSceneOptions extends SimulatorExportSceneOptions 
   view: OrbitView;
   /** The square the scene is framed in, CSS px. */
   size: number;
+}
+
+/** A model in a shape a step saved (`SimulatorWorkerApi.shapeScene`). */
+export interface SimulatorShapeSceneOptions extends SimulatorStillSceneOptions {
+  /** The layers of the sheet's finished fold, to draw it in the order of; by depth alone when null. */
+  foldedOrder: SheetFoldedOrder | null;
 }
 
 /** A live session's model where it is now (`SimulatorWorkerApi.sessionCapture`). */
@@ -605,8 +626,7 @@ function sceneOfFrame(
   const scene = meshToPaperScene(frame.positions, frame.topology, frame.camera, {
     sheet: frame.sheet,
     perspective: frame.perspective,
-    // A page that keeps buried faces has no use for the hidden test, which
-    // is the expensive half of building the scene.
+    // A page that keeps buried faces has no use for working out which show.
     markHidden,
     lighting: drawn.light.enabled,
     lightDir: lightVector(drawn.light.azimuth, drawn.light.elevation),
@@ -615,6 +635,7 @@ function sceneOfFrame(
     showFaces: frame.showFaces,
     showEdges: frame.showEdges,
     ...(foldEdgeAngle === undefined ? {} : { foldEdgeAngle }),
+    foldedOrder: frame.foldedOrder ?? undefined,
   });
   return scene.items.length === 0 ? null : scene;
 }
@@ -632,7 +653,8 @@ function stillFrame(
   prepared: Parameters<typeof meshTopologyFor>[0],
   sheetPositions: Float32Array,
   view: OrbitView,
-  size: number
+  size: number,
+  foldedOrder: FoldedOrder | null
 ): SceneFrame {
   const { center, radius } = framingOf(positions);
   const edge = Math.max(1, size);
@@ -644,6 +666,7 @@ function stillFrame(
     perspective: true,
     showFaces: true,
     showEdges: true,
+    foldedOrder,
   };
 }
 
@@ -1507,6 +1530,7 @@ const api = {
       // opened is the last thing eviction would reach for rather than the first.
       lastUsed: ++useCounter,
       gpuRender: gpuSolver && renderCanvas ? gpuSolver : null,
+      foldedOrder: null,
       pinnedNodes: null,
       pinnedFaces: [],
       sheet: null,
@@ -1515,7 +1539,8 @@ const api = {
     };
     sessions.set(sessionToken, created);
     evictBeyondCap();
-    // Before the first frame, so no frame ever shows the paper without it.
+    // Both before the first frame, so no frame ever shows the paper without them.
+    applyFoldedOrder(created, options.foldedOrder ?? null);
     const restored = options.shape ? restore(created, created.foldPercent, options.shape) : null;
 
     const indices = prepared.indices.slice();
@@ -1624,13 +1649,7 @@ const api = {
     if (!active || !active.gpuRender || !active.view.drawn) return null;
     const positions = new Float32Array(active.model.prepared.vertexCount * 3);
     active.backend.readPositions(positions);
-    return pickFacesInFrame(
-      positions,
-      { indices: active.model.prepared.indices, faceGroups: active.faceGroups },
-      active.view.drawn,
-      true,
-      query
-    );
+    return pickFacesInFrame(positions, pickTopologyOf(active), active.view.drawn, true, query);
   },
 
   /**
@@ -1653,13 +1672,7 @@ const api = {
     if (!camera) return { outcome: 'missed' };
     const positions = new Float32Array(active.model.prepared.vertexCount * 3);
     active.backend.readPositions(positions);
-    const hit = pullHitInFrame(
-      positions,
-      { indices: active.model.prepared.indices, faceGroups: active.faceGroups },
-      camera,
-      perspective,
-      at
-    );
+    const hit = pullHitInFrame(positions, pickTopologyOf(active), camera, perspective, at);
     const outcome = pullStartFor(hit, active.pinnedNodes);
     if (outcome !== 'pulling' || !hit) return { outcome };
     active.backend.beginPull({
@@ -1931,6 +1944,7 @@ const api = {
       perspective: Boolean(active.gpuRender),
       showFaces: active.view.settings.showFaces,
       showEdges: active.view.settings.showEdges,
+      foldedOrder: active.foldedOrder,
     });
     return exportSnapshotId;
   },
@@ -1968,8 +1982,9 @@ const api = {
    */
   flatScene(fold: FoldDocument, options: SimulatorStillSceneOptions): PaperScene | null {
     const { prepared, originalPositions } = stillModel(fold);
+    // In no order: a flat sheet's layers lie beside each other, not over.
     return sceneOfFrame(
-      stillFrame(originalPositions, prepared, originalPositions, options.view, options.size),
+      stillFrame(originalPositions, prepared, originalPositions, options.view, options.size, null),
       options
     );
   },
@@ -1985,7 +2000,7 @@ const api = {
   shapeScene(
     fold: FoldDocument,
     shape: SimulatorShape,
-    options: SimulatorStillSceneOptions
+    options: SimulatorShapeSceneOptions
   ): PaperScene | 'mismatch' | null {
     const model = stillModel(fold);
     const { prepared, originalPositions } = model;
@@ -1997,7 +2012,8 @@ const api = {
         prepared,
         originalPositions,
         options.view,
-        options.size
+        options.size,
+        foldedOrderIn(model, options.foldedOrder)
       ),
       options
     );
@@ -2068,7 +2084,8 @@ const api = {
         prepared,
         originalPositions,
         options.view,
-        options.size
+        options.size,
+        active.foldedOrder
       ),
       options
     );
@@ -2122,6 +2139,22 @@ const api = {
     const active = sessionFor(token);
     if (!active) return null;
     active.view.settings = settings;
+    return active.gpuRender ? drawFrame(active.gpuRender, active.view) : null;
+  },
+
+  /**
+   * Draw this sheet in the layer order of its finished fold, or by depth alone with
+   * null, and redraw. Every picture and pick made of the session from here on goes by
+   * it, an export's and a step's included. Only how the paper is shown changes: the
+   * solve, the camera and whether the paper has settled are as they were.
+   */
+  async setFoldedOrder(
+    order: SheetFoldedOrder | null,
+    token?: SimulatorSessionToken
+  ): Promise<SimulatorRedraw | null> {
+    const active = sessionFor(token);
+    if (!active) return null;
+    applyFoldedOrder(active, order);
     return active.gpuRender ? drawFrame(active.gpuRender, active.view) : null;
   },
 
@@ -2873,6 +2906,29 @@ function applyPins(
   // Released faces have somewhere to go, and a settled clock would not let them.
   active.clock.invalidate();
   return { applied: pinned.size, dropped: new Set(faces).size - pinned.size };
+}
+
+/** Take up a finished fold's layer order, or none, for every picture and pick of a session. */
+function applyFoldedOrder(active: Session, order: SheetFoldedOrder | null): void {
+  active.foldedOrder = foldedOrderIn(active.model, order);
+  active.gpuRender?.setFoldedOrder(active.foldedOrder);
+}
+
+/** A finished fold's layer order, matched to a model's own triangles; null for none. */
+function foldedOrderIn(
+  { prepared, originalPositions }: OrigamiModel,
+  order: SheetFoldedOrder | null
+): FoldedOrder | null {
+  return order && foldedOrderOf(order, { flat: originalPositions, triangles: prepared.indices });
+}
+
+/** What a press on a session's paper is tested against: the paper as its pictures show it. */
+function pickTopologyOf(active: Session): PickTopology {
+  return {
+    indices: active.model.prepared.indices,
+    faceGroups: active.faceGroups,
+    foldedOrder: active.foldedOrder ?? undefined,
+  };
 }
 
 /** The flat sheet's order and key, once per session. */

@@ -154,6 +154,27 @@ describe('the order lines are drawn in', () => {
     ]);
   });
 
+  it('puts the lines that go under the others first, among those that land together', () => {
+    const items: DrawShape[] = [
+      { kind: 'line', a: [2, 0], b: [8, 0] },
+      { kind: 'line', a: [2, 0.1], b: [8, 0.1], under: true },
+      { kind: 'line', a: [2, 5], b: [8, 5] },
+      { kind: 'line', a: [2, 6], b: [8, 6], under: true },
+      { kind: 'face', rings: [SQUARE] },
+      { kind: 'line', a: [0, 0], b: [0, 9], under: true },
+    ];
+    const [edge, beside, covered, faint, face, later] = items;
+    // The first two only touch the face, so they land after it with the last.
+    expect(linesAsLateAsUncovered(items, (item) => item, { eps: 0.2 })).toEqual([
+      faint,
+      covered,
+      face,
+      beside,
+      later,
+      edge,
+    ]);
+  });
+
   it('is the drawing itself when nothing moves', () => {
     expect(order([face('own', SQUARE), EDGE])).toEqual(['own', 'edge']);
     expect(order([])).toEqual([]);
@@ -194,6 +215,16 @@ describe('a stored scene’s lines, drawn late', () => {
     expect(late.items).toEqual([own, crease]);
     expect(late.bounds).toBe(scene.bounds);
     expect(late.sheet).toBe(10);
+  });
+
+  it('draws its aux lines under the edges they run along', () => {
+    const aux: PaperItem = { ...crease, role: 'aux' };
+    const scene = {
+      bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
+      sheet: 10,
+      items: [own, crease, aux],
+    };
+    expect(withLinesDrawnLate(scene).items).toEqual([own, aux, crease]);
   });
 
   it('never moves a line past markup, which is drawn over the paper', () => {

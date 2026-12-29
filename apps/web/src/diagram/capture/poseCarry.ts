@@ -24,6 +24,7 @@ import type {
   OristudioCpFoldedPaperFace,
   OristudioCpFoldedPaperScene,
 } from '../../engine/oristudioCpTypes';
+import { extentOf, type PaperPoint } from '../../lib/paperFaceLookup';
 import { turnRotationDegrees, type TurnKind } from '../../lib/steps/turn';
 import {
   drawnInPerspective,
@@ -37,13 +38,7 @@ import {
 } from '../document/diagramDocument';
 import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
 import { paperBoxCentre } from './capturePaperFaces';
-import {
-  extentOf,
-  paperVote,
-  type PaperPoint,
-  type PaperVoteRule,
-  type VotedPaper,
-} from './paperVote';
+import { paperVote, type PaperVoteRule, type VotedPaper } from './paperVote';
 import { cardOf } from './stepCards';
 import { storedTurnOf } from './stepTurn';
 

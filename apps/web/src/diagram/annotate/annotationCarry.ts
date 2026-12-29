@@ -8,10 +8,11 @@
  * becomes a mountain and a mountain a valley, as the card's own folds and the
  * pattern's do (RM7; Zach, 2026-10-12). A crease pattern's paper put on the
  * other side's colour moves nothing and renames nothing (Zach, 2026-10-06),
- * and every annotation stays where it is, in step with the new picture.
- * Anything else — a refold,
- * a Refresh, a new camera, the other side of a fold, a new picture — leaves
- * them where they were, and Annotate says the picture changed.
+ * nor does painting a simulated view otherwise, its paper and its camera where
+ * they were: every annotation stays where it is, in step with the new picture.
+ * Anything else — a refold, a Refresh, a new camera, the other side of a fold,
+ * a new picture — leaves them where they were, and Annotate says the picture
+ * changed.
  *
  * No DOM, no store; pure but for what a spread's carry remembers of the
  * pictures it carried marks to ({@link placesOnFaces}).
@@ -277,9 +278,43 @@ function capturedAgain(before: DiagramStep, after: DiagramStep): boolean {
   );
 }
 
+/**
+ * Whether `after`'s picture is `before`'s simulated view painted otherwise:
+ * its layers stacked as its finished fold stacks them or no longer (the Step
+ * pane's Folded layer order), in another light, or by another build.
+ */
+function repaintedOnly(before: DiagramStep, after: DiagramStep): boolean {
+  const [from, to] = [before.source, after.source];
+  const [was, is] = [before.picture, after.picture];
+  if (!isPosedSource(from) || !isPosedSource(to) || was?.kind !== 'scene' || is?.kind !== 'scene')
+    return false;
+  const place = simulatedPlaceOf(from.render);
+  return (
+    place !== null &&
+    place === simulatedPlaceOf(to.render) &&
+    was.paperScale === is.paperScale &&
+    samePosedLink(from, to)
+  );
+}
+
+/**
+ * Where a simulated view's paper is and where it is seen from, as one key:
+ * null for any other picture, and for a folded one its step keeps no positions of.
+ */
+function simulatedPlaceOf(render: DiagramPosedSource['render']): string | null {
+  if (render.mode !== 'simulated') return null;
+  const { view, foldPercent, shape } = render;
+  if (!shape) return foldPercent === 0 ? JSON.stringify([view]) : null;
+  // What the hands did and whether it had settled draw nothing.
+  const { settled: _settled, pins: _pins, posed: _posed, ...positions } = shape;
+  return JSON.stringify([view, positions]);
+}
+
 /** Whether a picture changed with nothing in it moved. */
 function nothingMoved(before: DiagramStep, after: DiagramStep): boolean {
-  return recolouredOnly(before, after) || capturedAgain(before, after);
+  return (
+    recolouredOnly(before, after) || capturedAgain(before, after) || repaintedOnly(before, after)
+  );
 }
 
 /**

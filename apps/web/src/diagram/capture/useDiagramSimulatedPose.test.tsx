@@ -2,15 +2,26 @@ import { act, useEffect, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cameraUniforms } from '@treemaker/origami-simulator';
+import { endOpenCanvasSessions } from '../../cp-workspace/canvasObjects/canvasSessions';
+import { line, sceneOf } from '../../lib/paper/paperScene.fixtures';
 import {
   createDiagram,
   type DiagramCpScope,
+  type DiagramPicture,
   type DiagramSavedShape,
   type DiagramSimulatedView,
 } from '../document/diagramDocument';
-import { cpDocumentAsset, cpSource, cpStep, ownedStep } from '../document/diagramSteps.fixtures';
+import { storedSceneJson } from '../document/diagramFile';
+import {
+  cpDocumentAsset,
+  cpSource,
+  cpStep,
+  ownedStep,
+  scenePicture,
+} from '../document/diagramSteps.fixtures';
 import { diagramPaperStyle, SIMULATED_FOLD_EDGE_ANGLE } from '../pictures/diagramPaperStyle';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import type { SheetFoldedOrder } from '../../simulator/foldedOrderMatch';
 import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
 import type { SimulatorFrameView } from '../../simulator/useSimulatorRuntime';
 import type { SimulatorShapeRead, SimulatorShapeRestore } from '../../simulator/simulatorSession';
@@ -21,9 +32,16 @@ import type { AppliedStepView } from './applyView';
 import { openPoseTurnOf } from './openPoseTurn';
 import { poseTurnOrient } from './poseTurn';
 import type { UseDiagramSimulatedHandOptions } from './useDiagramSimulatedHand';
-import { openSimulatorOf, simulatedRelightNow, simulatedSaveNow } from './openLinkedPose';
+import {
+  openSimulatorOf,
+  simulatedRelightNow,
+  simulatedSaveNow,
+  useSimulatedOrderSwitch,
+  type SimulatedOrderSwitch,
+} from './openLinkedPose';
 import type { SimulatedSave } from './poseController';
 import { SIMULATED_SAMPLES } from './simulatedPoseCarry';
+import type { StepFoldedOrder } from './stepFoldedOrder';
 import {
   useDiagramSimulatedPose,
   type DiagramSimulatedPose,
@@ -35,7 +53,8 @@ import {
  * it saves as Pose closes, and in what order it asks the worker; what it
  * opens on, held or not, or kept as its picture; which stored poses the view
  * follows; Refresh while it is open; another step's view given it; what it
- * commits of what the hands do, and when; and a turn of Turn Model's.
+ * commits of what the hands do, and when; a turn of Turn Model's; and the
+ * finished fold's layer order, as it opens, is switched and is undone.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,6 +63,8 @@ const sim = vi.hoisted(() => ({
   onFrame: null as ((frame: unknown) => void) | null,
   /** What the load was given to open on. */
   initialShape: undefined as unknown,
+  /** The model the runtime is given; null while there is none to load. */
+  fold: undefined as unknown,
   /** The model the runtime holds: its `restored` says what the load's shape did. */
   model: null as unknown,
   /** Whether the worker says its solver had settled when a capture is asked. */
@@ -101,6 +122,7 @@ vi.mock('./useDiagramSimulatedHand', () => ({
 
 vi.mock('../../simulator/useSimulatorRuntime', () => ({
   useSimulatorRuntime: (options: {
+    fold: unknown;
     onFrame?: (frame: unknown) => void;
     initialShape?: unknown;
     paused?: boolean;
@@ -108,6 +130,7 @@ vi.mock('../../simulator/useSimulatorRuntime', () => ({
     sendMeasured?: boolean;
   }) => {
     sim.onFrame = options.onFrame ?? null;
+    sim.fold = options.fold;
     sim.sendMeasured = options.sendMeasured;
     sim.initialShape = options.initialShape;
     sim.paused = options.paused;
@@ -120,6 +143,7 @@ vi.mock('../../simulator/useSimulatorRuntime', () => ({
 vi.mock('../../analytics', () => ({
   trackDiagramSimulationResumed: () => void sim.tracked.push('diagram simulation resumed'),
   trackDiagramSimulationFoldedAgain: () => void sim.tracked.push('diagram simulation folded again'),
+  trackDiagramPicturePosed: (action: string) => void sim.tracked.push(action),
 }));
 
 /** The positions a capture reads: one node off the sheet, one crease turned. */
@@ -154,6 +178,8 @@ const samplePaper = vi.fn(async (_places: Float32Array): Promise<Float32Array | 
 });
 const SAMPLED = Float32Array.of(1, 2, 3);
 const setFoldPercent = vi.fn();
+const setFoldedOrder = (order: SheetFoldedOrder | null) =>
+  void sim.log.push(order ? 'drawn in order' : 'drawn by depth');
 const setCamera = vi.fn<(view: SimulatorOrbitView, width: number, height: number) => void>();
 const runtime = {
   status: 'ready',
@@ -165,6 +191,7 @@ const runtime = {
   reset: () => {},
   restoreShape,
   stillCapture,
+  setFoldedOrder,
   samplePaper,
   get model() {
     return sim.model;
@@ -226,7 +253,10 @@ const PUT_BACK = { restored: { pins: [], posed: false } };
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
-const seen: { pose: DiagramSimulatedPose | null } = { pose: null };
+const seen: { pose: DiagramSimulatedPose | null; order: SimulatedOrderSwitch | null } = {
+  pose: null,
+  order: null,
+};
 const viewport = {
   setView: vi.fn<(view: SimulatorOrbitView) => void>(),
   showFrame: vi.fn(),
@@ -237,9 +267,11 @@ const viewport = {
 
 function Probe(props: Parameters<typeof useDiagramSimulatedPose>[0]) {
   const pose = useDiagramSimulatedPose(props);
+  const order = useSimulatedOrderSwitch(props.stepId);
   const { viewportRef } = pose;
   useLayoutEffect(() => {
     seen.pose = pose;
+    seen.order = order;
     // The viewport the view would attach.
     Object.assign(viewportRef, { current: viewport });
   });
@@ -286,8 +318,13 @@ async function written(
   onSave: ReturnType<typeof mount>['onSave'],
   call = -1
 ): Promise<DiagramSimulatedPoseRender> {
-  const { foldPercent, view, captured } = await landed(onSave, call);
-  return { foldPercent, view, ...(captured?.shape ? { shape: captured.shape } : {}) };
+  const { foldPercent, view, captured, foldedOrder } = await landed(onSave, call);
+  return {
+    foldPercent,
+    view,
+    ...(foldedOrder ? { foldedOrder } : {}),
+    ...(captured?.shape ? { shape: captured.shape } : {}),
+  };
 }
 
 /** The hands changed the paper, the worker has answered: a pin edit, a pull kept, Spring Back. */
@@ -322,6 +359,7 @@ beforeEach(() => {
   sim.auxFacets = false;
   sim.auxMoved = false;
   sim.shortcuts = null;
+  runtime.status = 'ready';
   hands.options = null;
   hands.pulling = false;
   hands.pinned = [];
@@ -571,6 +609,97 @@ describe('useDiagramSimulatedPose', () => {
     expect(wantsSave).toHaveBeenLastCalledWith(true);
   });
 
+  describe('a picture an earlier build may have drawn', () => {
+    /** Half of a crease, the rest of it under paper, and whether it is said to go on there. */
+    const halfCrease = (goesOn: boolean): DiagramPicture => ({
+      ...scenePicture(),
+      sceneJson: storedSceneJson(
+        sceneOf([
+          line('mountain', [0, 50], [50, 50], {
+            whole: { a: [0, 50], b: [100, 50], onBoundary: [false, false] },
+            ...(goesOn ? { joined: [false, true] } : {}),
+          }),
+        ])
+      )!,
+    });
+    /** A step with this picture, open in Pose at its own pose, nothing of it out of date. */
+    async function open(picture: DiagramPicture, pose: Partial<DiagramSimulatedPoseRender> = {}) {
+      const render = {
+        mode: 'simulated' as const,
+        foldPercent: 45,
+        view: VIEW,
+        shape: stored(true),
+        ...pose,
+      };
+      const diagram = useWorkspaceStore.getState().diagram!;
+      const steps = [cpStep('step-s', render, picture)];
+      useWorkspaceStore.setState({ diagram: { ...diagram, steps } });
+      sim.model = PUT_BACK;
+      const props = mount({ render, wantsSave: vi.fn((untouched: boolean) => !untouched) });
+      await act(async () => {});
+      push(VIEW);
+      return props;
+    }
+
+    it.each([
+      ['its covered lines say they go on', halfCrease(true)],
+      ['nothing in it tells', scenePicture()],
+    ])('is drawn again as Pose is left untouched, and only then: %s', async (_label, picture) => {
+      const { onSave, wantsSave } = await open(picture);
+      act(() => void simulatedSaveNow('step-s'));
+      expect(wantsSave).toHaveBeenLastCalledWith(true);
+      expect(stillCapture).not.toHaveBeenCalled();
+      unmount();
+      expect(wantsSave).toHaveBeenLastCalledWith(false);
+      expect(onSave).toHaveBeenCalledOnce();
+      const save = await landed(onSave);
+      expect(save).toMatchObject({ foldPercent: 45, view: VIEW, foldedOrder: false });
+      expect(save.replaces).toBe(picture);
+      expect(save.captured).toEqual({ scene: SCENE, shape: stored(true) });
+    });
+
+    it('is not drawn again where a save on its way draws it', async () => {
+      const { onSave } = await open(halfCrease(true));
+      act(() => void simulatedRelightNow('step-s', null));
+      unmount();
+      expect(onSave).toHaveBeenCalledOnce();
+      expect(vi.mocked(onSave).mock.calls[0]![0]).not.toHaveProperty('replaces');
+    });
+
+    it.each<[string, DiagramPicture, Partial<DiagramSimulatedPoseRender>]>([
+      ['one drawn now', halfCrease(false), {}],
+      [
+        'one kept as a bitmap',
+        { kind: 'asset', assetId: 'asset-1', paperScale: null, key: 'raster-asset-1' },
+        {},
+      ],
+      ['the flat sheet', halfCrease(true), { foldPercent: 0 }],
+      [
+        'one of positions kept as another build keeps them',
+        halfCrease(true),
+        { shape: { id: 'shape-1', sheet: 'sk1:sheet', state: 'v1:AAAA' } },
+      ],
+      ['one in the finished fold’s order, not read here', halfCrease(true), { foldedOrder: true }],
+    ])('leaves as it is, untouched, %s', async (_label, picture, pose) => {
+      const { onSave, wantsSave } = await open(picture, pose);
+      unmount();
+      expect(wantsSave).toHaveBeenLastCalledWith(true);
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('is left as it is in a diagram that takes no save, and in one opened over the one shown', async () => {
+      const readOnly = await open(halfCrease(true));
+      vi.mocked(readOnly.wantsSave).mockReturnValue(false);
+      unmount();
+      const replaced = await open(halfCrease(true));
+      // The same file opened again, its steps read anew.
+      useWorkspaceStore.setState(({ diagram }) => ({ diagram: structuredClone(diagram) }));
+      unmount();
+      expect(replaced.wantsSave).toHaveBeenLastCalledWith(true);
+      expect(stillCapture).not.toHaveBeenCalled();
+    });
+  });
+
   it('has nothing to store after Reset Pose, the flat sheet at 0%', async () => {
     const props = mount({ wantsSave: vi.fn(() => false) });
     await act(async () => {});
@@ -662,6 +791,52 @@ describe('useDiagramSimulatedPose', () => {
     // A Refresh gives no light: the step keeps the one it has.
     act(() => void simulatedSaveNow('step-s'));
     expect('light' in vi.mocked(onSave).mock.calls[2]![0]).toBe(false);
+  });
+
+  it('draws every save in a light still on its way to the step, and gives it again: they may overtake its own', async () => {
+    // As the controller answers: one committed at a time, and the newest waiting in the place of any before it.
+    const answers: ((outcome: DiagramCaptureOutcome | null) => void)[] = [];
+    const { onSave, ...props } = mount({
+      onSave: vi.fn(
+        (_save: SimulatedSave) =>
+          new Promise<DiagramCaptureOutcome | null>((answer) => void answers.push(answer))
+      ),
+    });
+    const comeToNothing = (...saves: number[]) =>
+      act(async () => saves.forEach((save) => answers[save]!(null)));
+    await act(async () => {});
+    push(VIEW);
+    const light = { enabled: false, azimuth: 10, elevation: 20 };
+    const drawnIn = () => stillCapture.mock.calls.at(-1)![0];
+    act(() => void simulatedRelightNow('step-s', light));
+    // A Refresh, and what the hands do in its place.
+    act(() => void simulatedSaveNow('step-s'));
+    expect(drawnIn()).toMatchObject({ style: { light } });
+    expect(await landed(onSave)).toMatchObject({ light });
+    hands.pinned = [3];
+    handChange();
+    await rest();
+    expect(onSave).toHaveBeenCalledTimes(3);
+    expect(drawnIn()).toMatchObject({ style: { light } });
+    expect(await landed(onSave)).toMatchObject({ light });
+    // The light's own save refused, and the Refresh's replaced: the hands' brings it still.
+    await comeToNothing(0, 1);
+    act(() => void simulatedSaveNow('step-s'));
+    expect(drawnIn()).toMatchObject({ style: { light } });
+    expect(await landed(onSave)).toMatchObject({ light });
+
+    // Landed, or refused: the light the step has now is the one to draw in.
+    const own = diagramPaperStyle(useWorkspaceStore.getState().diagram!.style).light;
+    await comeToNothing(2, 3);
+    act(() => void simulatedSaveNow('step-s'));
+    expect(drawnIn()).toMatchObject({ style: { light: own } });
+
+    // An undo takes back what was on its way.
+    act(() => void simulatedRelightNow('step-s', light));
+    mount({ ...props, onSave, render: { foldPercent: 20, view: VIEW } });
+    act(() => void simulatedSaveNow('step-s'));
+    expect(drawnIn()).toMatchObject({ style: { light: own } });
+    expect('light' in vi.mocked(onSave).mock.calls.at(-1)![0]).toBe(false);
   });
 
   describe('another step’s view (Copy view from)', () => {
@@ -1004,6 +1179,402 @@ describe('useDiagramSimulatedPose', () => {
     await act(async () => {});
     expect(sheets).toHaveBeenCalledTimes(2);
     expect(seen.pose!.status).toBe('ready');
+  });
+
+  describe('the finished fold’s layer order', () => {
+    const FOUND: StepFoldedOrder = {
+      kind: 'order',
+      order: { faces: [], width: 1, height: 1, pairs: Uint32Array.of(0, 1) },
+    };
+    /** The step at 45%, its positions put back, its order asked of `readFoldedOrder`. */
+    function open(render: Partial<DiagramSimulatedPoseRender> = {}) {
+      sim.model = PUT_BACK;
+      let answer: (found: StepFoldedOrder) => void = () => {};
+      const readFoldedOrder = vi.fn(
+        () => new Promise<StepFoldedOrder>((resolve) => (answer = resolve))
+      );
+      const props = mount({
+        render: { foldPercent: 45, view: VIEW, shape: stored(true), ...render },
+        wantsSave: vi.fn((untouched: boolean) => !untouched),
+        readFoldedOrder,
+      });
+      const read = async (found = FOUND) => {
+        // Asked for once there is a model to order.
+        await act(async () => {});
+        await act(async () => answer(found));
+      };
+      return { props, read };
+    }
+
+    it('loads a step with it on once its order is in, so it is never drawn by depth first', async () => {
+      const { props, read } = open({ foldedOrder: true });
+      await act(async () => {});
+      expect(sim.fold).toBeNull();
+      await read();
+      expect(sim.log.at(-1)).toBe('drawn in order');
+      expect(sim.fold).toMatchObject(FOLD);
+      push(VIEW);
+      // The step as it is: nothing to save on leaving.
+      unmount();
+      expect(props.onSave).not.toHaveBeenCalled();
+    });
+
+    it('saves the step in it once switched on, drawn first, though the paper is untouched', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      expect(sim.fold).toMatchObject(FOLD);
+      sim.log = [];
+      act(() => seen.order!.set(true));
+      expect(seen.order!.on).toBe(true);
+      expect(props.onSave).not.toHaveBeenCalled();
+      await read();
+      expect(sim.log.slice(0, 3)).toEqual(['drawn in order', 'worker held', 'capture asked']);
+      expect(props.wantsSave).toHaveBeenLastCalledWith(false);
+      expect(await landed(props.onSave)).toMatchObject({
+        foldPercent: 45,
+        view: VIEW,
+        foldedOrder: true,
+        counted: true,
+      });
+      expect(sim.tracked).toEqual(['layer_order_on']);
+      // Its save lands: the view is there already, and the step as it is.
+      mount({ ...props, render: await written(props.onSave) });
+      expect(restoreShape).not.toHaveBeenCalled();
+      unmount();
+      expect(props.wantsSave).toHaveBeenLastCalledWith(true);
+      expect(props.onSave).toHaveBeenCalledOnce();
+    });
+
+    it('goes back with an undo of the switch, at the very same pose, and on again with its redo', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      await read();
+      const on = await written(props.onSave);
+      mount({ ...props, render: on });
+      sim.log = [];
+      mount(props);
+      expect(sim.log).toEqual(['drawn by depth']);
+      expect(seen.order!.on).toBe(false);
+      await act(async () => {});
+      mount({ ...props, render: on });
+      expect(sim.log).toEqual(['drawn by depth', 'drawn in order']);
+      expect(seen.order!.on).toBe(true);
+      await act(async () => {});
+      // Neither is a switch pressed: nothing saved or counted for them.
+      expect(props.onSave).toHaveBeenCalledOnce();
+      expect(sim.tracked).toEqual(['layer_order_on']);
+    });
+
+    it('follows an undo that comes to its own save’s pose with the setting the other way', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      await read();
+      act(() => seen.order!.set(false));
+      await act(async () => {});
+      expect(props.onSave).toHaveBeenCalledTimes(2);
+      const [on, off] = [await written(props.onSave, 0), await written(props.onSave, 1)];
+      mount({ ...props, render: on });
+      mount({ ...props, render: off });
+      expect(restoreShape).not.toHaveBeenCalled();
+      sim.log = [];
+      // Undo: one fold %, camera and shape throughout, and only the setting apart.
+      mount({ ...props, render: on });
+      expect(sim.log).toEqual(['drawn in order']);
+    });
+
+    it('stays where it is as another order is applied, or undone: only its layers change', async () => {
+      const { props, read } = open({ foldedOrder: true });
+      await read();
+      push(VIEW);
+      const turned = { ...VIEW, yaw: 1.2 };
+      push(turned);
+      handChange();
+      viewport.setView.mockClear();
+      sim.log = [];
+      // The step's source is written anew, its pose the same.
+      const again = () => structuredClone(props.render);
+      const asked = vi.mocked(props.readFoldedOrder!);
+      const before = asked.mock.calls.length;
+      mount({ ...props, render: again(), foldKey: 'chosen' });
+      await read({ ...FOUND });
+      expect(asked).toHaveBeenCalledTimes(before + 1);
+      expect(sim.log).toEqual(['drawn in order']);
+      mount({ ...props, render: again(), foldKey: undefined });
+      await read();
+      expect(restoreShape).not.toHaveBeenCalled();
+      expect(viewport.setView).not.toHaveBeenCalled();
+      expect(props.onSave).not.toHaveBeenCalled();
+      // What the hands did, and the turn, are still the view's to save.
+      await rest();
+      expect(await landed(props.onSave)).toMatchObject({
+        view: turned,
+        foldedOrder: true,
+        drawnIn: FOUND.kind === 'order' ? FOUND.order : null,
+      });
+      // The same pose with the same order is an undo's, and followed.
+      mount({ ...props, render: again(), foldKey: undefined });
+      await act(async () => {});
+      expect(viewport.setView).toHaveBeenCalledWith(VIEW);
+    });
+
+    it('is kept by what the hands do, and by leaving', async () => {
+      const { props, read } = open({ foldedOrder: true });
+      await read();
+      push(VIEW);
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      expect(await landed(props.onSave)).toMatchObject({ foldedOrder: true });
+      expect(await landed(props.onSave)).not.toHaveProperty('counted');
+      push({ ...VIEW, yaw: 1.2 });
+      unmount();
+      expect(props.onSave).toHaveBeenCalledTimes(2);
+      expect(await landed(props.onSave)).toMatchObject({ foldedOrder: true });
+    });
+
+    it('is kept by another step’s view, saved from there in it', async () => {
+      const { props, read } = open({ foldedOrder: true });
+      await read();
+      push(VIEW);
+      const given = { yaw: -1, pitch: 0.3, zoom: VIEW.zoom };
+      sim.log = [];
+      await act(async () => {
+        expect(await openSimulatorOf('step-s')!.applyView(given)).toBe('applied');
+      });
+      expect(sim.log).not.toContain('drawn by depth');
+      expect(await landed(props.onSave)).toMatchObject({
+        view: given,
+        foldedOrder: true,
+        viewApplied: true,
+      });
+    });
+
+    it('is saved by leaving where the switch’s own save has not landed', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      await read();
+      unmount();
+      expect(props.wantsSave).toHaveBeenLastCalledWith(false);
+      expect(props.onSave).toHaveBeenCalledTimes(2);
+      expect(await landed(props.onSave)).toMatchObject({ foldedOrder: true });
+    });
+
+    it('is saved off where the order could not be read, and left on by a view left untouched', async () => {
+      const unread: StepFoldedOrder = { kind: 'no-order', why: 'unread' };
+      const { props, read } = open({ foldedOrder: true });
+      await read(unread);
+      push(VIEW);
+      expect(seen.order).toMatchObject({ on: false, why: 'unread' });
+      unmount();
+      expect(props.wantsSave).toHaveBeenLastCalledWith(true);
+      expect(props.onSave).not.toHaveBeenCalled();
+
+      const again = open({ foldedOrder: true });
+      await again.read(unread);
+      push({ ...VIEW, yaw: 1.2 });
+      unmount();
+      // Drawn by depth, so the step does not say it is in order.
+      expect(await landed(again.props.onSave)).toMatchObject({ foldedOrder: false });
+    });
+
+    it('is saved with what a pull in the hand leaves, once that is over, though it is taken back', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      hands.pulling = true;
+      await read();
+      expect(sim.log.at(-1)).toBe('drawn in order');
+      // The worker reads no positions, pins or pose under a pull.
+      expect(stillCapture).not.toHaveBeenCalled();
+      hands.pulling = false;
+      act(() => hands.options!.onPullEnd());
+      await act(async () => {});
+      expect(props.onSave).toHaveBeenCalledOnce();
+      expect(await landed(props.onSave)).toMatchObject({
+        foldedOrder: true,
+        captured: { shape: { settled: true } },
+      });
+    });
+
+    it('is left to a hand commit still waiting for the paper to rest: one save, at rest', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      hands.pinned = [3];
+      handChange();
+      frame(false);
+      await read();
+      expect(stillCapture).not.toHaveBeenCalled();
+      frame(true);
+      await act(async () => {});
+      expect(props.onSave).toHaveBeenCalledOnce();
+      expect(await landed(props.onSave)).toMatchObject({ foldedOrder: true });
+    });
+
+    it('is not taken back by a hand commit captured as it was switched on: its own save holds that paper too', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      // The paper comes to rest while the order is still being read, and its capture is slow.
+      const captured = await stillCapture({});
+      stillCapture.mockClear();
+      let answer = () => {};
+      stillCapture.mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve(captured)))
+      );
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      expect(stillCapture).toHaveBeenCalledOnce();
+      await read();
+      expect(props.onSave).toHaveBeenCalledOnce();
+      expect(await landed(props.onSave)).toMatchObject({
+        foldedOrder: true,
+        captured: { shape: { pins: expect.any(String) } },
+      });
+      await act(async () => answer());
+      expect(props.onSave).toHaveBeenCalledOnce();
+    });
+
+    it('is in the hand commit that waits for the next rest, its paper read moving as it was switched on', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      sim.settled = false;
+      const moving = await stillCapture({});
+      stillCapture.mockClear();
+      let answer = () => {};
+      stillCapture.mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve(moving)))
+      );
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      await read();
+      await act(async () => answer());
+      expect(props.onSave).toHaveBeenCalledOnce();
+      sim.settled = true;
+      await rest();
+      expect(props.onSave).toHaveBeenCalledTimes(2);
+      expect(await landed(props.onSave)).toMatchObject({
+        foldedOrder: true,
+        captured: { shape: { settled: true } },
+      });
+    });
+
+    it('is in the newer of two hand commits still being captured, though the older lands first, without it', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      const captured = await stillCapture({});
+      const answers: (() => void)[] = [];
+      const slowly = () =>
+        new Promise<typeof captured>((resolve) => answers.push(() => resolve(captured)));
+      stillCapture.mockImplementationOnce(slowly).mockImplementationOnce(slowly);
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      // Pressed with Pull, the paper still at rest: the order's save waits for the hand to let go.
+      hands.pulling = true;
+      await read();
+      hands.pulling = false;
+      act(() => hands.options!.onPullEnd());
+      expect(answers).toHaveLength(2);
+      for (const answer of answers) await act(async () => answer());
+      expect(props.onSave).toHaveBeenCalledTimes(2);
+      expect(await landed(props.onSave)).toMatchObject({ foldedOrder: true });
+    });
+
+    it('is waited for by a light given meanwhile, saved in it once the model is up', async () => {
+      const light = { enabled: false, azimuth: 10, elevation: 20 };
+      runtime.status = 'loading';
+      const { props, read } = open({ foldedOrder: true });
+      await act(async () => {});
+      const over = vi.fn();
+      act(() => void simulatedRelightNow('step-s', light)!.then(over));
+      await act(async () => {});
+      expect(over).not.toHaveBeenCalled();
+      expect(props.onSave).not.toHaveBeenCalled();
+      runtime.status = 'ready';
+      await read();
+      await act(async () => {});
+      expect(props.onSave).toHaveBeenCalledOnce();
+      expect(await landed(props.onSave)).toMatchObject({ light, foldedOrder: true });
+      expect(over).toHaveBeenCalledOnce();
+    });
+
+    it('leaves a light given meanwhile, its step left before the model is up', async () => {
+      runtime.status = 'loading';
+      const { props } = open({ foldedOrder: true });
+      await act(async () => {});
+      const over = vi.fn();
+      act(() => void simulatedRelightNow('step-s', null)!.then(over));
+      unmount();
+      await act(async () => {});
+      expect(over).toHaveBeenCalledOnce();
+      expect(props.onSave).not.toHaveBeenCalled();
+    });
+
+    it('lets go of a light given meanwhile at an undo that takes the step back, not at one of another', async () => {
+      const diagram = createDiagram({ newId: () => 'diagram-1' });
+      const steps = [cpStep('step-s'), cpStep('step-other')];
+      useWorkspaceStore.setState({ diagram: { ...diagram, steps } });
+      runtime.status = 'loading';
+      const { props, read } = open({ foldedOrder: true });
+      await act(async () => {});
+      const over = vi.fn();
+      act(() => void simulatedRelightNow('step-s', null)!.then(over));
+      /** An undo, as its key has it: every open session is told, then it runs. */
+      const undoOf = (id: string) =>
+        act(async () => {
+          endOpenCanvasSessions('history');
+          const taken = steps.map((step) =>
+            step.id === id ? { ...step, revision: step.revision + 1 } : step
+          );
+          useWorkspaceStore.setState({ diagram: { ...diagram, steps: taken } });
+        });
+      await undoOf('step-other');
+      expect(over).not.toHaveBeenCalled();
+      await undoOf('step-s');
+      expect(over).toHaveBeenCalledOnce();
+      runtime.status = 'ready';
+      await read();
+      await act(async () => {});
+      expect(props.onSave).not.toHaveBeenCalled();
+    });
+
+    it('is off in a save of a step without it, said so', async () => {
+      const { props } = open();
+      await act(async () => {});
+      push({ ...VIEW, yaw: 1.2 });
+      unmount();
+      expect((await landed(props.onSave)).foldedOrder).toBe(false);
+    });
+
+    it('offers its switch while the simulator is up, and no longer', async () => {
+      const { props, read } = open({ foldedOrder: true });
+      await read();
+      expect(seen.order).toMatchObject({ on: true, why: null });
+      unmount();
+      // Another build's positions: the step's picture shows, and there is nothing to switch.
+      sim.model = { restored: 'mismatch' };
+      mount({ ...props, render: { foldPercent: 45, view: VIEW, shape: stored(true) } });
+      await act(async () => {});
+      expect(seen.pose!.status).toBe('outdated');
+      expect(seen.order).toBeNull();
+    });
   });
 
   describe('what the hands do', () => {

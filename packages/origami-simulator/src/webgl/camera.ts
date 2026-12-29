@@ -270,9 +270,8 @@ export interface ProjectedVertices {
   /**
    * View-space `x, y, depth` per vertex, 3 floats each — the fragment shader's
    * `v_view`, *before* the perspective divide. Face normals and lighting are
-   * computed from this, and `depth` is the painter's-order key: larger is nearer
-   * the eye, because the vertex shader writes `z = -depth/depthRange` under a
-   * `LEQUAL` depth test.
+   * computed from this. Larger `depth` is nearer the eye, but not what the GPU
+   * compares between a tilted face's corners: that is {@link screenDepth}.
    */
   view: Float32Array;
   /** Pixel-space `x, y` per vertex, 2 floats each, origin top-left. */
@@ -352,6 +351,29 @@ export function toViewSpace(
 }
 
 /**
+ * How much larger the perspective draws what lies at a view depth than what lies
+ * at the model's centre. The eye is at +camDist along the view axis: nearer
+ * points (larger depth) magnify and farther ones shrink, so receding parallels
+ * converge.
+ */
+function magnification(depth: number, camera: CameraUniforms): number {
+  return camera.camDist / Math.max(camera.camDist - depth, 0.001);
+}
+
+/**
+ * A view depth as one that mixes linearly across the screen, larger still nearer
+ * the eye: what comparing two surfaces at a pixel needs.
+ *
+ * View depth does not mix that way under perspective: between its corners a
+ * tilted triangle is nearer the eye than the mix of their depths says, by far
+ * more than folded layers lie apart. Without the divide it does, and this is the
+ * depth itself.
+ */
+export function screenDepth(depth: number, camera: CameraUniforms, perspective = true): number {
+  return perspective ? camera.camDist * (magnification(depth, camera) - 1) : depth;
+}
+
+/**
  * View space to pixels — the second half of the vertex shader.
  *
  * Exported because hidden-surface removal creates *new* view-space points by
@@ -363,9 +385,7 @@ export function projectViewPoint(
   camera: CameraUniforms,
   perspective = true
 ): [number, number] {
-  // Eye at +camDist along the view axis: nearer points (larger depth) magnify
-  // and farther ones shrink, so receding parallels converge.
-  const persp = perspective ? camera.camDist / Math.max(camera.camDist - view[2], 0.001) : 1;
+  const persp = perspective ? magnification(view[2], camera) : 1;
   // NDC -> pixels. NDC y is up and pixel y is down, hence the subtraction.
   // The principal point moves the frame's centre; added only when there is
   // one, so a centred camera computes exactly the numbers it always did.

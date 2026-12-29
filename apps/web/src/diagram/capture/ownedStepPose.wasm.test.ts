@@ -15,7 +15,13 @@ import { isDiagramTurningModel } from '../../store/workspaceStore/diagramState';
 import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
 import { stepById, type DiagramCpSource } from '../document/diagramDocument';
 import { flipCreasePatternCreases, showCreasePatternSide } from './creasePatternSide';
-import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
+import {
+  HALVED,
+  InProcessWorker,
+  LETTER,
+  RAISED,
+  WorkerErrorEvent,
+} from './inProcessWorkers.testSupport';
 import { openInEdit, ownStep } from './ownedStep.testSupport';
 import { knownCreasesOf } from './captureCreases';
 import { stepSheet } from './linkStatus';
@@ -480,6 +486,89 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
     const edits = editPattern({ get: useWorkspaceStore.getState, set: useWorkspaceStore.setState });
     // Edit's says its document's title too.
     expect(await modelOf(linked!, edits!)).toMatchObject(model!);
+  });
+
+  /** The finished fold's layers of a step shown Simulated, as its simulator asks for them. */
+  const orderOf = ({ foldedOrder }: ReturnType<typeof pose>) =>
+    foldedOrder(new AbortController().signal);
+
+  it('reads the finished fold’s layers for its simulator as a linked step’s are read, in the order it was last Folded in', async () => {
+    const stepId = await folded(LETTER);
+    const posing = pose(stepId);
+    // Shown Folded, there is no simulator to draw in them.
+    expect(await orderOf(posing)).toBeNull();
+    const simulated = async () => {
+      expect(await showLinkedStepAs(stepId, 'simulated', 'card')).toBe(true);
+      const read = await orderOf(posing);
+      if (read?.kind !== 'order') throw new Error('The letter folds flat');
+      return read.order;
+    };
+    const first = await simulated();
+    // The middle of the sheet and the two sides folded over it, each where it lies on the paper.
+    expect([first.width, first.height]).toEqual([400, 400]);
+    const across = first.faces.map(({ ring }) => ring.map(([x]) => x));
+    const place: string[] = across.map((xs) => (Math.min(...xs) < -100 ? 'left' : 'right'));
+    const middle = across.findIndex((xs) => Math.max(...xs.map(Math.abs)) < 100);
+    place[middle] = 'middle';
+    expect([...place].sort()).toEqual(['left', 'middle', 'right']);
+    // The sides show the other side of the paper than the middle does.
+    expect(first.faces.map(({ frontUp }) => frontUp === first.faces[middle]!.frontUp)).toEqual(
+      place.map((name) => name === 'middle')
+    );
+    const stacked = ({ pairs }: typeof first) =>
+      Array.from({ length: pairs.length / 2 }, (_, pair) =>
+        [pairs[pair * 2]!, pairs[pair * 2 + 1]!].map((face) => place[face]).join(' over ')
+      ).sort();
+    expect(await showLinkedStepAs(stepId, 'folded', 'card')).toBe(true);
+    await posing.run({ verb: 'next-solution' });
+    const second = await simulated();
+    expect(second.faces).toEqual(first.faces);
+    // Both sides over the middle, and either over the other: one way in each of the letter's two orders.
+    expect([stacked(first), stacked(second)].sort()).toEqual([
+      ['left over middle', 'left over right', 'right over middle'],
+      ['left over middle', 'right over left', 'right over middle'],
+    ]);
+    expect(toasts.error).not.toHaveBeenCalled();
+
+    connectEdit();
+    const [linked] = await openInEdit(LETTER, 1);
+    expect(await showLinkedStepAs(linked!, 'simulated', 'card')).toBe(true);
+    expect(await orderOf(pose(linked!))).toEqual({ kind: 'order', order: first });
+  });
+
+  it('reads them again when a change of the step ends the fold they were to come from, and not when it is stopped', async () => {
+    const stepId = await folded(LETTER);
+    expect(await showLinkedStepAs(stepId, 'simulated', 'card')).toBe(true);
+    const posing = pose(stepId);
+    /** What is read when `meanwhile` comes during the first fold, and how many were begun. */
+    const read = async (meanwhile: () => void) => {
+      InProcessWorker.reset();
+      instead.set('foldFigure', never);
+      const reading = orderOf(posing);
+      await vi.waitFor(() => expect(calls(engines[0], 'foldFigure')).toBe(1));
+      instead.clear();
+      meanwhile();
+      const answer = await reading;
+      return [answer, engines.reduce((folds, engine) => folds + calls(engine, 'foldFigure'), 0)];
+    };
+    expect(await read(() => void state().stopDiagramCapture(stepId))).toEqual([
+      { kind: 'no-order', why: 'unread' },
+      1,
+    ]);
+    const light = { enabled: false, azimuth: 10, elevation: 20 };
+    expect(await read(() => void state().setDiagramStepLight(stepId, light))).toEqual([
+      expect.objectContaining({ kind: 'order' }),
+      2,
+    ]);
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('says a step whose creases fold in 3D has no order, without folding it', async () => {
+    const stepId = await folded(RAISED);
+    expect(await showLinkedStepAs(stepId, 'simulated', 'card')).toBe(true);
+    InProcessWorker.reset();
+    expect(await orderOf(pose(stepId))).toEqual({ kind: 'no-order', why: 'spatial' });
+    expect(calls(engines[0], 'foldFigure') + calls(engines[0], 'fold3d')).toBe(0);
   });
 
   it('builds its simulator’s model again when its engine goes under it, and closes both', async () => {

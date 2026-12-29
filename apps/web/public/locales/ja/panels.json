@@ -1700,6 +1700,8 @@
       "flip": "左右反転",
       "flipped": "反転",
       "foldAgain": "もう一度折る",
+      "foldedLayerOrder": "折り上がりの重なり順",
+      "foldedLayerOrderHelp": "シミュレーションの紙が自身を貫通するところでも、折り上がりと同じ順に層を重ねます。",
       "foldPercent": "折りの割合",
       "foldStep": "1ステップ折る",
       "front": "表",

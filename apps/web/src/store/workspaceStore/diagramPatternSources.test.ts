@@ -185,9 +185,15 @@ describe('a sheet as the simulator draws it outside Pose', () => {
     const shape = { positions: new Float32Array(3) } as unknown as Parameters<
       ReturnType<typeof simulatedStillsFrom>['simulateShape']
     >[1];
+    // The step's folded layer order rides along with the angle.
+    const foldedOrder = {} as Parameters<
+      ReturnType<typeof simulatedStillsFrom>['simulateShape']
+    >[4];
     const { simulateShape } = simulatedStillsFrom(async () => fold);
-    await expect(simulateShape(sheet, shape, view, DEFAULT_PAPER_STYLE)).resolves.toBe(scene);
-    expect(simulator.shapeScene).toHaveBeenCalledWith(fold, shape, framed);
+    await expect(simulateShape(sheet, shape, view, DEFAULT_PAPER_STYLE, foldedOrder)).resolves.toBe(
+      scene
+    );
+    expect(simulator.shapeScene).toHaveBeenCalledWith(fold, shape, { ...framed, foldedOrder });
     expect(simulator.held).toBe(0);
   });
 });

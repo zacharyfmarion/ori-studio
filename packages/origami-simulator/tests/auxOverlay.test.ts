@@ -108,32 +108,76 @@ describe('cutAuxLines', () => {
     ]);
   });
 
-  it('gives a line lying along a crease to one triangle', () => {
-    const overlay = overlayOf([
+  it.each([
+    ['a fold', [0, 0], [1, 1]],
+    ['part of a fold', [0.2, 0.2], [0.7, 0.7]],
+    ['a fold from its end', [0, 0], [0.7, 0.7]],
+    ['the paper’s edge', [0.2, 0], [0.8, 0]],
+  ])('leaves out a line along %s, which is drawn there itself', (_, from, to) => {
+    expect(prepareFoldModel(square([[from, to]]), { auxLines: true }).auxOverlay).toBeUndefined();
+  });
+
+  it('gives a line along a crease left flat to one triangle', () => {
+    const flat = square([
       [
         [0, 0],
         [1, 1],
       ],
     ]);
+    flat.edges_assignment = ['B', 'B', 'B', 'B', 'F'];
+    flat.edges_foldAngle = [null, null, null, null, 0];
+    const overlay = prepareFoldModel(flat, { auxLines: true }).auxOverlay!;
 
     expect(overlay.triangles).toHaveLength(1);
     expect(overlay.ends[0]).toBe(EDGE_BOUNDARY_A | EDGE_BOUNDARY_B);
   });
 
-  it('keeps a line along the border', () => {
-    expect(
-      cutsInSheet([
-        [
-          [0.2, 0],
-          [0.8, 0],
+  it('leaves out only the stretch that runs along the fold', () => {
+    // Four triangles about the centre, the diagonal to (1,1) a fold and the rest of it flat.
+    const overlay = prepareFoldModel(
+      {
+        vertices_coords: [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+          [0.5, 0.5],
         ],
-      ])
-    ).toEqual([
-      [
-        [0.2, 0],
-        [0.8, 0],
-      ],
-    ]);
+        edges_vertices: [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 0],
+          [0, 4],
+          [1, 4],
+          [2, 4],
+          [3, 4],
+        ],
+        edges_assignment: ['B', 'B', 'B', 'B', 'F', 'M', 'V', 'V'],
+        edges_foldAngle: [null, null, null, null, 0, -180, 180, 180],
+        faces_vertices: [
+          [0, 1, 4],
+          [1, 2, 4],
+          [2, 3, 4],
+          [3, 0, 4],
+        ],
+        [AUX_LINES_KEY]: [
+          [
+            [0, 0],
+            [1, 1],
+          ],
+        ],
+      },
+      { auxLines: true }
+    ).auxOverlay!;
+
+    expect(overlay.triangles).toHaveLength(1);
+    // From the corner to the centre, where the folds meet.
+    const ends = Array.from(overlay.pieces, (end) => {
+      const weights = Array.from(overlay.weights.slice(end * 3, end * 3 + 3));
+      return overlay.nodes[end * 3 + weights.indexOf(1)];
+    });
+    expect(ends).toEqual([0, 4]);
   });
 
   it('drops what lies off the paper', () => {

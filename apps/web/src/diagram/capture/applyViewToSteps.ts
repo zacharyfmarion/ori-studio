@@ -279,6 +279,7 @@ function capturesOf(
           hold: keepStepHold(source),
           light: view.light,
           viewApplied: true,
+          remembered: source.remembered,
         }
       );
     },

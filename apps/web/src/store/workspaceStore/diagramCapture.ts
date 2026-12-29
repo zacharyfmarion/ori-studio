@@ -27,6 +27,7 @@ import {
 } from '../../diagram/capture/captureLayerOrder';
 import type { PatternEngine } from '../../diagram/capture/ownedPatternSession';
 import type { DiagramPattern } from '../../diagram/capture/patternSource';
+import { redrawnInFoldedOrder } from '../../diagram/capture/simulatedShape';
 import type { StepHoldRequest } from '../../diagram/capture/stepHold';
 import { dropStepSolutionCursor } from '../../diagram/capture/stepSolutionCursor';
 import {
@@ -42,6 +43,7 @@ import {
   spreadStartsFor,
   type DiagramCpRender,
   type DiagramCpScope,
+  type DiagramCpSource,
   type DiagramDocument,
   type DiagramLayerSpread,
   type DiagramPicture,
@@ -137,6 +139,12 @@ export interface DiagramCaptureRequest extends DiagramCapturePattern {
    * that folds as it did, and without a spread its 3D fold has no layers for.
    */
   viewApplied?: true;
+  /**
+   * With `viewApplied`, the poses the step remembers for its other ways of
+   * showing: its flat one's layer order finishes a simulation drawn in the
+   * order of the finished fold (`stepFoldedOrder.ts`).
+   */
+  remembered?: DiagramCpSource['remembered'];
   /**
    * The step's layer order record (`DiagramCpSource.layerOrder`), carried on
    * the source the capture makes and drawn when it folds flat (layer order
@@ -313,14 +321,16 @@ export interface StepCaptureStart {
  * its own, no pattern open or none by that name, a step that is not there or
  * not this build's, or one already capturing. End it with
  * {@link endStepCapture}, whatever happens, and close its pattern, unless it
- * was lent.
+ * was lent. `reads` is for a capture that commits nothing, which a read-only
+ * diagram does not refuse.
  */
 export function beginStepCapture(
   store: DiagramCaptureStore,
   stepId: string,
   blocksPose = false,
   light?: PaperLight | null,
-  from: DiagramCapturePattern | LentCapturePattern = {}
+  from: DiagramCapturePattern | LentCapturePattern = {},
+  reads = false
 ):
   | StepCaptureStart
   | Extract<
@@ -328,7 +338,7 @@ export function beginStepCapture(
       { status: 'read-only' | 'own-pattern' | 'no-pattern' | 'missing' | 'discarded' | 'busy' }
     > {
   const state = store.get();
-  if (state.diagramReadOnly) return { status: 'read-only' };
+  if (state.diagramReadOnly && !reads) return { status: 'read-only' };
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
   if (from.pattern === undefined && !from.linksEdit && ownsPattern(step?.source))
@@ -340,7 +350,7 @@ export function beginStepCapture(
         ? from.lent()
         : stepPattern(store, from.pattern, from.engine);
   if (!pattern) return { status: from.pattern === undefined ? 'no-pattern' : 'missing' };
-  const run = beginCaptureRun(store, stepId, blocksPose, light);
+  const run = beginCaptureRun(store, stepId, blocksPose, light, reads);
   if ('status' in run) return run;
   return { ...run, pattern };
 }
@@ -358,11 +368,12 @@ export function beginCaptureRun(
   store: DiagramCaptureStore,
   stepId: string,
   blocksPose = false,
-  light?: PaperLight | null
+  light?: PaperLight | null,
+  reads = false
 ):
   CaptureRunStart | Extract<DiagramCaptureOutcome, { status: 'read-only' | 'discarded' | 'busy' }> {
   const state = store.get();
-  if (state.diagramReadOnly) return { status: 'read-only' };
+  if (state.diagramReadOnly && !reads) return { status: 'read-only' };
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
   if (!step || isLockedStep(step)) return { status: 'discarded' };
@@ -575,7 +586,7 @@ export function captureStepRequest(
     scope: request.scope,
     known: request.known ?? null,
     render: request.render,
-    ...(request.viewApplied ? { viewApplied: true } : {}),
+    ...(request.viewApplied ? { viewApplied: true, remembered: request.remembered } : {}),
     style,
     simulateFlat: pattern.simulateFlat,
     simulateShape: pattern.simulateShape,
@@ -661,6 +672,20 @@ export function stepCaptureFailure(
 /** The slice's commit: one undo step, the project dirty, nothing for an edit that changes nothing. */
 export type DiagramCommit = ProjectDocumentCommit<WorkspaceState, DiagramDocument>;
 
+/**
+ * Whether a capture folds the step's creases: all but one of the crease
+ * pattern, or of a simulation, which folds them only to be drawn in the order
+ * of the finished fold. One that folds nothing never asks for the step's layer
+ * order either.
+ */
+export function foldsCreases({
+  render,
+  viewApplied,
+}: Pick<DiagramCaptureRequest, 'render' | 'viewApplied'>): boolean {
+  if (render.mode === 'simulated') return viewApplied === true && redrawnInFoldedOrder(render);
+  return render.mode !== 'crease-pattern';
+}
+
 /** Capture a step's picture from its pattern as it stands, and commit it. */
 export async function runDiagramCapture(
   store: DiagramCaptureStore,
@@ -683,13 +708,17 @@ export async function runDiagramCapture(
       style: start.style,
       spreadStart: diagram ? spreadStartsFor(diagram, stepId).any : DEFAULT_LAYER_SPREAD,
     };
-    const capture = (runtime: CpCaptureRuntime, stop?: AbortSignal) =>
-      captureStep(runtime, captureStepRequest(pattern, sheets, look, request, stop));
-    const result =
-      request.render.mode === 'crease-pattern' || request.render.mode === 'simulated'
-        ? // The kernel folds nothing: there is no run to show or stop.
-          await capture(pattern.runtime())
-        : await runStepFold(store, start, request.kind, capture);
+    const capture = async (runtime: CpCaptureRuntime, stop?: AbortSignal) => {
+      const asked = captureStepRequest(pattern, sheets, look, request, stop);
+      const captured = await captureStep(runtime, asked);
+      // The run is shown, its Stop with it, until the picture is drawn: one pressed once the kernel had
+      // folded stops it as one before does.
+      return stop?.aborted ? { status: 'stopped' as const } : captured;
+    };
+    const result = foldsCreases(request)
+      ? await runStepFold(store, start, request.kind, capture)
+      : // The kernel folds nothing: there is no run to show or stop.
+        await capture(pattern.runtime());
     if (result.status === 'needs-attention') {
       const flagged = commitStepLayerOrder(
         store,

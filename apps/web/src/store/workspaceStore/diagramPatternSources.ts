@@ -284,9 +284,9 @@ export function simulatedStillsFrom(
       still<PaperScene | null>(sheet, (client, fold) =>
         client.flatScene(fold, { view, style, ...framed })
       ),
-    simulateShape: (sheet, shape, view, style) =>
+    simulateShape: (sheet, shape, view, style, foldedOrder) =>
       still<PaperScene | 'mismatch' | null>(sheet, (client, fold) =>
-        client.shapeScene(fold, shape, { view, style, ...framed })
+        client.shapeScene(fold, shape, { view, style, foldedOrder, ...framed })
       ),
     simulatePaper: (sheet, shape) =>
       still(sheet, async (client, fold) => {

@@ -3,8 +3,8 @@
  * buffers, uniforms and textures `MeshRenderer` and its callers set, and every
  * draw and clear with the state it ran on. Enough of the rest for a `GlCore`
  * to be created over it and to make its programs and textures (a framebuffer
- * is an id, always complete), so a test can hold the solver's calls to a draw
- * batch's rules.
+ * is an id and what is attached to it, always complete), so a test can hold the
+ * solver's calls to a draw batch's rules.
  *
  * WebGL2 does not exist in Node, and a recorder of calls cannot say whether two
  * call streams are the same frame. This can: it keeps the context's state the
@@ -18,7 +18,7 @@
  * Every enum is WebGL2's own value. A call this does not model throws, as does
  * one GL would refuse (a uniform for a program that is not current, a draw with
  * no program, a deleted program made current) and a capability other than the
- * four the renderers use, so a stream that leans on state this cannot see fails
+ * five the renderers use, so a stream that leans on state this cannot see fails
  * loudly rather than drawing something. Test support only; nothing draws with
  * it.
  */
@@ -65,6 +65,19 @@ export interface GlTexture {
   readonly id: number;
 }
 
+export interface GlRenderbuffer {
+  readonly id: number;
+  /** The format it was given storage in, null before that. */
+  format: number | null;
+}
+
+export interface GlFramebuffer {
+  readonly id: number;
+  /** The texture and the renderbuffer on each attachment point that has one. */
+  readonly textures: Map<number, GlTexture | null>;
+  readonly renderbuffers: Map<number, GlRenderbuffer | null>;
+}
+
 export interface GlLocation {
   readonly program: GlProgram;
   readonly name: string;
@@ -82,6 +95,9 @@ export interface GlFixedState {
   stencilTest: boolean;
   scissorTest: boolean;
   blend: boolean;
+  cullFace: boolean;
+  /** The side `cullFace` leaves out, FRONT or BACK. Front turns counterclockwise on screen. */
+  cullFaceMode: number;
   /** The stencil write mask (`stencilMask`). */
   stencilWriteMask: number;
   /** `stencilFunc`: function, reference, mask. */
@@ -186,10 +202,16 @@ export const GL_ENUMS = {
   STENCIL_TEST: 0x0b90,
   BLEND: 0x0be2,
   SCISSOR_TEST: 0x0c11,
+  CULL_FACE: 0x0b44,
+  FRONT: 0x0404,
+  BACK: 0x0405,
   FRAMEBUFFER: 0x8d40,
   FRAMEBUFFER_BINDING: 0x8ca6,
   FRAMEBUFFER_COMPLETE: 0x8cd5,
   COLOR_ATTACHMENT0: 0x8ce0,
+  DEPTH_STENCIL_ATTACHMENT: 0x821a,
+  RENDERBUFFER: 0x8d41,
+  DEPTH24_STENCIL8: 0x88f0,
   ARRAY_BUFFER: 0x8892,
   ELEMENT_ARRAY_BUFFER: 0x8893,
   STATIC_DRAW: 0x88e4,
@@ -212,7 +234,10 @@ export const GL_ENUMS = {
   TEXTURE_WRAP_T: 0x2803,
   NEAREST: 0x2600,
   CLAMP_TO_EDGE: 0x812f,
+  RED: 0x1903,
   RGBA: 0x1908,
+  RGBA8: 0x8058,
+  R32F: 0x822e,
   RGBA32F: 0x8814,
   UNPACK_ALIGNMENT: 0x0cf5,
   MAX_TEXTURE_SIZE: 0x0d33,
@@ -228,13 +253,15 @@ export const GL_ENUMS = {
   TEXTURE7: 0x84c7,
 } as const;
 
-const TEXTURE_UNITS = 8;
+/** As many as a WebGL2 context has at least: the fold tables are on the ninth. */
+const TEXTURE_UNITS = 16;
 /** The capabilities the renderers use, off as GL starts them. Any other throws. */
 const CAPABILITIES = new Map<number, boolean>([
   [GL_ENUMS.DEPTH_TEST, false],
   [GL_ENUMS.STENCIL_TEST, false],
   [GL_ENUMS.BLEND, false],
   [GL_ENUMS.SCISSOR_TEST, false],
+  [GL_ENUMS.CULL_FACE, false],
 ]);
 const COMPARE_FUNCS = new Set<number>([
   0x0200, 0x0201, 0x0202, 0x0203, 0x0204, 0x0205, 0x0206, 0x0207,
@@ -255,6 +282,8 @@ function initialState(width: number, height: number): GlFixedState {
     stencilTest: false,
     scissorTest: false,
     blend: false,
+    cullFace: false,
+    cullFaceMode: GL_ENUMS.BACK,
     stencilWriteMask: 0xffffffff,
     stencilFunc: [GL_ENUMS.ALWAYS, 0, 0xffffffff],
     stencilOp: [GL_ENUMS.KEEP, GL_ENUMS.KEEP, GL_ENUMS.KEEP],
@@ -307,9 +336,13 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
   let program: GlProgram | null = null;
   const deletedPrograms = new Set<GlProgram>();
   let arrayBuffer: GlBuffer | null = null;
+  let renderbuffer: GlRenderbuffer | null = null;
   let activeUnit = 0;
   const textures: (GlTexture | null)[] = Array.from({ length: TEXTURE_UNITS }, () => null);
   const boundVertexArray = () => vertexArray ?? defaultVertexArray;
+  /** The framebuffer a call attaches something to. */
+  const attached = (call: string) =>
+    (fixed.framebuffer as GlFramebuffer | null) ?? fail(`${call} with no framebuffer bound`);
   const setCapability = (cap: unknown, on: boolean) => {
     if (typeof cap !== 'number' || !capabilities.has(cap))
       fail(`capability ${String(cap)} is not modelled`);
@@ -318,6 +351,7 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     fixed.stencilTest = capabilities.get(GL_ENUMS.STENCIL_TEST)!;
     fixed.scissorTest = capabilities.get(GL_ENUMS.SCISSOR_TEST)!;
     fixed.blend = capabilities.get(GL_ENUMS.BLEND)!;
+    fixed.cullFace = capabilities.get(GL_ENUMS.CULL_FACE)!;
   };
   const uniform = (location: GlLocation | null, values: readonly unknown[]) => {
     if (location === null) return;
@@ -466,9 +500,32 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     texParameteri: () => undefined,
     texImage2D: () => undefined,
     pixelStorei: () => undefined,
-    createFramebuffer: () => ({ id: nextId++ }),
+    createFramebuffer: () =>
+      ({ id: nextId++, textures: new Map(), renderbuffers: new Map() }) satisfies GlFramebuffer,
     deleteFramebuffer: () => undefined,
-    framebufferTexture2D: () => undefined,
+    framebufferTexture2D: (
+      _target: number,
+      attachment: number,
+      _textureTarget: number,
+      value: GlTexture | null
+    ) => attached('framebufferTexture2D').textures.set(attachment, value),
+    createRenderbuffer: () => ({ id: nextId++, format: null }) satisfies GlRenderbuffer,
+    deleteRenderbuffer: () => undefined,
+    bindRenderbuffer: (_target: number, value: GlRenderbuffer | null) => {
+      renderbuffer = value;
+    },
+    renderbufferStorage: (_target: number, format: number) => {
+      if (!renderbuffer) fail('renderbufferStorage with no renderbuffer bound');
+      renderbuffer.format = format;
+    },
+    framebufferRenderbuffer: (
+      _target: number,
+      attachment: number,
+      _renderbufferTarget: number,
+      value: GlRenderbuffer | null
+    ) => {
+      attached('framebufferRenderbuffer').renderbuffers.set(attachment, value);
+    },
     checkFramebufferStatus: () => GL_ENUMS.FRAMEBUFFER_COMPLETE,
     getParameter: (name: number) => {
       if (name === GL_ENUMS.MAX_TEXTURE_SIZE) return 4096;
@@ -504,6 +561,10 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     },
     enable: (cap: number) => setCapability(cap, true),
     disable: (cap: number) => setCapability(cap, false),
+    cullFace: (mode: number) => {
+      if (mode !== GL_ENUMS.FRONT && mode !== GL_ENUMS.BACK) fail(`cullFace(${mode})`);
+      fixed.cullFaceMode = mode;
+    },
     stencilMask: (mask: number) => {
       fixed.stencilWriteMask = mask >>> 0;
     },
@@ -586,12 +647,13 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
  * The fixed-function state a draw reads, as the per-fragment operations of
  * OpenGL ES 3.0 (section 4.1) read it, and as the rasteriser in
  * `testingGlRaster.ts` does: the framebuffer, the viewport, the colour mask
- * and the four switches always; the scissor box only with the scissor test on;
+ * and the five switches always; the scissor box only with the scissor test on;
  * the stencil function, operations and write mask only with the stencil test
  * on, since a disabled stencil test makes no stencil modifications; the depth
  * function and depth mask only with the depth test on, since a disabled depth
  * test leaves the depth buffer as it is; the blend function only with blending
- * on. No clear value: only a clear reads those.
+ * on, and the side left out only with culling on. No clear value: only a clear
+ * reads those.
  *
  * So two draws read the same exactly when they draw the same: a piece a switch
  * turns off may hold anything. A batch's state copy leaves such a piece as an
@@ -606,6 +668,7 @@ export function drawReads(state: Readonly<GlFixedState>): Partial<GlFixedState> 
     stencilTest: state.stencilTest,
     depthTest: state.depthTest,
     blend: state.blend,
+    cullFace: state.cullFace,
   };
   if (state.scissorTest) read.scissor = state.scissor;
   if (state.stencilTest) {
@@ -618,6 +681,7 @@ export function drawReads(state: Readonly<GlFixedState>): Partial<GlFixedState> 
   if (state.depthTest)
     Object.assign(read, { depthFunc: state.depthFunc, depthMask: state.depthMask });
   if (state.blend) read.blendFunc = state.blendFunc;
+  if (state.cullFace) read.cullFaceMode = state.cullFaceMode;
   return read;
 }
 

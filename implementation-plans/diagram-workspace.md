@@ -1929,8 +1929,13 @@ on its next save.
     `{ kind: 'depth', amount, toward }` or `{ kind: 'affine', amount, keep,
     skew, axisDeg }`; one with no kind is by depth), `{ mode: 'folded-3d',
     camera, side }`, or `{ mode: 'simulated', foldPercent (0–100), view,
-    shape? }` — `shape` is Pose's stored mesh, carried and never read here
-    (decision 5); `remembered`, the renders of the other ways of showing (D19);
+    foldedOrder?: true, shape? }` (`foldedOrder`, added 2026-12-27,
+    `simulated-folded-order.md`, the Step pane's Folded layer order: where the
+    finished flat fold stacks two layers, they are drawn in its order, not by
+    the depths the simulation left them at; written only when true, anything
+    else dropped alone and read as unsaid) — `shape` is Pose's stored mesh,
+    carried and never read here (decision 5); `remembered`, the renders of the
+    other ways of showing (D19);
   - `{ kind: 'references-step', region, fingerprint (or null), thumbnail,
     mode ('sequence'/'find'), settings (the planner's four switches, or
     null), card (from 1, or null), line ({ n, d }, or null), side, plan?,
@@ -3263,7 +3268,9 @@ Simulated shows 0% at once, and Edit's Add to diagram goes.)*
     - `captureStep` takes a `SimulateFlat`, bound in the store
       (`storeSimulateFlat`): the simulator's artifacts, the region's fold as
       an inline simulation builds it, the shared worker held for the call. A
-      simulated capture folds nothing in the kernel, so it runs no fold run.
+      simulated capture folds nothing in the kernel, so it runs no fold run
+      (until `simulated-folded-order.md`: one drawn in its finished fold's
+      layer order folds for it, as a run).
       Above 0% it answers `needs-pose`; a region with no model,
       `unavailable` (each with its own toast).
     - The picture records `simulatorSceneStyleKey`, and `lighting.ts`

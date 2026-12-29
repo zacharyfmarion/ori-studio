@@ -143,6 +143,24 @@ it('never lists an Edit-linked step’s 3D turn in the Layers inspector, as the 
   expect(host!.querySelector('[aria-label="Side"]')).not.toBeNull();
 });
 
+it('shows a Simulated step’s Folded layer order as the step keeps it, before Pose has its view up', () => {
+  const checked = (kept: { foldedOrder?: true }) => {
+    const step = cpStep('step-sim', {
+      mode: 'simulated',
+      foldPercent: 60,
+      view: DEFAULT_SIMULATED_VIEW,
+      ...kept,
+    });
+    openLinked(step, []);
+    show(step, false);
+    return host!
+      .querySelector('[role="switch"][aria-label="Folded layer order"]')
+      ?.getAttribute('aria-checked');
+  };
+  expect(checked({ foldedOrder: true })).toBe('true');
+  expect(checked({})).toBe('false');
+});
+
 it('has a Simulated step’s turn too, under what the pane says of its picture, and never in the Layers inspector', () => {
   const render = { mode: 'simulated' as const, foldPercent: 60, view: DEFAULT_SIMULATED_VIEW };
   const step = cpStep('step-sim', render);
@@ -194,10 +212,11 @@ describe('a Simulated picture’s line about what the hands left on it (D4)', ()
       // Pose's alone, as a flat fold's held face is: the Layers inspector shows none of it.
       expect(host!.textContent).toBe('');
     } else {
-      // Copy view from, the step's light (diagram-step-light D6), then the line when there is one.
+      // Copy view from, whether its layers go in the finished fold's order, the step's light
+      // (diagram-step-light D6), then the line when there is one.
       const light = host!.querySelector('[data-step-light]');
       expect(light).not.toBeNull();
-      const said = `${light!.textContent}${line ?? ''}`;
+      const said = `Folded layer order${light!.textContent}${line ?? ''}`;
       expect(host!.textContent!.endsWith(said)).toBe(true);
       expect(host!.textContent!.slice(0, -said.length)).toMatch(/^PoseCopy view from/);
     }

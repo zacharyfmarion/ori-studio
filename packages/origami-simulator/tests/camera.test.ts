@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cameraUniforms, cursorRay, fitExtent, projectVertices } from '../src/webgl/camera.js';
+import {
+  cameraUniforms,
+  cursorRay,
+  fitExtent,
+  projectVertices,
+  projectViewPoint,
+  screenDepth,
+} from '../src/webgl/camera.js';
 
 const CENTER: [number, number, number] = [0, 0, 0];
 const VIEW = { yaw: 0, pitch: 0, zoom: 1 };
@@ -165,6 +172,29 @@ describe('projecting vertices the way the vertex shader does', () => {
     const atEye = project([0, camera.camDist, 0]);
     expect(Number.isFinite(atEye.sx)).toBe(true);
     expect(Number.isFinite(atEye.sy)).toBe(true);
+  });
+});
+
+describe('depth across the screen', () => {
+  const camera = cameraUniforms(VIEW, CENTER, 1, 400, 300);
+  const near: [number, number, number] = [0.6, 0, 0.7];
+  const far: [number, number, number] = [-0.5, 0, -0.8];
+  const between = (t: number) =>
+    near.map((value, axis) => value + (far[axis]! - value) * t) as [number, number, number];
+
+  it.each([true, false])('mixes in step with the pixel, perspective %s', (perspective) => {
+    const x = (view: [number, number, number]) => projectViewPoint(view, camera, perspective)[0];
+    const depth = (view: [number, number, number]) => screenDepth(view[2], camera, perspective);
+    for (const t of [0.2, 0.5, 0.8]) {
+      const across = (x(between(t)) - x(near)) / (x(far) - x(near));
+      expect(depth(between(t))).toBeCloseTo(depth(near) + (depth(far) - depth(near)) * across, 12);
+    }
+  });
+
+  it('grows toward the eye, and is the view depth itself without perspective', () => {
+    expect(screenDepth(0.7, camera)).toBeGreaterThan(screenDepth(0.6, camera));
+    expect(screenDepth(0, camera)).toBe(0);
+    expect(screenDepth(0.7, camera, false)).toBe(0.7);
   });
 });
 

@@ -64,6 +64,24 @@ interface ShapeCheckRow {
   error?: string;
 }
 
+interface HiddenLineRow {
+  pose: string;
+  bare: number;
+  byDepth: number;
+  inOrder: number;
+  error?: string;
+}
+
+interface LineAgreementRow {
+  paper: string;
+  view: string;
+  inOrder: boolean;
+  ink: number;
+  stray: number;
+  missing: number;
+  error?: string;
+}
+
 interface RenderCheckRow {
   fixture: string;
   vertices: number;
@@ -178,6 +196,54 @@ describe('GPU solver parity', () => {
           row.highlightAbsentUnasked,
           `${row.fixture} highlight leaked into an unasked frame`
         ).toBe(true);
+      }
+
+      // Lines under paper that covers all of them, seen from straight above: a
+      // pixel of one is a line drawn in front of what hides it.
+      const hiddenRows = (await page.evaluate(() =>
+        (window as unknown as { runHiddenLineChecks: () => HiddenLineRow[] }).runHiddenLineChecks()
+      )) as HiddenLineRow[];
+      const hiddenLines = hiddenRows.map(
+        (row) =>
+          `${row.pose.padEnd(30)} | ` +
+          (row.error
+            ? `ERROR: ${row.error}`
+            : `uncovered ${row.bare} px  covered ${row.byDepth} px  in the folded order ${row.inOrder} px`)
+      );
+      process.stdout.write(`lines under paper:\n${hiddenLines.join('\n')}\n\n`);
+      for (const row of hiddenRows) {
+        expect(row.error, `${row.pose} did not draw`).toBeUndefined();
+        expect(row.bare, `${row.pose} lacks lines to hide`).toBeGreaterThan(400);
+        // Nothing is over these, and all of their width shows.
+        if (row.pose === 'in front of the sheet') {
+          expect(row.byDepth, `${row.pose} loses part of a line`).toBe(row.bare);
+          continue;
+        }
+        // Only the finished fold can say that paper the lines come through is over them.
+        if (row.pose === 'through the paper over it') expect(row.byDepth).toBeGreaterThan(0);
+        else expect(row.byDepth, `${row.pose} shows lines by depth`).toBe(0);
+        expect(row.inOrder, `${row.pose} shows lines in the folded order`).toBe(0);
+      }
+
+      // Layers that pass through one another, in every line they have: a live frame shows
+      // the ones the saved picture does, which works them out exactly.
+      const agreement = (await page.evaluate(() =>
+        (window as unknown as { runLineAgreement: () => LineAgreementRow[] }).runLineAgreement()
+      )) as LineAgreementRow[];
+      const agreeing = agreement.map(
+        (row) =>
+          `${`${row.paper} ${row.view}, ${row.inOrder ? 'in the folded order' : 'by depth'}`.padEnd(62)} | ` +
+          (row.error
+            ? `ERROR: ${row.error}`
+            : `ink ${row.ink} px  not in the picture ${row.stray} px  only there ${row.missing} px`)
+      );
+      process.stdout.write(`lines against the saved picture:\n${agreeing.join('\n')}\n\n`);
+      for (const row of agreement) {
+        const frame = `${row.paper} ${row.view}${row.inOrder ? ' in the folded order' : ''}`;
+        expect(row.error, `${frame} did not draw`).toBeUndefined();
+        expect(row.ink, `${frame} lacks lines`).toBeGreaterThan(3000);
+        expect(row.stray, `${frame} shows lines the picture has not`).toBeLessThan(10);
+        expect(row.missing, `${frame} lacks lines the picture has`).toBeLessThan(10);
       }
 
       // A scripted pull — grip, keep, pull and cancel, drop the pose — run on

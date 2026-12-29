@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import type { FoldedOrder } from '../src/foldedOrder.js';
 import {
   facesVisibleIn,
   facesWithCentreIn,
   frontmostFaceAt,
   frontmostHitAt,
   scaleRect,
+  type PickOptions,
   type PickTopology,
+  type ScreenPoint,
   type ScreenRect,
 } from '../src/picking.js';
 import { cameraUniforms, projectVertices, type CameraUniforms } from '../src/webgl/camera.js';
@@ -107,6 +110,27 @@ describe('facesVisibleIn', () => {
   });
 });
 
+describe('a pick through tilted paper', () => {
+  // A panel rising to the right across the frame, and a patch on the layer just behind its middle.
+  const behind = 0.05;
+  const tilted = (x: number, half: number, drop: number) => [
+    ...[-half, 0.6 * -half - drop, -half, x, 0.6 * x - drop, -half],
+    ...[x, 0.6 * x - drop, half, -half, 0.6 * -half - drop, half],
+  ];
+  const stack = new Float32Array([...tilted(0.8, 0.8, 0), ...tilted(0.2, 0.2, behind)]);
+  const layers: PickTopology = {
+    indices: new Uint32Array([...quad(0), ...quad(4)]),
+    faceGroups: new Int32Array([FRONT, FRONT, BACK, BACK]),
+  };
+
+  it.each([true, false])('answers with the panel in front, perspective %s', (perspective) => {
+    for (const x of [-0.15, 0, 0.15]) {
+      const point = onScreen(x, 0.6 * x - behind, 0, perspective);
+      expect(frontmostFaceAt(stack, layers, camera, point, { perspective })).toBe(FRONT);
+    }
+  });
+});
+
 describe('frontmostFaceAt', () => {
   it('answers with the nearer of two stacked faces', () => {
     expect(
@@ -182,6 +206,127 @@ describe('frontmostHitAt', () => {
     expect(
       frontmostHitAt(positions, topology, camera, { x: 2, y: 2 }, { perspective: true })
     ).toBeNull();
+  });
+});
+
+describe('a pick from a picture drawn in the order of its fold', () => {
+  // Sheets at heights of their own. The fold stacks the first three; it lays the fourth
+  // on nothing, and the last is no face of it.
+  const faces = [10, 20, 30, 40, 50];
+  const sheets = new Float32Array([
+    ...square(-0.83, 0.35, -0.71, 0.42, -0.08),
+    ...square(-0.47, 0.72, -0.53, 0.66, 0.02),
+    ...square(-0.21, 0.57, -0.88, 0.23, 0.1),
+    ...square(0.17, 0.91, -0.31, 0.87, -0.04),
+    ...square(-0.92, 0.04, -0.08, 0.77, 0.05),
+  ]);
+  const byDepth: PickTopology = {
+    indices: new Uint32Array(faces.flatMap((_, sheet) => quad(4 * sheet))),
+    faceGroups: new Int32Array(faces.flatMap((face) => [face, face])),
+  };
+
+  const STEP = 10;
+  const points = Array.from({ length: (SIZE / STEP) ** 2 }, (_, i) => ({
+    x: ((i % (SIZE / STEP)) + 0.5) * STEP,
+    y: (Math.floor(i / (SIZE / STEP)) + 0.5) * STEP,
+  }));
+  const boxes = points
+    .filter(({ x, y }) => x % 50 === 25 && y % 50 === 25)
+    .map((middle) => around(middle, 25));
+  const holds = ({ left, right, top, bottom }: ScreenRect, { x, y }: ScreenPoint) =>
+    x > left && x < right && y > top && y < bottom;
+
+  /**
+   * The face on top at each point: of the sheets there, leave out each that another one
+   * there covers, and it is the nearest of the rest, or of all where that leaves none.
+   */
+  function onTop(
+    eye: CameraUniforms,
+    options: PickOptions,
+    covers: (over: number, under: number) => boolean
+  ): (number | null)[] {
+    const { screen, view } = projectVertices(sheets, eye, options);
+    const seen = faces.map((face, sheet) => {
+      const [x0, y0, , , x1, y1] = [...screen.subarray(8 * sheet, 8 * sheet + 6)];
+      const [left, right] = [Math.min(x0!, x1!), Math.max(x0!, x1!)];
+      const [top, bottom] = [Math.min(y0!, y1!), Math.max(y0!, y1!)];
+      return { face, sheet, near: view[12 * sheet + 2]!, on: { left, right, top, bottom } };
+    });
+    return points.map((point) => {
+      const here = seen.filter(({ on }) => holds(on, point));
+      const open = here.filter(({ sheet }) => !here.some((other) => covers(other.sheet, sheet)));
+      const [top] = (open.length > 0 ? open : here).sort((a, b) => b.near - a.near);
+      return top?.face ?? null;
+    });
+  }
+
+  const stack = [
+    [0, 1],
+    [0, 2],
+    [1, 2],
+  ];
+  const ring = [
+    [0, 1],
+    [1, 2],
+    [2, 0],
+  ];
+  describe.each<[what: string, pairs: number[][], frontUp: number[]]>([
+    ['a stack', stack, [1, 1, 1, 1]],
+    ['a ring, each over the next', ring, [1, 1, 1, 1]],
+    ['a stack whose middle has yet to turn over', stack, [1, 0, 1, 1]],
+  ])('%s', (_what, pairs, frontUp) => {
+    it.each<[from: string, pitch: number, perspective: boolean]>([
+      ['above', 0, true],
+      ['below', Math.PI, false],
+    ])('answers with the face that shows, seen from %s', (_from, pitch, perspective) => {
+      const eye = cameraUniforms({ yaw: 0, pitch, zoom: 1 }, [0, 0, 0], 1, SIZE, SIZE);
+      const options = { perspective };
+      const above = (sheet: number) => (pitch === 0) === (frontUp[sheet] === 1);
+      const rule = onTop(eye, options, (over, under) => {
+        if (above(over) !== above(under)) return false;
+        const pair = above(over) ? [over, under] : [under, over];
+        return pairs.some((stacked) => String(stacked) === String(pair));
+      });
+
+      const inOrder: PickTopology = {
+        ...byDepth,
+        foldedOrder: {
+          faces: Int32Array.from([0, 0, 1, 1, 2, 2, 3, 3, -1, -1]),
+          frontUp: Uint8Array.from(frontUp),
+          pairs: Uint32Array.from(pairs.flat()),
+          largest: Uint32Array.from([0, 2, 4, 6]),
+        },
+      };
+      const picked = (topology: PickTopology) =>
+        points.map((point) => frontmostFaceAt(sheets, topology, eye, point, options));
+      const pressed = points.map((point) => frontmostHitAt(sheets, inOrder, eye, point, options));
+      expect(picked(inOrder)).toEqual(rule);
+      expect(pressed.map((hit) => hit?.face ?? null)).toEqual(rule);
+      for (const box of boxes) {
+        const found = facesVisibleIn(sheets, inOrder, eye, box, { ...options, sampleStep: STEP });
+        const there = new Set(rule.filter((_, i) => holds(box, points[i]!)));
+        expect(sorted(found)).toEqual(sorted([...there].filter((face) => face !== null)));
+      }
+
+      const nearest = onTop(eye, options, () => false);
+      expect(picked(byDepth)).toEqual(nearest);
+      expect(rule).not.toEqual(nearest);
+    });
+  });
+
+  it('answers with the nearest while the fold is still open', () => {
+    const open = sheets.map((at, i) => (i % 3 === 1 ? 10 * at : at));
+    const eye = cameraUniforms({ yaw: 0, pitch: 0, zoom: 1 }, [0, 0, 0], 1, SIZE, SIZE);
+    const foldedOrder: FoldedOrder = {
+      faces: Int32Array.from([0, 0, 1, 1, 2, 2, 3, 3, -1, -1]),
+      frontUp: Uint8Array.from([1, 1, 1, 1]),
+      pairs: Uint32Array.from(stack.flat()),
+      largest: Uint32Array.from([0, 2, 4, 6]),
+    };
+    const [inOrder, nearest] = [{ ...byDepth, foldedOrder }, byDepth].map((topology) =>
+      points.map((point) => frontmostFaceAt(open, topology, eye, point, { perspective: true }))
+    );
+    expect(inOrder).toEqual(nearest);
   });
 });
 

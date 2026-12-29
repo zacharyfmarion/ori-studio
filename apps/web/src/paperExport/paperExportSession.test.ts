@@ -138,8 +138,23 @@ describe('hidden faces', () => {
     );
   });
 
-  it('counts the faces a scene marks hidden', () => {
+  it('draws a picture that is exact only without them so, but for an SVG that keeps them', () => {
+    const target = { buriesFaces: true, exactWithoutBuried: true } as const;
+    const keep = { ...DEFAULT_PAPER_EXPORT_SETTINGS, keepHiddenFaces: true };
+    const drawn = (format: 'svg' | 'png' | 'obj') => [
+      paperExportKeepsHiddenFaces(target, { ...keep, format }),
+      paperExportPage(target, { ...keep, format }).keepHiddenFaces,
+      !paperExportSceneInput(target, EXPORT_STYLE, { ...keep, format }).markHidden,
+    ];
+    expect(drawn('svg')).toEqual([true, true, true]);
+    // Still said to be kept: none was dropped that the file could have held.
+    expect(drawn('png')).toEqual([true, false, false]);
+    expect(drawn('obj')).toEqual([true, false, false]);
+  });
+
+  it('counts the faces a scene marks hidden, and the ones it leaves out', () => {
     expect(paperSceneHiddenFaces(SCENE)).toBe(2);
+    expect(paperSceneHiddenFaces({ ...SCENE, facesLeftOut: 5 })).toBe(7);
   });
 });
 
