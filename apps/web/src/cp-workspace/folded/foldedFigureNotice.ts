@@ -31,6 +31,7 @@ import { cpDiagnosticClass } from '../diagnostics/severity';
 import { cpDiagnosticEntryAt } from '../diagnostics/visibleEntries';
 import { documentLineIdsForKernelLines, kernelLineOrder } from './foldRoute';
 import {
+  foldedFigureLayerOrderBlock,
   foldedFigureLayerOrderFlag,
   type FoldedFigureLayerOrderFlag,
 } from './foldedFigureLayerOrderState';
@@ -247,8 +248,9 @@ export function foldedFigureNotice(
  * chip and the context menu's first row say it: a short label, within the
  * chip's 16 characters, so the count is the sentence's; the sentence the
  * Properties pane's notice says in full; and Review…, which opens the Layer
- * order dialog on them. Read from saved data, never the engine. Null when
- * nothing needs a look.
+ * order dialog on them, unless the figure's fold found no layer order for it
+ * to open on. Read from saved data, never the engine. Null when nothing needs
+ * a look.
  */
 export function foldedFigureLayerOrderAttentionNotice(
   t: TFunction,
@@ -265,11 +267,14 @@ export function foldedFigureLayerOrderAttentionNotice(
         ? t('panels:foldedFigureActions.layerOrderDetachedLabel', 'Not applied')
         : t('panels:foldedFigureActions.layerOrderAttentionLabel', 'Needs attention'),
     detail: foldedFigureLayerOrderFlagSentence(t, flag),
-    action: {
-      id: 'review-layer-order',
-      label: t('panels:foldedFigureActions.reviewLayerOrder', 'Review…'),
-      lineIds: [],
-    },
+    action:
+      foldedFigureLayerOrderBlock(figure) === 'undetermined'
+        ? null
+        : {
+            id: 'review-layer-order',
+            label: t('panels:foldedFigureActions.reviewLayerOrder', 'Review…'),
+            lineIds: [],
+          },
   };
 }
 

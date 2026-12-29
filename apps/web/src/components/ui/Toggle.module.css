@@ -32,7 +32,8 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 48%, transparent);
 }
 
-.toggle:disabled {
+.toggle:disabled,
+.toggle[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.55;
 }

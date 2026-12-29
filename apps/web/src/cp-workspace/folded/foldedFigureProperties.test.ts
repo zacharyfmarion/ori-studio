@@ -854,6 +854,30 @@ describe('buildFoldedFigureProperties', () => {
     expect(d.commitModel).toHaveBeenCalledWith({ display_shadows: true });
   });
 
+  it('holds Paper back from a fold with no layer order, saying why', () => {
+    const optionsOf = (figure: OristudioCpFoldedFigureEntry) => {
+      const style = field(sheetFor(figure), 'displayStyle');
+      if (style.kind !== 'segmented') throw new Error('segmented');
+      return style.options.map(({ id, reason }) => [id, reason]);
+    };
+    const unordered: OristudioCpFoldedFigureEntry = {
+      ...FLAT,
+      displayStyle: 'Transparent3',
+      snapshot: {
+        ...FLAT.snapshot!,
+        display_style: 'Transparent3',
+        outcome: 'Contradiction',
+        discovered_fold_cases: 0,
+      },
+    };
+    expect(optionsOf(unordered)).toEqual([
+      ['Paper5', 'This fold has no layer order, so it can’t be drawn as paper'],
+      ['Wire2', undefined],
+      ['Transparent3', undefined],
+    ]);
+    expect(optionsOf(FLAT).every(([, reason]) => reason === undefined)).toBe(true);
+  });
+
   it('moves no control off what it called: each moved row dispatches as it did, under the same label', () => {
     // What each did before the pane took the Step pane's layout, from the
     // catalog as it stood (Render as a select in Appearance, Side in

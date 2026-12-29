@@ -172,7 +172,7 @@ const penLine = (pen: Pen, edge: Pen): Drawn => ({
 });
 
 beforeEach(() => {
-  useSettingsStore.getState().setPaperStyleFields('display', {
+  useSettingsStore.getState().setPaperStyleFields({
     edges: APART.edges,
     mountainFolds: APART.mountainFolds,
     valleyFolds: APART.valleyFolds,
@@ -182,7 +182,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useSettingsStore.getState().setPaperStyleFields('display', {
+  useSettingsStore.getState().setPaperStyleFields({
     edges: DEFAULT_PAPER_STYLE.edges,
     mountainFolds: DEFAULT_PAPER_STYLE.mountainFolds,
     valleyFolds: DEFAULT_PAPER_STYLE.valleyFolds,

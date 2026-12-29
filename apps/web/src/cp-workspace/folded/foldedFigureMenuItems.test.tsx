@@ -132,6 +132,21 @@ describe('foldedFigureMenuItems', () => {
       disabled: true,
       hint: 'Layer order couldn’t be determined for this figure.',
     });
+
+    // Paper is drawn from that order, so its row is held too, and only its.
+    const style = buildFoldedFigureActions(none, makeDeps()).find((item) => item.id === 'style');
+    if (style?.kind !== 'group') throw new Error('no Style group');
+    const renderAs = styleMenuItems(style).find(
+      (item) => item.kind === 'submenu' && item.id === 'display-style'
+    );
+    if (renderAs?.kind !== 'submenu') throw new Error('no Render as submenu');
+    expect(
+      renderAs.items.map((item) => item.kind === 'radio' && [item.label, item.disabled, item.hint])
+    ).toEqual([
+      ['Paper', true, 'This fold has no layer order, so it can’t be drawn as paper'],
+      ['Wireframe', false, undefined],
+      ['X-ray', false, undefined],
+    ]);
   });
 
   it('renders commands as actions and choice groups as submenus', () => {

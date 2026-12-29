@@ -3,7 +3,7 @@
  * (`implementation-plans/diagram-step-light.md`, D6): for a step shown Folded
  * in 3D or Simulated, the light it is drawn in — the diagram's, its own
  * (Custom), or none (Off). Custom opens the light disc Settings ▸ Paper aims
- * a light with, and its Strength.
+ * a light with, its angles, and its Strength.
  *
  * The verbs are `useDiagramStepLight`'s; this draws them.
  */
@@ -15,7 +15,7 @@ import {
   useDiagramStepLight,
   type StepLightMode,
 } from '../../diagram/capture/useDiagramStepLight';
-import { PaperLightDisc } from '../settings/PaperLightDisc';
+import { formatLightDegrees, PaperLightDisc } from '../paper/PaperLightDisc';
 import { SliderRow, StackedRow } from '../ui/fieldRows';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import styles from './DiagramStepLight.module.css';
@@ -62,13 +62,32 @@ export function DiagramStepLight({ step }: { step: DiagramStep }) {
       {row.mode === 'custom' && (
         <>
           <div className={styles.disc}>
-            <PaperLightDisc
-              light={row.light}
-              disabled={row.disabled}
-              onAdjust={row.adjust}
-              onSet={row.set}
-              onCommit={row.release}
-            />
+            <div className={styles.aim}>
+              <PaperLightDisc
+                light={row.light}
+                disabled={row.disabled}
+                onAdjust={row.adjust}
+                onSet={row.set}
+                onCommit={row.release}
+              />
+              {/* The numbers too: a step that has to match a diagram needs them exactly. */}
+              <div className={styles.angles}>
+                <Angle
+                  label={t('dialogs:settings.paper.lightAzimuth', 'Azimuth')}
+                  degrees={row.light.azimuth}
+                />
+                <Angle
+                  label={t('dialogs:settings.paper.lightElevation', 'Elevation')}
+                  degrees={row.light.elevation}
+                />
+                <span className={styles.hint}>
+                  {t(
+                    'dialogs:settings.paper.light.discHint',
+                    'Drag the highlight. Centre is straight at the paper.'
+                  )}
+                </span>
+              </div>
+            </div>
           </div>
           <SliderRow
             label={t('panels:diagram.pose.lightStrength', 'Strength')}
@@ -89,6 +108,16 @@ export function DiagramStepLight({ step }: { step: DiagramStep }) {
           />
         </>
       )}
+    </div>
+  );
+}
+
+/** One angle, named on the left and stated in monospace on the right. */
+function Angle({ label, degrees }: { label: string; degrees: number }) {
+  return (
+    <div className={styles.angle}>
+      <span className={styles.angleName}>{label}</span>
+      <span className={styles.angleValue}>{formatLightDegrees(degrees)}</span>
     </div>
   );
 }

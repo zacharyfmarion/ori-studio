@@ -24,8 +24,10 @@ export const FOLD_VIDEO_REST_MS = 320;
 export const FOLD_VIDEO_END_MS = 1600;
 /** How long a step's marks take to come up, as its lead ends, and to go once they have stood. */
 export const FOLD_VIDEO_FADE_MS = 300;
-/** How long a step without folds stands, or longer where its marks do. */
+/** How long a step whose paper does not move stands, or longer where its marks do. */
 export const FOLD_VIDEO_STILL_MS = 2200;
+/** What only comes up on paper that lies still plays: a frame, as there is no motion to follow. */
+export const FOLD_VIDEO_UNMOVED_MS = 1000 / FOLD_VIDEO_FPS;
 /** From one step to the next: the camera on its way, or the one fading into the other. */
 const PASS_MS = FOLD_VIDEO_REST_MS + FOLD_VIDEO_LEAD_MS;
 
@@ -85,7 +87,8 @@ export function planFoldVideo(steps: readonly FoldVideoStep[], pace: FoldVideoPa
     steps: steps.map((step): FoldVideoPlanStep => {
       const { start } = pass(FOLD_VIDEO_LEAD_MS);
       const marked = standing > 0 && step.marked === true;
-      const least = step.folds.length > 0 ? 0 : FOLD_VIDEO_STILL_MS;
+      const moves = step.folds.some((length) => length > FOLD_VIDEO_UNMOVED_MS);
+      const least = moves ? 0 : FOLD_VIDEO_STILL_MS;
       const stands = pass(Math.max(least, marked ? standing : 0));
       if (marked && step.folds.length > 0) pass(FOLD_VIDEO_FADE_MS);
       const folds = step.folds.map((length, index) => {

@@ -2,11 +2,11 @@
  * The preset list as every picker shows it, and which preset a slot is
  * showing.
  *
- * Settings ▸ Paper's cards and the export dialog's style picker list the same
- * presets in the same order and name a slot's style the same way — "Default",
- * "Default · modified", "Custom", "Default, from display" — so the reading
- * lives here once, free of React and of the store, and both hand it the
- * settings they hold and their `t`.
+ * Settings ▸ Paper and the export dialog's style picker list the same presets
+ * and name a slot's style the same way — "Default", "Default · modified",
+ * "Custom", "Default, from display" — so the reading lives here once, free of
+ * React and of the store, and both hand it the settings they hold and their
+ * `t`. Settings puts the person's own first, newest first.
  */
 import type { TFunction } from 'i18next';
 import type { PaperExportStyleName } from '../analytics/events';
@@ -30,16 +30,27 @@ export interface PaperPresetRow {
   builtIn: BuiltInPaperPresetId | null;
 }
 
+const BUILT_IN_ROWS: readonly PaperPresetRow[] = BUILT_IN_PAPER_PRESETS.map((preset) => ({
+  key: paperPresetKey(preset),
+  preset,
+  builtIn: preset.id,
+}));
+
+/** A saved preset is replaced, never edited, so its row is the same one for as long as it is. */
+const savedRows = new WeakMap<PaperStylePreset, PaperPresetRow>();
+
+function savedRow(preset: PaperStylePreset): PaperPresetRow {
+  let row = savedRows.get(preset);
+  if (!row) {
+    row = { key: paperPresetKey(preset), preset, builtIn: null };
+    savedRows.set(preset, row);
+  }
+  return row;
+}
+
 /** The built-ins first, then the user's presets in the order they were saved. */
 export function paperPresetRows(saved: readonly PaperStylePreset[]): PaperPresetRow[] {
-  return [
-    ...BUILT_IN_PAPER_PRESETS.map((preset) => ({
-      key: paperPresetKey(preset),
-      preset,
-      builtIn: preset.id,
-    })),
-    ...saved.map((preset) => ({ key: paperPresetKey(preset), preset, builtIn: null })),
-  ];
+  return [...BUILT_IN_ROWS, ...saved.map(savedRow)];
 }
 
 /** The preset a slot is showing, and whether its style has been edited since. */

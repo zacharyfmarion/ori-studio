@@ -297,7 +297,7 @@ describe('duplicateStep', () => {
     expect('pageSteps' in stepsIn(document)[2]!).toBe(false);
   });
 
-  it('copies a Simulated step’s stored shape with it, pins and pose included', () => {
+  it('copies a Simulated step’s Folded layer order and stored shape with it, pins and pose included', () => {
     const { diagram, ids } = diagramWith(1);
     const pins: SheetPoint[] = [
       [0.25, 0.5, 0],
@@ -309,6 +309,7 @@ describe('duplicateStep', () => {
       mode: 'simulated' as const,
       foldPercent: 40,
       view: DEFAULT_SIMULATED_VIEW,
+      foldedOrder: true as const,
       shape,
     };
     const shaped = insertSteps(diagram, [cpStep('step-shaped', render)], 1);
@@ -1433,6 +1434,19 @@ describe('the ways a linked pattern is shown (D19)', () => {
     expect(after.remembered).toEqual({ simulated: { mode: 'simulated', foldPercent: 54.6, view } });
     // Back to Simulated keeps only its camera, rebuilt at 0% (D19).
     expect(renderToShowAs(after, 'simulated')).toEqual({ mode: 'simulated', foldPercent: 0, view });
+  });
+
+  it('remembers a simulated pose’s Folded layer order with its camera, and brings it back', () => {
+    const inOrder = {
+      mode: 'simulated' as const,
+      foldPercent: 54.6,
+      view: { yaw: 0.8, pitch: -0.9, zoom: 1.4 },
+      foldedOrder: true as const,
+    };
+    const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAPw==', settled: false };
+    const away = withRememberedPoses(cpSource({ ...inOrder, shape }), cpSource(pattern));
+    expect(away.remembered).toEqual({ simulated: inOrder });
+    expect(renderToShowAs(away, 'simulated')).toEqual({ ...inOrder, foldPercent: 0 });
   });
 
   it('shows a way in the pose it last had, or turned as the step is from the front', () => {

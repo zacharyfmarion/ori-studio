@@ -7,7 +7,6 @@ import {
   CP_MAX_SNAP_RADIUS,
   CP_MIN_SNAP_RADIUS,
 } from '../lib/cpSnapRadiusSetting';
-import { builtInPaperPreset } from '../lib/paper/paperPresets';
 import { DEFAULT_PAPER_SIZE_MM, PAPER_SHEET_MM_RANGE } from '../lib/paper/paperPage';
 import { PAPER_PNG_DPI_RANGE } from '../lib/paper/paperPng';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
@@ -16,6 +15,7 @@ import {
   PAPER_EXPORT_STYLE_SLOT,
   paperExportMemoryOf,
 } from '../lib/paperExportSettings';
+import { withStyleAdded, withStyleRenamed } from '../lib/paperStyleList';
 import { readJson, STORAGE_KEYS, storageKey } from '../lib/storage';
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import { useSettingsStore } from './settingsStore';
@@ -118,6 +118,14 @@ describe('settingsStore', () => {
 
     expect(useSettingsStore.getState().isSettingsOpen).toBe(true);
     expect(useSettingsStore.getState().settingsInitialTab).toBe('workspace');
+  });
+
+  it('stays on the section it was asked for when it is asked for again', () => {
+    useSettingsStore.getState().openSettings('workspace');
+    useSettingsStore.getState().openSettings();
+    expect(useSettingsStore.getState().settingsInitialTab).toBe('workspace');
+    useSettingsStore.getState().openSettings('paper');
+    expect(useSettingsStore.getState().settingsInitialTab).toBe('paper');
   });
 
   it('leaves folds unplayed on arrival by default, and remembers a reader turning auto-play on', async () => {
@@ -571,7 +579,7 @@ describe('paperStyle', () => {
   });
 
   it('writes a field and reads it back on the next start', async () => {
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.back', '#abcdef');
+    useSettingsStore.getState().setPaperStyleField('paper.back', '#abcdef');
     expect(useSettingsStore.getState().paperStyle.display.paper.back).toBe('#abcdef');
     const stored = JSON.parse(localStorage.getItem(PAPER_STYLE_KEY) ?? 'null');
     expect(stored.version).toBe(1);
@@ -582,9 +590,7 @@ describe('paperStyle', () => {
   it('writes several fields as one update, and persists once', () => {
     const updates = vi.fn();
     const unsubscribe = useSettingsStore.subscribe(updates);
-    useSettingsStore
-      .getState()
-      .setPaperStyleFields('display', { 'paper.front': '#101010', erode: 0.1 });
+    useSettingsStore.getState().setPaperStyleFields({ 'paper.front': '#101010', erode: 0.1 });
     unsubscribe();
     expect(updates).toHaveBeenCalledTimes(1);
     const { display } = useSettingsStore.getState().paperStyle;
@@ -597,107 +603,46 @@ describe('paperStyle', () => {
     expect(stored.display.paper.front).toBe('#101010');
   });
 
-  it('detaches the export style from display the moment it is edited', () => {
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#101010');
-    useSettingsStore.getState().setPaperStyleField('export', 'erode', 0.1);
-    const { display, export: exported } = useSettingsStore.getState().paperStyle;
-    // Starts as a copy of display, so the one edit is the only difference.
-    expect(exported).toEqual({ ...display, erode: 0.1 });
-    // And display is no longer what export reads from.
-    useSettingsStore.getState().setPaperStyleField('display', 'erode', 0.2);
-    expect(useSettingsStore.getState().paperStyle.export?.erode).toBe(0.1);
-  });
-
-  it('makes export follow display again, and pins it as a copy when told not to', () => {
+  it('changes the style in use with what is on screen, once it is the person’s own', async () => {
+    const own = { version: 1, name: 'Mine', style: DEFAULT_PAPER_STYLE } as const;
     const store = useSettingsStore.getState();
-    store.setExportPaperStyleFollowsDisplay(false);
-    expect(useSettingsStore.getState().paperStyle.export).toEqual(DEFAULT_PAPER_STYLE);
-    useSettingsStore.getState().setExportPaperStyleFollowsDisplay(true);
-    expect(useSettingsStore.getState().paperStyle.export).toBeNull();
-    // Idempotent: asking for what is already the case writes nothing.
-    localStorage.removeItem(PAPER_STYLE_KEY);
-    useSettingsStore.getState().setExportPaperStyleFollowsDisplay(true);
-    expect(localStorage.getItem(PAPER_STYLE_KEY)).toBeNull();
+    store.setPaperStyles(withStyleAdded(store, own, { builtIn: [] }));
+    useSettingsStore.getState().setPaperStyleField('erode', 0.05);
+    const mine = { ...own, style: { ...DEFAULT_PAPER_STYLE, erode: 0.05 } };
+    expect(useSettingsStore.getState().paperStyle.presets).toEqual([mine]);
+    expect((await freshSettingsStore()).getState().paperStyle.presets).toEqual([mine]);
+
+    // A pane's Reset puts its rows back on screen and leaves the style as it was saved.
+    useSettingsStore.getState().setPaperStyleFields({ erode: 0 });
+    expect(useSettingsStore.getState().paperStyle.display).toEqual(DEFAULT_PAPER_STYLE);
+    expect(useSettingsStore.getState().paperStyle.presets).toEqual([mine]);
   });
 
-  it('applies a preset to one slot only, and remembers which it was', () => {
-    useSettingsStore.getState().applyPaperPreset('export', builtInPaperPreset('diagram'));
-    const { display, export: exported, appliedPreset } = useSettingsStore.getState().paperStyle;
-    expect(exported).toEqual(builtInPaperPreset('diagram').style);
-    expect(display).toEqual(DEFAULT_PAPER_STYLE);
-    expect(appliedPreset).toEqual({ display: null, export: 'builtin:diagram' });
-  });
-
-  it('carries the display slot’s preset over when the export slot is detached, and drops it when it follows again', () => {
+  it('writes what Settings changed of the styles and of what remembers them, and no more', async () => {
+    const FOLDED_KEY = storageKey(STORAGE_KEYS.creasePatternFoldedFigure);
+    const EXPORT_KEY = storageKey(STORAGE_KEYS.paperExport);
     const store = useSettingsStore.getState();
-    store.applyPaperPreset('display', builtInPaperPreset('diagram'));
-    useSettingsStore.getState().setExportPaperStyleFollowsDisplay(false);
-    expect(useSettingsStore.getState().paperStyle.appliedPreset).toEqual({
-      display: 'builtin:diagram',
-      export: 'builtin:diagram',
+    const own = { version: 1, name: 'Mine', style: DEFAULT_PAPER_STYLE } as const;
+    store.setPaperStyles(withStyleAdded(store, own, { builtIn: [] }));
+    expect(localStorage.getItem(EXPORT_KEY)).toBeNull();
+    expect(localStorage.getItem(FOLDED_KEY)).toBeNull();
+
+    store.rememberCreasePatternFoldedFigure({ style: 'user:Mine', spread: null });
+    store.rememberPaperExportOptions('step', {
+      ...useSettingsStore.getState().paperExport.step,
+      style: 'user:Mine',
     });
-    useSettingsStore.getState().setExportPaperStyleFollowsDisplay(true);
-    expect(useSettingsStore.getState().paperStyle.appliedPreset.export).toBeNull();
-  });
+    const before = useSettingsStore.getState();
+    before.setPaperStyles(withStyleRenamed(before, 'Mine', 'Ours', { builtIn: [] }));
+    const next = (await freshSettingsStore()).getState();
+    expect(next.paperStyle.presets.map((preset) => preset.name)).toEqual(['Ours']);
+    expect(next.paperStyle.appliedPreset.display).toBe('user:Ours');
+    expect(next.paperExport.step.style).toBe('user:Ours');
+    expect(next.creasePatternFoldedFigureStyle).toBe('user:Ours');
 
-  it('forks the display slot’s preset when an edit is what detaches the export slot', () => {
-    useSettingsStore.getState().applyPaperPreset('display', builtInPaperPreset('diagram'));
-    useSettingsStore.getState().setPaperStyleField('export', 'erode', 0.1);
-    expect(useSettingsStore.getState().paperStyle.appliedPreset).toEqual({
-      display: 'builtin:diagram',
-      export: 'builtin:diagram',
-    });
-  });
-
-  it('remembers a saved preset as the slot’s own, and forgets it when it is deleted', () => {
-    useSettingsStore.getState().savePaperPreset('Mine');
-    expect(useSettingsStore.getState().paperStyle.appliedPreset.display).toBe('user:Mine');
-    // An ordinary field edit is not a change of preset.
-    useSettingsStore.getState().setPaperStyleField('display', 'erode', 0.02);
-    expect(useSettingsStore.getState().paperStyle.appliedPreset.display).toBe('user:Mine');
-    useSettingsStore.getState().removePaperPreset('Mine');
-    expect(useSettingsStore.getState().paperStyle.appliedPreset.display).toBeNull();
-    // The style the preset held is left where it is.
-    expect(useSettingsStore.getState().paperStyle.display.erode).toBe(0.02);
-  });
-
-  it('saves, replaces, removes and imports presets by name', async () => {
-    useSettingsStore.getState().setPaperStyleField('display', 'erode', 0.05);
-    useSettingsStore.getState().savePaperPreset('  Mine ');
-    expect(useSettingsStore.getState().paperStyle.presets).toEqual([
-      { version: 1, name: 'Mine', style: { ...DEFAULT_PAPER_STYLE, erode: 0.05 } },
-    ]);
-    // A blank name is not a preset.
-    useSettingsStore.getState().savePaperPreset('   ');
-    expect(useSettingsStore.getState().paperStyle.presets).toHaveLength(1);
-
-    // Same name replaces in place rather than adding a twin.
-    useSettingsStore.getState().setPaperStyleField('display', 'erode', 0.1);
-    useSettingsStore.getState().savePaperPreset('Mine');
-    expect(useSettingsStore.getState().paperStyle.presets).toHaveLength(1);
-    expect(useSettingsStore.getState().paperStyle.presets[0]?.style.erode).toBe(0.1);
-
-    const imported = useSettingsStore
-      .getState()
-      .importPaperPreset(JSON.stringify({ name: 'Theirs', style: { erode: 0.2 } }));
-    expect(imported.ok).toBe(true);
-    expect(useSettingsStore.getState().importPaperPreset('{')).toEqual({
-      ok: false,
-      reason: 'invalid-json',
-    });
-    expect(useSettingsStore.getState().paperStyle.presets.map((preset) => preset.name)).toEqual([
-      'Mine',
-      'Theirs',
-    ]);
-
-    useSettingsStore.getState().removePaperPreset('Mine');
-    expect(useSettingsStore.getState().paperStyle.presets.map((preset) => preset.name)).toEqual([
-      'Theirs',
-    ]);
-    // Everything above survives a restart.
-    expect((await freshSettingsStore()).getState().paperStyle.presets).toEqual([
-      { version: 1, name: 'Theirs', style: { ...DEFAULT_PAPER_STYLE, erode: 0.2 } },
-    ]);
+    // An undo is the same write, of what was there.
+    useSettingsStore.getState().setPaperStyles(before);
+    expect((await freshSettingsStore()).getState().paperExport.step.style).toBe('user:Mine');
   });
 });
 

@@ -577,10 +577,10 @@
     "making": "Création de la vidéo",
     "noStepSelected": "Sélectionnez une étape qui a une image pour l’exporter seule.",
     "notOnDesktop": "L’application de bureau ne peut pas créer de vidéos sur cet ordinateur\u00a0: essayez Ori Studio dans Chrome ou Firefox.",
-    "outdated_one": "L’étape {{steps}} ne correspond plus à la séquence de Plier et reste donc immobile.",
-    "outdated_many": "Les étapes {{steps}} ne correspondent plus à la séquence de Plier et restent donc immobiles.",
-    "outdated_other": "Les étapes {{steps}} ne correspondent plus à la séquence de Plier et restent donc immobiles.",
-    "outdatedCounted": "{{outdated}} étapes sur {{steps}} ne correspondent plus à la séquence de Plier et restent donc immobiles.",
+    "outdated_one": "L’étape {{steps}} n’est pas à jour et reste donc immobile.",
+    "outdated_many": "Les étapes {{steps}} ne sont pas à jour et restent donc immobiles.",
+    "outdated_other": "Les étapes {{steps}} ne sont pas à jour et restent donc immobiles.",
+    "outdatedCounted": "{{outdated}} étapes sur {{steps}} ne sont pas à jour et restent donc immobiles.",
     "paperStyle": "Style de papier",
     "paperStyleHelp": "Pour cette vidéo uniquement.",
     "pattern": "Patron de plis",
@@ -1088,7 +1088,7 @@
       "dark": "Sombre",
       "light": "Clair"
     },
-    "close": "Fermer les paramètres",
+    "back": "Tous les paramètres",
     "diagram": {
       "autoFoldLines": "Tracer les lignes de pli automatiquement",
       "autoFoldLinesHint": "Quand vous ajoutez une étape, les plis qui la forment sont tracés sur l’étape précédente, en lignes montagne et vallée.",
@@ -1106,7 +1106,8 @@
     },
     "models": {
       "current": "Actuel",
-      "description": "Le détecteur de patrons de plis télécharge son modèle une seule fois et le conserve sur cet appareil. Un modèle plus récent est proposé ici et dans la boîte de dialogue de détection ; rien n’est téléchargé sans que sa taille soit affichée au préalable.",
+      "detector": "Détecteur de patrons de plis",
+      "detectorDescription": "Télécharge son modèle une seule fois et le conserve sur cet appareil. Un modèle plus récent est proposé ici et dans la boîte de dialogue de détection ; rien n’est téléchargé sans que sa taille soit affichée au préalable.",
       "download": "Télécharger",
       "downloading": "Téléchargement — {{loaded}} sur {{total}}",
       "downloadingStart": "Téléchargement…",
@@ -1126,75 +1127,100 @@
       "updateAvailable": "Plus récent que la version installée"
     },
     "paper": {
-      "auxVisible": "Afficher les plis auxiliaires",
-      "auxVisibleHint": "Les lignes auxiliaires du patron de plis, dessinées sur les simulations, les figures pliées et les étapes.",
+      "aux": {
+        "hidden": "Masqués",
+        "show": "Les afficher"
+      },
       "back": "Verso",
       "cap": {
         "butt": "Plat",
         "round": "Arrondi"
       },
+      "color": {
+        "custom": "Une autre couleur",
+        "hex": "Couleur hexadécimale",
+        "more": "Plus…"
+      },
       "dash": {
-        "custom": "Personnalisé",
-        "customField": "Pointillés personnalisés",
-        "customNamed": "Personnalisé · {{runs}}",
-        "customUnit": "× largeur",
         "dashDot": "Tiret-point",
         "dashDoubleDot": "Tiret-point-point",
         "dashed": "Tirets",
         "dotted": "Pointillé",
         "fineDash": "Tirets fins",
         "longDash": "Longs tirets",
+        "other": "Autre…",
+        "pattern": "Motif des pointillés",
+        "patternHint": "trait, espace, trait, espace…",
         "solid": "Continu"
       },
+      "diagramSteps": "Étapes de diagramme",
       "erode": "Retrait",
-      "erodeAmount": "{{percent}} % du papier",
-      "erodeCloseUp": "Gros plan",
-      "erodeHint": "Les plis auxiliaires se retirent du bord de la face sur laquelle ils reposent ; les plis montagne et vallée vont jusqu’à lui.",
-      "erodeOff": "Désactivé",
-      "erodePreview": "Gros plan d’un dixième de la feuille : un pli vallée qui va jusqu’au bord du papier, et un pli auxiliaire qui s’arrête avant",
+      "erodeNote": "Éloigne leurs extrémités des bords du papier.",
+      "exports": {
+        "onScreen": "Comme à l’écran",
+        "use": "Style des images exportées"
+      },
       "exportTitle": "Exporter le style de papier",
       "foldedPaperTitle": "Papier plié",
-      "foldsAsEdges": "Dessiner tous les plis comme des bords",
-      "foldsAsEdgesHint": "Dans les simulations, qui dessinent sinon les plis selon leur sens. Les figures pliées les dessinent toujours comme des bords.",
+      "folds": {
+        "asEdges": "Dessiner les plis comme des bords",
+        "asEdgesNote": "Dans les simulations"
+      },
       "front": "Recto",
       "importTitle": "Importer un style de papier",
       "light": {
         "disc": "Direction de la lumière\u00a0: azimut {{azimuth}}, élévation {{elevation}}",
-        "discHint": "Faites glisser le reflet. Le centre pointe droit vers le papier."
+        "discHint": "Faites glisser le reflet. Le centre pointe droit vers le papier.",
+        "hint": "Faites glisser le point là d’où vient la lumière.",
+        "off": "Éteinte",
+        "shade": "Ombrer le papier plié"
       },
       "lightAzimuth": "Azimut",
       "lightElevation": "Élévation",
-      "lightEnabled": "Lumière directionnelle",
-      "lightEnabledHint": "Ombre le papier plié. Les figures à plat restent sans éclairage.",
-      "lightHint": "Simulateur, figures pliées",
       "lightStrength": "Intensité",
-      "lightStrengthAmount": "{{percent}}\u00a0%",
-      "lightStrengthHint": "À quel point la lumière assombrit les faces qui ne lui font pas face. Plus bas, chaque côté reste plus proche de sa propre couleur.",
-      "linesHint": "Simulations, figures pliées, le patron dans Références",
       "linesTitle": "Lignes",
-      "link": {
-        "detach": "Détacher",
-        "detached": "Les exportations ont leur propre style et ne suivent plus le style d'affichage.",
-        "follow": "Suivre l'affichage",
-        "linked": "Les exportations utilisent le style d'affichage. Détachez-les pour leur donner leur propre style."
-      },
+      "loadFailed": "Les styles de papier n’ont pas pu être chargés. Vérifiez votre connexion, puis rechargez Ori Studio.",
+      "loading": "Chargement des styles de papier",
       "paperTitle": "Papier",
+      "part": {
+        "backOfPaper": "Verso du papier",
+        "frontOfPaper": "Recto du papier",
+        "light": "Lumière",
+        "mountainToMake": "Pli montagne à faire",
+        "valleyToMake": "Pli vallée à faire"
+      },
       "pen": {
         "arrows": "Flèches",
         "auxCreases": "Plis auxiliaires",
+        "color": "Couleur",
+        "dashes": "Tirets",
         "edges": "Bords",
-        "mountainDiagramCreases": "Plis montagne du diagramme",
+        "ends": "Bouts",
         "mountainFolds": "Plis montagne",
-        "valleyDiagramCreases": "Plis vallée du diagramme",
-        "valleyFolds": "Plis vallée"
+        "points": "{{width}} pt",
+        "valleyFolds": "Plis vallée",
+        "widthInPoints": "Largeur en points",
+        "widthLabel": "Largeur"
       },
-      "penCap": "Extrémité",
-      "penCapNamed": "Extrémité : {{pen}}",
       "penColorNamed": "Couleur : {{pen}}",
-      "penDash": "Pointillés",
-      "penDashNamed": "Pointillés : {{pen}}",
-      "penWidth": "Largeur (pt)",
-      "penWidthNamed": "Largeur : {{pen}}",
+      "picture": {
+        "enlarge": "Agrandir",
+        "folded": "Figure pliée",
+        "foldedAlt": "Un manchot plié dans ce style",
+        "foldedTab": "Pliée",
+        "pattern": "Patron de plis",
+        "patternAlt": "Le patron de plis d’une grue dans ce style",
+        "patternTab": "Patron",
+        "showAll": "Afficher les quatre",
+        "simulation": "Simulation",
+        "simulationAlt": "Un tube de losanges en partie replié, dans ce style",
+        "step": "Étape de diagramme",
+        "stepAlt": "Une étape du diagramme d’une grue dans ce style",
+        "stepNote": "Chaque diagramme a son style",
+        "stepTab": "Étape",
+        "stepText": "Mettez la base en forme en suivant les plis indiqués.",
+        "tabs": "Image"
+      },
       "preset": {
         "default": "Par défaut",
         "diagram": "Diagramme"
@@ -1202,49 +1228,51 @@
       "presetChip": {
         "custom": "Personnalisé",
         "fromDisplay": "{{preset}}, depuis l'affichage",
-        "modified": "{{preset}} · modifié",
-        "revert": "Rétablir",
-        "update": "Mettre à jour"
+        "modified": "{{preset}} · modifié"
       },
       "presets": {
-        "builtIn": "Intégrés",
         "by": "Par {{author}}",
         "delete": "Supprimer",
-        "deleteNamed": "Supprimer {{name}}",
-        "download": "Télécharger le préréglage",
-        "downloadNamed": "Télécharger le préréglage {{name}}",
         "export": "Exporter…",
-        "exportConfirm": "Exporter",
-        "exportUnsaved": "Ce style n’est pas enregistré comme préréglage. Nommez-le pour le fichier.",
-        "import": "Importer…",
-        "name": "Nom du préréglage",
-        "save": "Enregistrer",
-        "saveAs": "Enregistrer l'actuel sous…",
-        "saveThenApply": "Nommez un préréglage pour vos modifications. {{preset}} sera appliqué après l’enregistrement.",
-        "title": "Préréglages",
-        "yours": "Enregistrés par vous"
+        "import": "Importer…"
       },
-      "slot": {
-        "display": "Style d'affichage",
-        "displayHint": "Simulations, figures pliées et étapes, à l'écran.",
-        "export": "Style d'exportation",
-        "exportHint": "Utilisé par chaque SVG et PNG écrit par l'application.",
-        "exportLinked": "Style d'exportation · lié",
-        "title": "Style"
+      "styles": {
+        "builtInNote": "Style intégré. Le modifier en crée une copie.",
+        "copyOf": "Copie de {{name}}",
+        "duplicate": "Dupliquer",
+        "forExports": "Pour l’export",
+        "inspector": "Le style utilisé",
+        "more": "Plus d’options pour {{name}}",
+        "myDefault": "Mon style par défaut",
+        "myDiagram": "Mon diagramme",
+        "myStyle": "Mon style",
+        "name": "Nom du style",
+        "new": "Nouveau style",
+        "newNote": "Part d’une copie de celui utilisé",
+        "ownNote": "Les modifications sont enregistrées au fur et à mesure.",
+        "rename": "Renommer",
+        "title": "Styles de papier"
       },
-      "stepsHintFold": "Références et Plier",
-      "stepsTitle": "Étapes",
-      "unsaved": {
-        "custom": "Ce style n’est pas enregistré comme préréglage. Appliquer {{next}} le remplace.",
-        "discard": "Abandonner les modifications",
-        "discardHint": "Appliquez {{next}} sans conserver vos modifications.",
-        "modified": "Vous avez modifié {{preset}}. Appliquer {{next}} remplace vos modifications.",
-        "revert": "Vous avez modifié {{preset}}. L’appliquer de nouveau annule vos modifications.",
-        "save": "Enregistrer comme nouveau préréglage…",
-        "saveHint": "Conservez vos modifications dans votre propre préréglage, puis appliquez {{next}}.",
-        "title": "Modifications non enregistrées",
-        "update": "Mettre à jour {{preset}}",
-        "updateHint": "Enregistrez vos modifications dans {{preset}}, puis appliquez {{next}}."
+      "swap": "Échanger le recto et le verso",
+      "swatch": {
+        "black": "Noir",
+        "blue": "Bleu",
+        "brown": "Marron",
+        "gray": "Gris",
+        "green": "Vert",
+        "indigo": "Indigo",
+        "ink": "Encre",
+        "ivory": "Ivoire",
+        "kraft": "Kraft",
+        "lemon": "Citron",
+        "marigold": "Jaune souci",
+        "orange": "Orange",
+        "pink": "Rose",
+        "plum": "Prune",
+        "red": "Rouge",
+        "sky": "Bleu ciel",
+        "teal": "Bleu canard",
+        "white": "Blanc"
       }
     },
     "sections": "Sections des paramètres",
@@ -1269,6 +1297,7 @@
       "categoryTransform": "Transformer",
       "categoryViewport": "Fenêtre d'affichage",
       "clear": "Effacer le raccourci {{label}}",
+      "defaultKeys": "par défaut : {{chord}}",
       "defaultsChangeClash_one": "{{count}} raccourcis que vous avez personnalisés entrent en conflit : {{clashes}}.",
       "defaultsChangeClash_many": "{{count}} raccourcis que vous avez personnalisés entrent en conflit : {{clashes}}.",
       "defaultsChangeClash_other": "{{count}} raccourcis que vous avez personnalisés entrent en conflit : {{clashes}}.",
@@ -1305,7 +1334,7 @@
       "search": "Rechercher des raccourcis",
       "softReserved": "{{chord}} a été attribué, mais certains navigateurs peuvent le réserver.",
       "softReservedWebview": "{{chord}} a été attribué, mais le moteur web du bureau peut l’intercepter en premier.",
-      "unassigned": "Non attribué",
+      "unassigned": "Non défini",
       "unbindConfirm": "Retirer et assigner",
       "unbindMessage": "{{blocker}} utilise {{chord}}. L’assigner à {{label}} laisse {{blocker}} non assigné.",
       "unbindTitle": "Retirer {{label}} ?",
@@ -1345,11 +1374,13 @@
       "resetButton": "Réinitialiser la disposition de l'espace de travail",
       "resetMessage": "Restaurer la disposition par défaut de l'espace de travail actuel ?",
       "resetTitle": "Réinitialiser la disposition de l'espace de travail",
+      "scrolling": "Défilement",
       "snapRadius": "Rayon d'aimantation",
-      "snapRadiusHint": "À quelle distance le pointeur doit arriver d'un sommet, d'un pli ou d'un point de grille pour s'y aimanter, en unités de papier\u00a0: le papier fait 400 de large, c'est donc le même nombre que dans Oriedita.",
+      "snapRadiusHint": "À quelle distance le pointeur doit arriver d’un sommet, d’un pli ou d’un point de grille pour s’y aimanter, en unités de papier. Le papier fait 400 de large.",
       "wheelGestureHint": "Le pincement et Cmd/Ctrl+défilement zooment toujours, quel que soit votre choix.",
-      "wheelPans": "Le défilement déplace, le pincement zoome",
-      "wheelZooms": "Le défilement zoome"
+      "wheelPans": "Déplace",
+      "wheelZooms": "Zoome",
+      "workspaceLayout": "Disposition de l’espace de travail"
     }
   },
   "share": {

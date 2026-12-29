@@ -10,7 +10,7 @@ import type { FoldOp, FoldOpKind } from '../document/foldSequenceDocument';
 import type { FoldMotionLeg } from '../engine/foldEngineMotionWire';
 import type { FoldView } from '../engine/foldEngineWire';
 import type { FoldVideoStep, FoldVideoStepRead } from './foldVideo';
-import { FOLD_VIDEO_BETWEEN_MS } from './foldVideoPlan';
+import { FOLD_VIDEO_BETWEEN_MS, FOLD_VIDEO_UNMOVED_MS } from './foldVideoPlan';
 
 const LENGTHS: Record<Exclude<FoldOpKind, 'precrease' | 'repeat'>, number> = {
   valley: 1050,
@@ -53,7 +53,8 @@ const RUN_MS = 8000;
 /** The least of its own length a fold is quickened to: less is a flicker, so a Repeat of more than a dozen folds plays longer. */
 const QUICKEST = 0.15;
 
-/** How long a step that only turns the model plays. */
+/** How long a plain fold plays, and a step that only turns the model. */
+export const FOLD_VIDEO_FOLD_MS = LENGTHS.valley;
 export const FOLD_VIDEO_TURN_MS = LENGTHS.turn;
 
 const HOME: FoldView = { flipped: false, rotation: 0 };
@@ -86,12 +87,18 @@ export function foldVideoRun(steps: readonly FoldVideoFolds[]): FoldVideoFolds {
   };
 }
 
-/** The motion the engine gives `op` as the video plays it, once it is known which of its legs jump to their result and which turn the model too. */
-export function foldVideoFolds(op: FoldOp, legs: readonly FoldMotionLeg[]): FoldVideoFolds {
-  const own = ownLengths(op);
+/**
+ * The motion the engine gives `op` as the video plays it, once it is known
+ * which of its legs jump to their result and which turn the model too. Null
+ * for a change nobody has a fold for, which is as much to follow as an
+ * imported pattern.
+ */
+export function foldVideoFolds(op: FoldOp | null, legs: readonly FoldMotionLeg[]): FoldVideoFolds {
+  const kind = op?.kind ?? 'cp-jump';
+  const own = op ? ownLengths(op) : [LENGTHS['cp-jump']];
   if (own.length !== legs.length)
-    throw new RangeError(`A ${op.kind} has ${legs.length} motions, and time for ${own.length}`);
-  const least = op.kind === 'precrease' ? PRECREASE_CUT_MS : CUT_MS;
+    throw new RangeError(`A ${kind} has ${legs.length} motions, and time for ${own.length}`);
+  const least = kind === 'precrease' ? PRECREASE_CUT_MS : CUT_MS;
   const played = legs.flatMap((leg, k) => {
     const [fold, turn] = turnApart(leg);
     const length = leg.cut ? Math.max(own[k]!, least) : own[k]!;
@@ -105,9 +112,18 @@ export function foldVideoFolds(op: FoldOp, legs: readonly FoldMotionLeg[]): Fold
   const lengths = played.map(({ length }) => length);
   return {
     legs: played.map(({ leg }) => leg),
-    folds: op.kind === 'repeat' ? quickened(lengths, REPEAT_MS) : lengths,
+    folds: kind === 'repeat' ? quickened(lengths, REPEAT_MS) : lengths,
   };
 }
+
+/**
+ * What `leg` changes of paper that lies still: the creases it comes to have,
+ * without the folds that made them, or layers that are hidden.
+ */
+export const foldVideoUnmoved = (leg: FoldMotionLeg): FoldVideoFolds => ({
+  legs: [leg],
+  folds: [FOLD_VIDEO_UNMOVED_MS],
+});
 
 /** A fold and then the turn of the model it also makes, if it does: the two at once are hard to follow. */
 function turnApart(leg: FoldMotionLeg): [FoldMotionLeg, FoldMotionLeg?] {

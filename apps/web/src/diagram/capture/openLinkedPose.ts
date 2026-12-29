@@ -13,9 +13,11 @@ import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { DiagramSimulatedView } from '../document/diagramDocument';
 import type { AppliedStepView } from './applyView';
 import type { SimulatedPaperMap } from './simulatedPoseCarry';
+import type { NoFoldedOrder } from './stepFoldedOrder';
 import type { DiagramLinkedPose } from './useDiagramLinkedPose';
 
 let open: { stepId: string; pose: DiagramLinkedPose } | null = null;
+let orderSwitch: { stepId: string; control: SimulatedOrderSwitch } | null = null;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -40,6 +42,39 @@ export function useOpenLinkedPose(stepId: string | null): DiagramLinkedPose | nu
 /** The linked Pose of `stepId` while it is the step open in detail, for a verb run outside React. */
 export function openLinkedPoseOf(stepId: string): DiagramLinkedPose | null {
   return open !== null && open.stepId === stepId ? open.pose : null;
+}
+
+/**
+ * The Folded layer order switch of a step Pose shows Simulated, for the Step
+ * pane beside it (`implementation-plans/simulated-folded-order.md`).
+ */
+export interface SimulatedOrderSwitch {
+  /** On, from the press: the view and the step follow once its order is in. */
+  on: boolean;
+  /** Why the step has no layer order to draw in; null while it has one, or none was looked for. */
+  why: NoFoldedOrder | null;
+  set: (on: boolean) => void;
+}
+
+/** The switch of the open simulated view, while its simulator is up, until the returned function lets it go. */
+export function publishSimulatedOrderSwitch(
+  stepId: string,
+  control: SimulatedOrderSwitch
+): () => void {
+  const entry = { stepId, control };
+  orderSwitch = entry;
+  for (const listener of listeners) listener();
+  return () => {
+    if (orderSwitch !== entry) return;
+    orderSwitch = null;
+    for (const listener of listeners) listener();
+  };
+}
+
+/** `stepId`'s Folded layer order switch, while Pose has its simulator up; null otherwise. */
+export function useSimulatedOrderSwitch(stepId: string): SimulatedOrderSwitch | null {
+  const current = useSyncExternalStore(subscribe, () => orderSwitch);
+  return current?.stepId === stepId ? current.control : null;
 }
 
 /**

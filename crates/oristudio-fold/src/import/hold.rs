@@ -52,6 +52,7 @@ use crate::isometry::Isometry;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{Face, FaceId};
 use crate::reversal::StateRef;
+use crate::sheet_faces::SheetFaces;
 #[cfg(feature = "kernel")]
 use crate::spatial::Pose;
 use crate::state::{Geometry, State, StateParts, sheet_checks};
@@ -123,49 +124,6 @@ fn within<'a>(a: impl Iterator<Item = &'a f64>, b: impl Iterator<Item = &'a f64>
 /// square, far above the rounding of mirror images and far below any real
 /// difference.
 const SAME_AREA: f64 = MIN_FEATURE * MIN_FEATURE;
-
-/// Faces on the sheet, read once to find the one under each of many points,
-/// by [`State::face_at`]'s rule: a state's, for every face of a pattern read
-/// after it.
-pub(super) struct SheetFaces {
-    polygons: Vec<Vec<Point>>,
-    boxes: Vec<[f64; 4]>,
-}
-
-impl SheetFaces {
-    pub(super) fn of(faces: &[Face], vertices: &[Point]) -> SheetFaces {
-        let polygons = polygons(faces, vertices);
-        let boxes = polygons
-            .iter()
-            .map(|ring| convex::bounding_box(ring))
-            .collect();
-        SheetFaces { polygons, boxes }
-    }
-
-    /// The middle of each face, by position.
-    pub(super) fn middles(&self) -> impl Iterator<Item = Option<Point>> + '_ {
-        self.polygons.iter().map(|ring| convex::centroid(ring))
-    }
-
-    /// The one face, by position, that holds `p` by more than the tolerance;
-    /// None on a crease, or off the paper.
-    pub(super) fn at(&self, p: Point) -> Option<usize> {
-        let mut hits =
-            self.polygons
-                .iter()
-                .zip(&self.boxes)
-                .enumerate()
-                .filter(|(_, (ring, b))| {
-                    p[0] > b[0]
-                        && p[1] > b[1]
-                        && p[0] < b[2]
-                        && p[1] < b[3]
-                        && convex::contains_point(ring, p, TOL)
-                });
-        let (first, _) = hits.next()?;
-        hits.next().is_none().then_some(first)
-    }
-}
 
 /// The previous state's paper, face by face: where each face is on the sheet
 /// and where the state has it.

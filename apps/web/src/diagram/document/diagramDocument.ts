@@ -367,6 +367,16 @@ export type DiagramCpRender =
       foldPercent: number;
       view: DiagramSimulatedView;
       /**
+       * Drawn in the layer order of the finished flat fold wherever that
+       * stacks two layers, rather than by the depths the simulation left them
+       * at (the Step pane's Folded layer order;
+       * `implementation-plans/simulated-folded-order.md`). A setting of the
+       * step's simulated picture: a render made anew keeps it, a Reset's and
+       * the one Show as brings back included. Written only when on; absent is
+       * off, for good.
+       */
+      foldedOrder?: true;
+      /**
        * The simulator's positions the picture was drawn from, as Pose saved
        * them (`DiagramSavedShape`): what Pose opens on again. Absent on a step
        * saved before Pose kept them, or one captured without Pose (0%,
@@ -854,13 +864,16 @@ export function renderToShowAs(
   const kept = source.remembered?.[way];
   if (kept && showAsOf(kept) === way && kept.mode !== 'simulated' && kept.mode !== 'defox')
     return kept;
-  // Back to Simulated from another way: its camera is kept, its picture rebuilt
-  // at 0%, the one fold % a picture can be taken at without Pose.
+  // Back to Simulated from another way: its camera and Folded layer order are
+  // kept, its picture rebuilt at 0%, the one fold % a picture can be taken at
+  // without Pose.
   if (way === 'simulated') {
+    const last = kept?.mode === 'simulated' ? kept : null;
     return {
       mode: 'simulated',
       foldPercent: 0,
-      view: kept?.mode === 'simulated' ? kept.view : DEFAULT_SIMULATED_VIEW,
+      view: last?.view ?? DEFAULT_SIMULATED_VIEW,
+      ...(last?.foldedOrder ? { foldedOrder: true as const } : {}),
     };
   }
   const turnedOver =
@@ -909,7 +922,8 @@ export function withRememberedPoses<S extends DiagramPosedSource>(
 
 /**
  * A render as a source remembers it: a simulated one without its shape, since
- * coming back to Simulated keeps only its camera (`renderToShowAs`).
+ * coming back to Simulated keeps only its camera and Folded layer order
+ * (`renderToShowAs`).
  */
 function rememberedRender(render: DiagramCpRender): DiagramCpRender {
   if (render.mode !== 'simulated' || !render.shape) return render;

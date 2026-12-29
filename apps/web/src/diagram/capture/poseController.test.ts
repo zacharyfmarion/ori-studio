@@ -13,6 +13,7 @@ import {
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { beginStepCapture, endStepCapture } from '../../store/workspaceStore/diagramCapture';
+import { foldCancelledError } from '../../store/workspaceStore/oristudioCpRuntime';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import {
   cpDocument,
@@ -33,7 +34,12 @@ import {
 import { chooseStepCreases } from './captureCreases';
 import type { CpCaptureRuntime } from './captureFolded';
 import { stepLayerOrderOf } from './captureLayerOrder';
-import { DEFAULT_DIAGRAM_STYLE, setLinkedLayerOrder } from '../document/diagramDocument';
+import {
+  annotationsOutOfStep,
+  DEFAULT_DIAGRAM_STYLE,
+  setLinkedLayerOrder,
+} from '../document/diagramDocument';
+import { storedSceneJson } from '../document/diagramFile';
 import type { LayerOrderDialogOutcome } from '../../layer-order/dialog/layerOrderDialogGateway';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderRequest, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
@@ -44,8 +50,11 @@ import {
   CHANGE_LIGHT_LABEL,
   createPoseController,
   linkedFoldKey,
+  stepCaptureOver,
   type SimulatedSave,
 } from './poseController';
+import type { SimulateShape } from './captureFolded';
+import { foldedOrderOfScene } from './stepFoldedOrder';
 import { capturedStyleChange } from '../pictures/lighting';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { poseTurnOrient } from './poseTurn';
@@ -54,14 +63,17 @@ import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { TURN_NONE, type Turn3d } from '../../paper3d/turn/turnGimbal';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { ringsBounds } from '../../layer-order/panes/layerPaneFigure';
-import { encodeSheetPoints } from '../../simulator/simulatorShape';
+import type { SheetFoldedOrder } from '../../simulator/foldedOrderMatch';
+import { encodeSheetPoints, encodeSimulatorShapeState } from '../../simulator/simulatorShape';
 import { stepsIn } from '../document/diagramSteps.fixtures';
 import type {
   DiagramCpRender,
   DiagramCpSource,
   DiagramLayerSpread,
   DiagramSavedShape,
+  DiagramScenePicture,
   DiagramSimulatedView,
+  KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 
 const bindings = vi.hoisted(() => ({ runtime: null as CpCaptureRuntime | null }));
@@ -123,6 +135,27 @@ vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
 }));
+/** A browser that can stop a kernel's fold: what a Stop does to the fake one's, for a test that waits on it. */
+const cancellation = vi.hoisted(() => ({ next: 0, stop: null as null | (() => void) }));
+vi.mock('../../lib/foldCancellation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/foldCancellation')>()),
+  beginFoldRun: () => ++cancellation.next,
+  cancelFoldRun: () => cancellation.stop?.(),
+  foldCancellationAvailable: () => true,
+}));
+/** The simulator's worker, which draws a simulation again from the positions it keeps: none but what a test gives. */
+const simulator = vi.hoisted(() => ({ shape: null as null | SimulateShape }));
+vi.mock('../../store/workspaceStore/diagramPatternSources', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('../../store/workspaceStore/diagramPatternSources')>();
+  return {
+    ...original,
+    editPattern: (...args: Parameters<typeof original.editPattern>) => {
+      const edit = original.editPattern(...args);
+      return edit && simulator.shape ? { ...edit, simulateShape: simulator.shape } : edit;
+    },
+  };
+});
 // The Layer order dialog, as its gateway answers a host: each test says how it ends (H8).
 const dialog = vi.hoisted(() => ({
   outcome: null as
@@ -164,6 +197,7 @@ const render = (stepId: string) =>
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  cancellation.stop = null;
   pattern.moved = null;
   // The registry frees through the kernel; here there is none.
   setFoldedFigureHandleFree(() => {});
@@ -177,6 +211,7 @@ beforeEach(async () => {
     } as unknown as OristudioCpDocumentState,
   });
   bindings.runtime = fakeCaptureRuntime();
+  simulator.shape = null;
   dialog.outcome = () => ({ kind: 'cancelled' });
   dialog.openLayerOrderDialog.mockImplementation(async (request: LayerOrderRequest) =>
     dialog.outcome!(request)
@@ -605,8 +640,35 @@ describe('the Pose controller', () => {
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Change light');
     // Counted by the Light row, not as a pose.
     expect(analytics.trackDiagramPicturePosed.mock.calls.length).toBe(posed);
+    // The light it has now, given again by a save that was drawn while it was on its way.
+    await controller.simulate({ ...saved(60, view, positions('ss1:AACAPw==')), light });
+    expect(lightOf()).toEqual(light);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Adjust pose');
+    expect(analytics.trackDiagramPicturePosed.mock.calls.length).toBe(posed + 1);
+    state().undoDiagram();
     state().undoDiagram();
     expect(lightOf()).toBeUndefined();
+    controller.dispose();
+  });
+
+  it('keeps Folded layer order as a save’s view had it, and the step’s own when a save does not say', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    const kept = () => (render(stepId) as DiagramCpSource).render;
+    const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+    // Its switch's own save: counted by the switch.
+    await controller.simulate({ ...saved(40, view), foldedOrder: true, counted: true });
+    expect(kept()).toMatchObject({ foldedOrder: true });
+    expect(analytics.trackDiagramPicturePosed.mock.calls.length).toBe(posed);
+    await controller.simulate(saved(60, view));
+    expect(kept()).toMatchObject({ foldPercent: 60, foldedOrder: true });
+    expect(analytics.trackDiagramPicturePosed.mock.calls.length).toBe(posed + 1);
+    await controller.simulate({ ...saved(60, view), foldedOrder: false });
+    expect(kept()).not.toHaveProperty('foldedOrder');
+    state().undoDiagram();
+    expect(kept()).toMatchObject({ foldPercent: 60, foldedOrder: true });
     controller.dispose();
   });
 
@@ -664,6 +726,61 @@ describe('the Pose controller', () => {
       },
     });
     await vi.waitFor(() => expect(controller.wantsSave(true)).toBe(true));
+    controller.dispose();
+  });
+
+  it('replaces an earlier build’s picture once, its marks where they are and in step', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    const shown = saved(40, view, positions('ss1:AACAPw=='));
+    showSimulated(stepId, 0, view);
+    await controller.simulate(shown);
+    const step = () => stepsIn(state().diagram!).find(({ id }) => id === stepId)!;
+    const now = step();
+    const picture = now.picture as DiagramScenePicture;
+    // As an earlier build left it: the same paper, painted another way, and a mark on it.
+    const older = {
+      ...now,
+      picture: {
+        ...picture,
+        sceneJson: storedSceneJson(sheetWithCrease('valley'))!,
+        key: 'scene-older',
+      },
+      annotations: [
+        { id: 'a-1', kind: 'valley-line', from: [0.1, 0.2], to: [0.5, 0.2] },
+      ] satisfies KnownDiagramAnnotation[],
+      annotatedPictureKey: 'scene-older',
+    };
+    useWorkspaceStore.setState({ diagram: { ...state().diagram!, steps: [older] } });
+    const past = state().diagramHistory.past.length;
+    // Out of date in nothing the app says.
+    expect(controller.wantsSave(true)).toBe(false);
+
+    await controller.simulate({ ...shown, replaces: older.picture });
+    expect(step().picture).toEqual(picture);
+    expect(step().source).toEqual(now.source);
+    expect(step().annotations).toEqual(older.annotations);
+    expect(annotationsOutOfStep(step())).toBe(false);
+    expect(
+      state()
+        .diagramHistory.past.slice(past)
+        .map((entry) => entry.label)
+    ).toEqual(['Adjust pose']);
+
+    // Left again: drawn as it is, or not at all, it is not captured, and nothing is said.
+    const changed = vi.fn();
+    const stop = useWorkspaceStore.subscribe(changed);
+    const again = { ...shown, replaces: step().picture as DiagramScenePicture };
+    await controller.simulate(again);
+    await controller.simulate({ ...again, capture: Promise.resolve(null) });
+    // Nor is one the step took another in place of while it was drawn.
+    await controller.simulate({ ...shown, replaces: older.picture });
+    stop();
+    expect(changed).not.toHaveBeenCalled();
+    expect(toasts.error).not.toHaveBeenCalled();
+    state().undoDiagram();
+    expect(step()).toEqual(older);
     controller.dispose();
   });
 
@@ -767,6 +884,55 @@ describe('the Pose controller', () => {
     );
   });
 
+  it('lands a save over the one its step was just left with, which landed while its own picture was drawn', async () => {
+    const stepId = await linkedStep();
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    const slowly = () => {
+      let release = () => {};
+      const capture = new Promise<{ scene: ReturnType<typeof sheetWithCrease> }>(
+        (resolve) => (release = () => resolve({ scene: sheetWithCrease() }))
+      );
+      return { capture, release: () => release() };
+    };
+    const [older, newer] = [slowly(), slowly()];
+    const left = createPoseController(stepId, listener());
+    const leave = left.simulate({ foldPercent: 40, view, capture: older.capture });
+    left.dispose({ flushOrbit: true });
+    const back = createPoseController(stepId, listener());
+    const save = back.simulate({ foldPercent: 60, view, capture: newer.capture });
+    await Promise.resolve();
+    older.release();
+    await leave;
+    expect(render(stepId)).toMatchObject({ render: { foldPercent: 40 } });
+    newer.release();
+    await save;
+    expect(render(stepId)).toMatchObject({ render: { foldPercent: 60 } });
+    back.dispose();
+  });
+
+  it('waits for a capture begun outside Pose, and drops a save of the step before what that made of it', async () => {
+    const stepId = await linkedStep();
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    const controller = createPoseController(stepId, listener());
+    const captures = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
+    const whileCaptured = async (foldPercent: number, change: () => void) => {
+      expect('status' in beginStepCapture(captures, stepId)).toBe(false);
+      const save = controller.simulate(saved(foldPercent, view));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      change();
+      endStepCapture(captures, stepId);
+      await save;
+    };
+    await whileCaptured(40, () => {});
+    expect(render(stepId)).toMatchObject({ render: { foldPercent: 40 } });
+    const light = { enabled: false, azimuth: 10, elevation: 20 };
+    await whileCaptured(60, () => void state().setDiagramStepLight(stepId, light));
+    expect(render(stepId)).toMatchObject({ render: { foldPercent: 40 } });
+    controller.dispose();
+  });
+
   it('drops a save still waiting when an undo comes, so the undo stands and redo is kept', async () => {
     const stepId = await linkedStep();
     const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
@@ -790,6 +956,392 @@ describe('the Pose controller', () => {
     expect(render(stepId)).toMatchObject({ render: { foldPercent: 0 } });
     expect(state().diagramHistory.future.length).toBeGreaterThan(0);
     controller.dispose();
+  });
+
+  it('drops one whose picture is still being drawn when the undo takes its step back, and lands it when that is another’s', async () => {
+    const stepId = await linkedStep();
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    const controller = createPoseController(stepId, listener());
+    const undoWhileDrawn = async (foldPercent: number) => {
+      let release = () => {};
+      const slow = new Promise<{ scene: ReturnType<typeof sheetWithCrease> }>(
+        (resolve) => (release = () => resolve({ scene: sheetWithCrease() }))
+      );
+      const save = controller.simulate({ foldPercent, view, capture: slow });
+      // Taken up, and waiting for its picture.
+      await Promise.resolve();
+      controller.historyMoved();
+      act(() => void state().undoDiagram());
+      release();
+      await save;
+    };
+    await controller.simulate(saved(40, view));
+    await undoWhileDrawn(50);
+    expect(render(stepId)).toMatchObject({ render: { foldPercent: 0 } });
+    expect(state().diagramHistory.future.length).toBeGreaterThan(0);
+    // Another step added since, which this undo takes away.
+    const other = state().addDiagramStep()!;
+    await undoWhileDrawn(60);
+    expect(stepsIn(state().diagram!).map(({ id }) => id)).not.toContain(other);
+    expect(render(stepId)).toMatchObject({ render: { foldPercent: 60 } });
+    controller.dispose();
+  });
+
+  describe('the layers of the finished fold, for a step shown Simulated', () => {
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    const ask = (controller: ReturnType<typeof createPoseController>) =>
+      controller.foldedOrder(new AbortController().signal);
+    const answer = (farOver = false) => ({
+      kind: 'order',
+      order: foldedOrderOfScene(halfFoldOnSheetKernelScene({ farOver })),
+    });
+    /** A kernel whose folds name their faces on the paper: any order but its first has the far half on top. */
+    const kernel = (overrides: Partial<CpCaptureRuntime> = {}) => {
+      const { foldToCase } = fakeCaptureRuntime();
+      let stepped = false;
+      return fakeCaptureRuntime({
+        foldToCase: vi.fn(async (...args: Parameters<typeof foldToCase>) => {
+          stepped = true;
+          return foldToCase(...args);
+        }) as typeof foldToCase,
+        paperScene: vi.fn(async (handle: number) =>
+          halfFoldOnSheetKernelScene({ farOver: stepped || handle === ORDERED_HANDLE })
+        ),
+        ...overrides,
+      });
+    };
+    /** A kernel whose folds wait to be let land, or for a Stop; `began` waits for that many. */
+    const slowKernel = () => {
+      const { fold } = fakeCaptureRuntime();
+      const folds: { land: () => void; stop: () => void }[] = [];
+      bindings.runtime = kernel({
+        fold: vi.fn(async (...args: Parameters<typeof fold>) => {
+          await new Promise<void>((land, stop) =>
+            folds.push({ land, stop: () => stop(foldCancelledError()) })
+          );
+          return fold(...args);
+        }) as typeof fold,
+      });
+      cancellation.stop = () => folds.at(-1)?.stop();
+      const began = (count: number) => vi.waitFor(() => expect(folds).toHaveLength(count));
+      return { began, land: () => folds.at(-1)!.land() };
+    };
+    const patch = (stepId: string, change: Partial<DiagramCpSource>) =>
+      useWorkspaceStore.setState({
+        diagram: {
+          ...state().diagram!,
+          steps: stepsIn(state().diagram!).map((step) =>
+            step.id === stepId && step.source?.kind === 'cp'
+              ? { ...step, source: { ...step.source, ...change } }
+              : step
+          ),
+        },
+      });
+
+    beforeEach(() => {
+      bindings.runtime = kernel();
+      hostEngine.resolveLayerOrder.mockImplementation(async (source: LayerOrderSource) =>
+        fakeLayerOrderResolutions.applied(STEP_LAYER_ORDER_IN_SOURCE, source)
+      );
+    });
+
+    it('reads them off one fold, let go of once read, and commits nothing', async () => {
+      const stepId = await linkedStep();
+      const controller = createPoseController(stepId, listener());
+      // Shown as its crease pattern: no simulator to draw it.
+      expect(await ask(controller)).toBeNull();
+      expect(bindings.runtime!.fold).not.toHaveBeenCalled();
+      showSimulated(stepId, 40, view);
+      const before = state().diagramHistory.past.length;
+      expect(await ask(controller)).toEqual(answer());
+      expect(await ask(controller)).toEqual(answer());
+      expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
+      expect(foldedFigureHandleRefCount(7)).toBe(0);
+      expect(state().diagramHistory.past.length).toBe(before);
+      expect(state().diagramCaptures).toEqual({});
+      controller.dispose();
+    });
+
+    it('takes the order the step was last Folded in, and the one chosen for it over that', async () => {
+      const stepId = await linkedStep();
+      const controller = createPoseController(stepId, listener());
+      showSimulated(stepId, 40, view);
+      expect(await ask(controller)).toEqual(answer());
+      patch(stepId, {
+        remembered: {
+          folded: { mode: 'folded-flat', side: 'back', rotationDeg: 30, foldCase: 2 },
+        },
+      });
+      expect(await ask(controller)).toEqual(answer(true));
+      expect(bindings.runtime!.foldToCase).toHaveBeenCalledExactlyOnceWith(7, 2);
+      expect(bindings.runtime!.foldWithOrder).not.toHaveBeenCalled();
+      patch(stepId, { layerOrder: stepLayerOrderJson() });
+      expect(await ask(controller)).toEqual(answer(true));
+      expect(bindings.runtime!.foldWithOrder).toHaveBeenCalledOnce();
+      expect(foldedFigureHandleRefCount(ORDERED_HANDLE)).toBe(0);
+      controller.dispose();
+    });
+
+    it('says a step whose creases fold in 3D has none, without folding it', async () => {
+      const stepId = await linkedStep();
+      const controller = createPoseController(stepId, listener());
+      showSimulated(stepId, 40, view);
+      useWorkspaceStore.setState({
+        oristudioCpDocument: {
+          handle: 1,
+          document: cpDocument(undefined, (cp, id) =>
+            id === 8 ? { ...cp, fold_magnitude: 90 } : cp
+          ),
+          geometry: null,
+        } as unknown as OristudioCpDocumentState,
+      });
+      expect(await ask(controller)).toEqual({ kind: 'no-order', why: 'spatial' });
+      expect(bindings.runtime!.fold).not.toHaveBeenCalled();
+      expect(bindings.runtime!.fold3d).not.toHaveBeenCalled();
+      controller.dispose();
+    });
+
+    it('says a flat fold the kernel finds no order for has none', async () => {
+      // As the kernel draws it: opaque, though nothing says what lies on what.
+      const none = { displayStyle: 'Paper5' as const, outcome: 'NoSolutions' as const };
+      bindings.runtime = kernel({
+        fold: vi.fn(async () => ({ handle: 7, discoveredCases: 0, ...none })),
+      });
+      const stepId = await linkedStep();
+      const controller = createPoseController(stepId, listener());
+      showSimulated(stepId, 40, view);
+      expect(await ask(controller)).toEqual({ kind: 'no-order', why: 'none' });
+      expect(bindings.runtime!.paperScene).not.toHaveBeenCalled();
+      expect(foldedFigureHandleRefCount(7)).toBe(0);
+      controller.dispose();
+    });
+
+    it('leaves the step and its record alone when its chosen order cannot be shown, and asks again next time', async () => {
+      const stepId = await linkedStep();
+      patch(stepId, { layerOrder: stepLayerOrderJson() });
+      showSimulated(stepId, 40, view);
+      const controller = createPoseController(stepId, listener());
+      const before = state().diagram;
+      hostEngine.resolveLayerOrder.mockImplementation(async () =>
+        fakeLayerOrderResolutions.kept('clash', STEP_LAYER_ORDER_IN_SOURCE)
+      );
+      expect(await ask(controller)).toEqual({ kind: 'no-order', why: 'unread' });
+      expect(state().diagram).toBe(before);
+      expect(toasts.message).not.toHaveBeenCalled();
+      hostEngine.resolveLayerOrder.mockImplementation(async (source: LayerOrderSource) =>
+        fakeLayerOrderResolutions.applied(STEP_LAYER_ORDER_IN_SOURCE, source)
+      );
+      expect(await ask(controller)).toEqual(answer(true));
+      controller.dispose();
+    });
+
+    it('leaves on the step’s record what reading it found, with a view saved in its order', async () => {
+      const flagged = stepLayerOrderJson({
+        ...STEP_LAYER_ORDER,
+        attention: { reason: 'timeout', count: 1 },
+      });
+      const stepId = await linkedStep();
+      patch(stepId, { layerOrder: flagged });
+      showSimulated(stepId, 40, view);
+      const controller = createPoseController(stepId, listener());
+      const layerOrder = () => (render(stepId) as DiagramCpSource).layerOrder;
+      await controller.simulate(saved(45, view));
+      expect(await ask(controller)).toEqual(answer(true));
+      // Drawn by depth, the view says nothing of it.
+      await controller.simulate({ ...saved(50, view), foldedOrder: false });
+      expect(layerOrder()).toBe(flagged);
+      await controller.simulate({ ...saved(60, view), foldedOrder: true });
+      expect(layerOrder()).toBe(stepLayerOrderJson());
+      controller.dispose();
+    });
+
+    it('says they could not be read when its fold is stopped, or fails', async () => {
+      const { began } = slowKernel();
+      const stepId = await linkedStep();
+      showSimulated(stepId, 40, view);
+      const controller = createPoseController(stepId, listener());
+      const stopped = ask(controller);
+      await began(1);
+      // The Stop on the step's card.
+      expect(state().stopDiagramCapture(stepId)).toBe(true);
+      expect(await stopped).toEqual({ kind: 'no-order', why: 'unread' });
+      bindings.runtime!.fold = vi.fn(async () => {
+        throw new Error('no fold');
+      });
+      expect(await ask(controller)).toEqual({ kind: 'no-order', why: 'unread' });
+      expect(toasts.error).not.toHaveBeenCalled();
+      controller.dispose();
+    });
+
+    it('stops its fold when it is let go of, and answers nothing', async () => {
+      const { began } = slowKernel();
+      const stepId = await linkedStep();
+      showSimulated(stepId, 40, view);
+      const controller = createPoseController(stepId, listener());
+      const hold = new AbortController();
+      const reading = controller.foldedOrder(hold.signal);
+      await began(1);
+      hold.abort();
+      // Ended by the Stop: never let land.
+      expect(await reading).toBeNull();
+      expect(state().diagramCaptures).toEqual({});
+      // Let go of before it was asked: not folded at all.
+      expect(await controller.foldedOrder(hold.signal)).toBeNull();
+      expect(bindings.runtime!.fold).toHaveBeenCalledOnce();
+      controller.dispose();
+    });
+
+    it('folds again when an undo stopped its fold, the step still Simulated', async () => {
+      const { began, land } = slowKernel();
+      const stepId = await linkedStep();
+      showSimulated(stepId, 40, view);
+      const controller = createPoseController(stepId, listener());
+      const reading = ask(controller);
+      await began(1);
+      controller.historyMoved();
+      await began(2);
+      land();
+      expect(await reading).toEqual(answer());
+      controller.dispose();
+    });
+
+    it('restores the order chosen for it again when an undo stopped that; the card’s Stop says it could not be read', async () => {
+      let restores = 0;
+      let applies = false;
+      // As the host engine answers: a Stop ends the restore, and says nothing about the order.
+      hostEngine.resolveLayerOrder.mockImplementation(
+        async (
+          source: LayerOrderSource,
+          _record: unknown,
+          _limits: unknown,
+          { signal }: { signal: AbortSignal }
+        ) => {
+          restores += 1;
+          if (applies) return fakeLayerOrderResolutions.applied(STEP_LAYER_ORDER_IN_SOURCE, source);
+          return new Promise((resolve) =>
+            signal.addEventListener('abort', () => resolve({ outcome: 'cancelled' }))
+          );
+        }
+      );
+      const stepId = await linkedStep();
+      patch(stepId, { layerOrder: stepLayerOrderJson() });
+      showSimulated(stepId, 40, view);
+      const before = state().diagram;
+      const controller = createPoseController(stepId, listener());
+      const stopped = ask(controller);
+      await vi.waitFor(() => expect(restores).toBe(1));
+      expect(state().stopDiagramCapture(stepId)).toBe(true);
+      expect(await stopped).toEqual({ kind: 'no-order', why: 'unread' });
+
+      const reading = ask(controller);
+      await vi.waitFor(() => expect(restores).toBe(2));
+      applies = true;
+      controller.historyMoved();
+      expect(await reading).toEqual(answer(true));
+      expect(restores).toBe(3);
+      expect(state().diagram).toBe(before);
+      controller.dispose();
+    });
+
+    it('waits for a capture of the step still landing, and a save that comes meanwhile waits for it', async () => {
+      const { began, land } = slowKernel();
+      const stepId = await linkedStep();
+      showSimulated(stepId, 0, view);
+      const controller = createPoseController(stepId, listener());
+      const captures = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+      // A Refresh, begun outside Pose, and another that waits for it too and takes the step first.
+      expect('status' in beginStepCapture(captures, stepId)).toBe(false);
+      const second = stepCaptureOver(stepId).then(() => beginStepCapture(captures, stepId));
+      const reading = ask(controller);
+      await settle();
+      endStepCapture(captures, stepId);
+      expect('status' in (await second)).toBe(false);
+      await settle();
+      expect(bindings.runtime!.fold).not.toHaveBeenCalled();
+      endStepCapture(captures, stepId);
+      await began(1);
+      const save = controller.simulate({ ...saved(40, view), foldedOrder: true });
+      await settle();
+      expect(render(stepId)).toMatchObject({ render: { foldPercent: 0 } });
+      land();
+      expect(await reading).toEqual(answer());
+      await save;
+      expect(render(stepId)).toMatchObject({ render: { foldPercent: 40, foldedOrder: true } });
+      controller.dispose();
+    });
+
+    it('takes the step after a capture of it by turns with a save that waits for the same one, neither lost', async () => {
+      const stepId = await linkedStep();
+      showSimulated(stepId, 0, view);
+      const controller = createPoseController(stepId, listener());
+      const captures = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
+      expect('status' in beginStepCapture(captures, stepId)).toBe(false);
+      const reading = ask(controller);
+      const save = controller.simulate(saved(40, view));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      endStepCapture(captures, stepId);
+      expect(await reading).toEqual(answer());
+      await save;
+      expect(render(stepId)).toMatchObject({ render: { foldPercent: 40 } });
+      controller.dispose();
+    });
+
+    it('waits, for a step opened again as it is left, until the save it was left with has landed', async () => {
+      const stepId = await linkedStep();
+      showSimulated(stepId, 0, view);
+      const left = createPoseController(stepId, listener());
+      let release = () => {};
+      const slow = new Promise<{ scene: ReturnType<typeof sheetWithCrease> }>(
+        (resolve) => (release = () => resolve({ scene: sheetWithCrease() }))
+      );
+      const save = left.simulate({ foldPercent: 40, view, foldedOrder: true, capture: slow });
+      left.dispose({ flushOrbit: true });
+      const back = createPoseController(stepId, listener());
+      let read = false;
+      const reading = ask(back).finally(() => (read = true));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(read).toBe(false);
+      expect(bindings.runtime!.fold).not.toHaveBeenCalled();
+      release();
+      await save;
+      expect(render(stepId)).toMatchObject({ render: { foldPercent: 40, foldedOrder: true } });
+      expect(await reading).toEqual(answer());
+      back.dispose();
+    });
+
+    it('reads them in a diagram this build may not change, and saves nothing there', async () => {
+      const stepId = await linkedStep();
+      showSimulated(stepId, 0, view);
+      useWorkspaceStore.setState({ diagramReadOnly: true });
+      const before = state().diagram;
+      const controller = createPoseController(stepId, listener());
+      expect(await ask(controller)).toEqual(answer());
+      await controller.simulate(saved(40, view));
+      expect(state().diagram).toBe(before);
+      controller.dispose();
+    });
+
+    it('drops a save still waiting for it when an undo comes', async () => {
+      const { began, land } = slowKernel();
+      const stepId = await linkedStep();
+      showSimulated(stepId, 0, view);
+      const controller = createPoseController(stepId, listener());
+      await controller.simulate(saved(40, view));
+      await controller.simulate(saved(60, view));
+      const reading = ask(controller);
+      await began(1);
+      const save = controller.simulate(saved(80, view));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      controller.historyMoved();
+      expect(state().undoDiagram()).toBe(true);
+      await began(2);
+      land();
+      await Promise.all([reading, save]);
+      expect(render(stepId)).toMatchObject({ render: { foldPercent: 40 } });
+      controller.dispose();
+    });
   });
 
   // Done, or Next step, while a verb folded: the fold landed into a session
@@ -829,6 +1381,49 @@ describe('the Pose controller', () => {
     useWorkspaceStore.setState({ stopDiagramCapture: stop });
     createPoseController(stepId, listener()).dispose();
     expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('leaves a capture it did not start to its guard at an undo: landed when that was another step’s, refused when it took this one back', async () => {
+    const stepId = await linkedStep();
+    const stop = vi.fn(state().stopDiagramCapture);
+    useWorkspaceStore.setState({ stopDiagramCapture: stop });
+    const controller = createPoseController(stepId, listener());
+    /** Show as Folded from the step's card, the last change undone while the kernel folds. */
+    const undoneWhileFolding = async () => {
+      const { fold } = fakeCaptureRuntime();
+      let land!: () => void;
+      const folding = new Promise<void>((started) => {
+        bindings.runtime = fakeCaptureRuntime({
+          fold: vi.fn(async (...args: Parameters<typeof fold>) => {
+            started();
+            await new Promise<void>((resolve) => (land = resolve));
+            return fold(...args);
+          }) as typeof fold,
+        });
+      });
+      const shown = state().captureDiagramStep(stepId, {
+        scope: { kind: 'segment', region: regionReferenceFor(left!) },
+        render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+        kind: 'diagram-capture',
+        label: 'Show folded',
+        hold: followSheetHold(render(stepId) as DiagramCpSource),
+      });
+      await folding;
+      controller.historyMoved();
+      act(() => void state().undoDiagram());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      land();
+      return shown;
+    };
+    const other = state().addDiagramStep()!;
+    expect(await undoneWhileFolding()).toMatchObject({ status: 'captured' });
+    expect(stepsIn(state().diagram!).map(({ id }) => id)).not.toContain(other);
+    expect(render(stepId)).toMatchObject({ render: { mode: 'folded-flat' } });
+    // Now its own. Not `stopped`, which would end a run over the steps after it.
+    expect(await undoneWhileFolding()).toEqual({ status: 'discarded' });
+    expect(render(stepId)).toMatchObject({ render: { mode: 'crease-pattern' } });
+    expect(stop).not.toHaveBeenCalled();
+    controller.dispose();
   });
 
   it('gives up on a fold the engine was lost under, and says so', async () => {
@@ -3066,6 +3661,288 @@ function trackingKernel({ strict = true }: { strict?: boolean } = {}) {
 
 // An undo heard while a verb of this step reads the fold Pose holds — Apply, Turn Over, ⌘Z some milliseconds
 // later on kabuto (#523 review): the fold in the undone order is let go only once that read is over.
+describe('the Layer order dialog on a step shown Simulated in its folded order', () => {
+  const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+  const paper = (value: number) => [value, 0, -0.25, 1.5];
+  const at = (value: number): DiagramSavedShape => ({
+    sheet: 'sk1:sheet',
+    state: encodeSimulatorShapeState(new Float32Array(paper(value)))!,
+    settled: true,
+  });
+  const SIMULATED = {
+    mode: 'simulated',
+    foldPercent: 40,
+    view,
+    foldedOrder: true,
+    shape: at(0.5),
+  } as const;
+  const inSource = STEP_LAYER_ORDER_IN_SOURCE;
+  const CHOSEN: LayerOrderRecord = { ...inSource, constraints: [[1, 0, 1]], order: [[1, 0, 1]] };
+  const chosen = (request: LayerOrderRequest): LayerOrderDialogOutcome => ({
+    kind: 'applied',
+    applied: { record: CHOSEN, relations: Uint32Array.of(0, 1), source: request.source },
+  });
+  /** What the kernel's own order stacks, and what the dialog's does: the far half under, then over. */
+  const order = (farOver: boolean) => foldedOrderOfScene(halfFoldOnSheetKernelScene({ farOver }))!;
+  const cp = (stepId: string) => render(stepId) as DiagramCpSource;
+  const constraints = (stepId: string) =>
+    stepLayerOrderOf(cp(stepId).layerOrder)?.record.constraints;
+  const labelsSince = (entries: number) =>
+    state()
+      .diagramHistory.past.slice(entries)
+      .map((entry) => entry.label);
+  const ask = (controller: ReturnType<typeof createPoseController>) =>
+    controller.foldedOrder(new AbortController().signal);
+  /** What the simulator was asked to draw again: the positions, from where, in what order. */
+  const redrawn = () =>
+    vi.mocked(simulator.shape!).mock.calls.map(([, shape, from, , stacked]) => ({
+      paper: [...shape.state],
+      yaw: from.yaw,
+      stacked,
+    }));
+  const save = (value: number, yaw: number, drawnIn?: SheetFoldedOrder) => ({
+    foldPercent: 60,
+    view: { ...view, yaw },
+    foldedOrder: true,
+    ...(drawnIn ? { drawnIn } : {}),
+    capture: Promise.resolve({ scene: sheetWithCrease(), shape: at(value) }),
+  });
+
+  async function simulatedStep(shown: Partial<typeof SIMULATED> = {}) {
+    const stepId = await linkedStep();
+    useWorkspaceStore.setState({
+      diagram: {
+        ...state().diagram!,
+        steps: stepsIn(state().diagram!).map((step) =>
+          step.id === stepId && step.source?.kind === 'cp'
+            ? { ...step, source: { ...step.source, render: { ...SIMULATED, ...shown } } }
+            : step
+        ),
+      },
+    });
+    return {
+      stepId,
+      controller: createPoseController(stepId, listener()),
+      entries: state().diagramHistory.past.length,
+    };
+  }
+
+  beforeEach(() => {
+    simulator.shape = vi.fn<SimulateShape>(async () => sheetWithCrease());
+    bindings.runtime = fakeCaptureRuntime({
+      paperScene: vi.fn(async (handle: number) =>
+        halfFoldOnSheetKernelScene({ farOver: handle === ORDERED_HANDLE })
+      ),
+    });
+    dialog.outcome = chosen;
+  });
+
+  it('opens on the flat fold it finishes as, and an Apply changes nothing but the order its layers are in', async () => {
+    const { stepId, controller, entries } = await simulatedStep();
+    let capture: { blocksPose?: boolean } | undefined;
+    simulator.shape = vi.fn<SimulateShape>(async () => {
+      capture = state().diagramCaptures[stepId];
+      return sheetWithCrease();
+    });
+    expect(await controller.editLayerOrder('edit', 'diagram_step')).toBe(true);
+    const request = dialog.openLayerOrderDialog.mock.calls[0]![0] as LayerOrderRequest;
+    // It stores no turn and no held face, so it is offered neither.
+    expect(request).toMatchObject({ surface: 'diagram_step', record: null, rotate: false });
+    expect(request.held).toBeUndefined();
+    expect(labelsSince(entries)).toEqual(['Change layer order']);
+    expect(cp(stepId).render).toStrictEqual(SIMULATED);
+    expect(constraints(stepId)).toEqual([[1, 0, 1]]);
+    // Its picture is the paper where it was, in the dialog's order; the live view stays up meanwhile.
+    expect(redrawn()).toEqual([{ paper: paper(0.5), yaw: view.yaw, stacked: order(true) }]);
+    expect(capture).toBeDefined();
+    expect(capture?.blocksPose).toBeUndefined();
+    expect(foldedFigureHandleRefCount(7) + foldedFigureHandleRefCount(ORDERED_HANDLE)).toBe(0);
+    controller.dispose();
+  });
+
+  it('has the order for the live view with no other fold, and the one before for an undo', async () => {
+    const { stepId, controller } = await simulatedStep();
+    const before = await ask(controller);
+    expect(before).toEqual({ kind: 'order', order: order(false) });
+    await controller.editLayerOrder();
+    const folds = vi.mocked(bindings.runtime!.fold).mock.calls.length;
+    const after = await ask(controller);
+    expect(after).toEqual({ kind: 'order', order: order(true) });
+    controller.historyMoved();
+    state().undoDiagram();
+    await Promise.resolve();
+    expect(constraints(stepId)).toBeUndefined();
+    expect(cp(stepId).render).toEqual(SIMULATED);
+    expect(await ask(controller)).toBe(before);
+    controller.historyMoved();
+    state().redoDiagram();
+    await Promise.resolve();
+    expect(await ask(controller)).toBe(after);
+    expect(bindings.runtime!.fold).toHaveBeenCalledTimes(folds);
+    expect(bindings.runtime!.foldWithOrder).toHaveBeenCalledOnce();
+    expect(hostEngine.resolveLayerOrder).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('goes on the step as a save under the open dialog leaves it', async () => {
+    const { stepId, controller, entries } = await simulatedStep();
+    dialog.outcome = async (request) => {
+      // A pin, once the paper rests.
+      await controller.simulate(save(0.75, 1));
+      return chosen(request);
+    };
+    expect(await controller.editLayerOrder()).toBe(true);
+    expect(labelsSince(entries)).toEqual(['Adjust pose', 'Change layer order']);
+    expect(cp(stepId).render).toMatchObject({ foldPercent: 60, shape: at(0.75) });
+    expect(redrawn()).toEqual([{ paper: paper(0.75), yaw: 1, stacked: order(true) }]);
+    controller.dispose();
+  });
+
+  it('is of the order it opened on: one the step has had replaced since takes no Apply', async () => {
+    const { stepId, controller, entries } = await simulatedStep();
+    dialog.outcome = (request) => {
+      useWorkspaceStore.setState({
+        diagram: setLinkedLayerOrder(state().diagram!, stepId, stepLayerOrderJson()),
+      });
+      return chosen(request);
+    };
+    expect(await controller.editLayerOrder()).toBe(false);
+    expect(cp(stepId).layerOrder).toBe(stepLayerOrderJson());
+    expect(labelsSince(entries)).toEqual([]);
+    controller.dispose();
+  });
+
+  it('lands a save taken while an order is applied after it, drawn again in that order', async () => {
+    const { stepId, controller, entries } = await simulatedStep();
+    const old = await ask(controller);
+    if (old?.kind !== 'order') throw new Error('an order');
+    let draw = () => {};
+    simulator.shape = vi.fn<SimulateShape>(async () => {
+      // The Apply's own picture waits; the save's does not.
+      if (vi.mocked(simulator.shape!).mock.calls.length === 1)
+        await new Promise<void>((resolve) => (draw = resolve));
+      return sheetWithCrease();
+    });
+    const applying = controller.editLayerOrder();
+    await vi.waitFor(() => expect(simulator.shape).toHaveBeenCalledOnce());
+    // Pose left, say, as it was drawn: in the order before.
+    const saving = controller.simulate(save(0.75, 1, old.order));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    draw();
+    expect(await applying).toBe(true);
+    expect(await saving).toMatchObject({ status: 'captured' });
+    expect(labelsSince(entries)).toEqual(['Change layer order', 'Adjust pose']);
+    expect(constraints(stepId)).toEqual([[1, 0, 1]]);
+    expect(cp(stepId).render).toMatchObject({ foldPercent: 60, shape: at(0.75) });
+    expect(redrawn().at(-1)).toEqual({ paper: paper(0.75), yaw: 1, stacked: order(true) });
+
+    // One drawn in the order the step has now is as the live view drew it.
+    const now = await ask(controller);
+    if (now?.kind !== 'order') throw new Error('an order');
+    vi.mocked(simulator.shape).mockClear();
+    await controller.simulate(save(0.25, 2, now.order));
+    expect(cp(stepId).render).toMatchObject({ shape: at(0.25) });
+    expect(simulator.shape).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('stays Simulated where Folded layer order goes off as the dialog opens, and has the order for later', async () => {
+    const { stepId, controller, entries } = await simulatedStep();
+    dialog.outcome = async (request) => {
+      await controller.simulate({ ...save(0.75, 1), foldedOrder: false, counted: true });
+      return chosen(request);
+    };
+    expect(await controller.editLayerOrder()).toBe(true);
+    expect(labelsSince(entries)).toEqual(['Adjust pose', 'Change layer order']);
+    expect(cp(stepId).render).toMatchObject({ mode: 'simulated', foldPercent: 60 });
+    expect(cp(stepId).render).not.toHaveProperty('foldedOrder');
+    expect(constraints(stepId)).toEqual([[1, 0, 1]]);
+    // By depth, as the step is now.
+    expect(redrawn()).toEqual([{ paper: paper(0.75), yaw: 1, stacked: null }]);
+    controller.dispose();
+  });
+
+  it('does not open once Pose is left, though a save is still to land', async () => {
+    const { controller, entries } = await simulatedStep();
+    let land = () => {};
+    const { fold } = bindings.runtime!;
+    vi.mocked(fold).mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => (land = resolve));
+      return fold(...args);
+    });
+    const opening = controller.editLayerOrder();
+    await vi.waitFor(() => expect(fold).toHaveBeenCalledOnce());
+    // Its last pose, saved as it closes: after the fold the dialog asked for.
+    const saving = controller.simulate(save(0.75, 1));
+    controller.dispose({ flushOrbit: true });
+    land();
+    expect(await opening).toBe(false);
+    expect(await saving).toMatchObject({ status: 'captured' });
+    expect(dialog.openLayerOrderDialog).not.toHaveBeenCalled();
+    expect(labelsSince(entries)).toEqual(['Adjust pose']);
+  });
+
+  it('lands an Apply though Pose is left while it is folded', async () => {
+    const { stepId, controller, entries } = await simulatedStep();
+    const foldWithOrder = bindings.runtime!.foldWithOrder!;
+    vi.mocked(foldWithOrder).mockImplementationOnce(async (...args) => {
+      controller.dispose({ flushOrbit: true });
+      return foldWithOrder(...args);
+    });
+    expect(await controller.editLayerOrder()).toBe(true);
+    expect(labelsSince(entries)).toEqual(['Change layer order']);
+    expect(constraints(stepId)).toEqual([[1, 0, 1]]);
+  });
+
+  it('changes nothing where the order cannot be drawn on it, and says so', async () => {
+    for (const drawn of ['mismatch', null] as const) {
+      const { stepId, controller, entries } = await simulatedStep();
+      simulator.shape = vi.fn<SimulateShape>(async () => drawn);
+      const before = render(stepId);
+      expect(await controller.editLayerOrder()).toBe(false);
+      expect(render(stepId)).toBe(before);
+      expect(labelsSince(entries)).toEqual([]);
+      expect(toasts.error).toHaveBeenLastCalledWith(
+        'This layer order couldn’t be drawn, so nothing was changed.'
+      );
+      controller.dispose();
+    }
+  });
+
+  it('is not drawn by depth instead, where the order applied stacks nothing', async () => {
+    bindings.runtime = fakeCaptureRuntime({
+      paperScene: vi.fn(async (handle: number) =>
+        handle === ORDERED_HANDLE ? null : halfFoldOnSheetKernelScene({ farOver: false })
+      ),
+    });
+    const { stepId, controller, entries } = await simulatedStep();
+    const before = render(stepId);
+    expect(await controller.editLayerOrder()).toBe(false);
+    expect(simulator.shape).not.toHaveBeenCalled();
+    expect(render(stepId)).toBe(before);
+    expect(labelsSince(entries)).toEqual([]);
+    controller.dispose();
+  });
+
+  it('opens on no other simulation: one drawn by depth has no order to choose', async () => {
+    const { stepId, controller } = await simulatedStep();
+    const { foldedOrder: _on, ...byDepth } = SIMULATED;
+    useWorkspaceStore.setState({
+      diagram: {
+        ...state().diagram!,
+        steps: stepsIn(state().diagram!).map((step) =>
+          step.id === stepId && step.source?.kind === 'cp'
+            ? { ...step, source: { ...step.source, render: byDepth } }
+            : step
+        ),
+      },
+    });
+    expect(await controller.editLayerOrder()).toBe(false);
+    expect(dialog.openLayerOrderDialog).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+});
+
 describe('an undo that lands while Pose reads its held fold (#523 review)', () => {
   const CHOSEN: LayerOrderRecord = {
     ...STEP_LAYER_ORDER_IN_SOURCE,

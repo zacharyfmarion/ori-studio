@@ -381,7 +381,11 @@ export function markupTransform(project: (point: ScenePoint) => ScenePoint): str
 }
 
 /** The colour a face is filled with: its side's paper, under its shade. */
-export function paperFaceFill(style: PaperStyle, side: PaperFaceItem['side'], shade: number): Hex {
+export function paperFaceFill(
+  style: Pick<PaperStyle, 'paper'>,
+  side: PaperFaceItem['side'],
+  shade: number
+): Hex {
   const paper = side === 'front' ? style.paper.front : style.paper.back;
   return unitRgbToHex(shadeColor(hexToUnitRgb(paper), shade));
 }

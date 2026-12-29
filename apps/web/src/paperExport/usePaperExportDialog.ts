@@ -52,6 +52,7 @@ import {
   createPaperExportSession,
   paintPaperExport,
   PAPER_EXPORT_SCENE_CACHE_SIZE,
+  paperExportDrawsHiddenFaces,
   paperExportKeepsHiddenFaces,
   paperExportSceneInput,
   paperExportStyle,
@@ -246,6 +247,7 @@ export function usePaperExportDialog(
 
   const { format, keepHiddenFaces, background, sheet, paddingMm, marks } = draft;
   const keepsHiddenFaces = paperExportKeepsHiddenFaces(target, { format, keepHiddenFaces });
+  const drawsHiddenFaces = paperExportDrawsHiddenFaces(target, { format, keepHiddenFaces });
   const session = useMemo(
     () =>
       createPaperExportSession(target, PAPER_EXPORT_SCENE_CACHE_SIZE * (pages?.list.length ?? 1)),
@@ -281,10 +283,10 @@ export function usePaperExportDialog(
 
   // `paperExportPage`, memoised on what the page reads: the format and the
   // density change the file, not the page, and repaint nothing — the format
-  // reaches the page only through whether it keeps its hidden faces.
+  // reaches the page only through whether it is drawn with its hidden faces.
   const pageOptions = useMemo(
-    () => paperPageOf({ sheet, paddingMm, background, keepHiddenFaces: keepsHiddenFaces }),
-    [sheet, paddingMm, background, keepsHiddenFaces]
+    () => paperPageOf({ sheet, paddingMm, background, keepHiddenFaces: drawsHiddenFaces }),
+    [sheet, paddingMm, background, drawsHiddenFaces]
   );
   const deferredPage = useDeferredValue(pageOptions);
   const deferredStyle = useDeferredValue(style);

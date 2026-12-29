@@ -214,17 +214,26 @@ toolbar is its `inToolbar` prop. And the rail's column out of `cp-panel`
 `ToolRailLayout.module.css`: both screens wrap their rail and canvas in
 `ToolRailLayout`. The rest of `cp-panel` stays shared.
 
+Moved by `implementation-plans/settings-window-paper-styles.md`: everything of
+Settings (`settings-modal`, `settings-section`, `settings-toggle-row`,
+`settings-shortcuts`, `settings-paper`, `settings-theme-grid`), into the modules
+of the components that replaced it (`components/settings/`). Only Settings wore
+those, but for the shortcut list's search and rows, whose look the Oriedita
+import dialog borrowed: they are in `OrieditaImportDialog.module.css`. And
+`ui-slider`, into `Slider.module.css`, with its `size` and its ground as props.
+`settings-checkbox`, which the command dialog and the CP detector's question
+wear, stays.
+
 Still shared:
 
 - **Panel frame**: `panel-shell`, `panel-toolbar`, `panel-body`,
   `panel-title`, `empty-note` (15+ panels) — likely a `Panel` component
-- **Rows and fields**: `collapsible-section`, `field-row`, `settings-section`,
-  `settings-toggle-row`, `settings-checkbox`; and `control-row__input`, the row
+- **Rows and fields**: `collapsible-section`, `field-row`, `settings-checkbox`;
+  and `control-row__input`, the row
   input look, which fields that are not rows wear too (`TextRow`, `NumberField`'s
   bare field, the preset name, the design inspector) and the View pane's scale
   formula restyles. It moves with an input primitive that has those as props.
-- **Dialogs**: `simple-modal` (9 files), `export-modal` (6),
-  `settings-shortcuts`, `settings-paper` (5)
+- **Dialogs**: `simple-modal` (9 files), `export-modal` (6)
 - **The select trigger**: `select-trigger`. The export dialogs restyle it
   through `.export-modal__select` (padding, border, ground, radius) and place
   it from their field rows, so it stayed global when `Select`'s list and

@@ -195,6 +195,7 @@ import {
 } from '../../cp-workspace/folded/foldedFigureHandles';
 import { foldedFigureGesture } from '../../cp-workspace/folded/foldedFigureGesture';
 import { cpLinesByIds, foldedSourceBounds } from '../../cp-workspace/folded/foldedFigureStaleness';
+import { foldedRenderSnapshot } from '../../cp-workspace/folded/foldedRenderSnapshot.fixtures';
 import {
   foldCreases,
   foldCreasesWithGivenOrder,
@@ -258,12 +259,7 @@ function source(face: number): OristudioCpFoldSource {
 }
 
 function picture(handle: number): OristudioCpFoldedRenderSnapshot {
-  return {
-    schema_version: 1,
-    fixture: null,
-    pass: `fold ${handle}`,
-    primitives: [],
-  } as OristudioCpFoldedRenderSnapshot;
+  return foldedRenderSnapshot(`fold ${handle}`);
 }
 
 /** The X folded: faces 0 and 2 (from 0) stacked over 1 and 3, the scene drawn front up. */

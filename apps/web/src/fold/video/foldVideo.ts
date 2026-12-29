@@ -52,9 +52,9 @@ export interface FoldVideoStep {
   folds: readonly number[];
   /** Whether the video has the marks the Diagram draws on its paper; it may have none. */
   marked?: boolean;
-  /** It does not go on from what the step before it left: the one fades into the other. Never said of the first. */
+  /** It does not go on from what the step before it left: the one fades into the other. Never said of the first, nor of any before it has been read. */
   apart?: boolean;
-  /** Its picture is of paper that Fold no longer has, so it stands still. */
+  /** What its picture was made from has changed since, so it stands still. */
   outdated?: boolean;
 }
 
@@ -277,9 +277,15 @@ export interface FoldVideoReadRequest {
 }
 
 /** What the window learns of a step once it has been read. */
-export interface FoldVideoStepFound extends Pick<FoldVideoStep, 'folds'> {
+export interface FoldVideoStepFound extends Pick<FoldVideoStep, 'folds' | 'apart'> {
   /** Why its paper jumps, when any of its folds does. */
   cut: FoldCutReason | null;
+  /**
+   * Whether it was made out how its paper gets to the next picture, for a step
+   * from or to a picture drawn from a crease pattern, which nobody folded in
+   * Fold. Left out for any other.
+   */
+  recognised?: boolean;
 }
 
 /**

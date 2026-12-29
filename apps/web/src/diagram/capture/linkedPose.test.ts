@@ -22,6 +22,7 @@ import {
 } from '../document/diagramDocument';
 import type { OristudioCpFold3dGivenOrder } from '../../engine/oristudioCpTypes';
 import type { LayerOrderResolution } from '../../layer-order/host/hostEngineGateway';
+import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderApplied, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import {
   cpDocument,
@@ -38,15 +39,22 @@ import {
   twoSquaresIndex,
 } from './capture.fixtures';
 import { chooseStepCreases } from './captureCreases';
-import { captureModel, capturedSpreadFailed, type CpCaptureRuntime } from './captureFolded';
+import {
+  captureModel,
+  capturedSpreadFailed,
+  type CpCaptureRuntime,
+  type SimulateShape,
+} from './captureFolded';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
-import { stepLayerOrderOf } from './captureLayerOrder';
+import { LayerOrderNotShownError, stepLayerOrderOf } from './captureLayerOrder';
 import {
   CaptureSessionClosedError,
   createCaptureSession,
   type CaptureSessionDeps,
+  type HeldLayerOrder,
 } from './captureSession';
 import { poseLinkedStep, type LinkedPoseRequest } from './linkedPose';
+import { foldedOrderOfScene } from './stepFoldedOrder';
 
 const folded3dStoredScene = vi.hoisted(() => ({ folded3dFigureScene: vi.fn() }));
 vi.mock('../../cp-workspace/folded/folded3dStoredScene', async (importOriginal) => ({
@@ -559,6 +567,161 @@ describe('showing it simulated (D19)', () => {
       { verb: 'show-simulated' }
     );
     expect(result).toEqual({ status: 'unavailable' });
+  });
+
+  describe('its Folded layer order (simulated-folded-order.md)', () => {
+    const view = { yaw: 1, pitch: -0.5, zoom: 2 };
+    const off = { mode: 'simulated' as const, foldPercent: 40, view };
+    const on = { ...off, foldedOrder: true as const };
+    const still = async () => sheetWithCrease();
+    const save = { verb: 'simulate' as const, foldPercent: 60, view, still };
+
+    /** The render a step shown as `shown` is left with. */
+    async function renderAfter(
+      shown: DiagramCpRender,
+      request: LinkedPoseRequest,
+      remembered?: DiagramCpSource['remembered']
+    ) {
+      const document = cpDocument();
+      const result = await poseLinkedStep(
+        sessionWith().session,
+        {
+          document,
+          creases: creasesOf(document),
+          startingFace: 1,
+          render: shown,
+          remembered,
+          style: DEFAULT_DIAGRAM_STYLE,
+          simulateFlat: still,
+        },
+        request
+      );
+      return result.status === 'posed' ? result.render : result.status;
+    }
+
+    it.each([
+      ['on', on],
+      ['off', off],
+    ])(
+      'stays %s where nothing says: Reset, back to Simulated, a save that leaves it out',
+      async (_label, own) => {
+        expect(await renderAfter(own, { verb: 'reset' })).toStrictEqual({
+          ...own,
+          foldPercent: 0,
+          view: DEFAULT_SIMULATED_VIEW,
+        });
+        expect(await renderAfter(CP, { verb: 'show-simulated' }, { simulated: own })).toStrictEqual(
+          { ...own, foldPercent: 0 }
+        );
+        expect(await renderAfter(own, save)).toStrictEqual({ ...own, foldPercent: 60 });
+      }
+    );
+
+    describe('given another step’s view with no simulator open', () => {
+      const shape = {
+        sheet: 'sk1:sheet',
+        state: encodeSimulatorShapeState(new Float32Array([0.5, 0, -0.25, 1.5]))!,
+        settled: true,
+      };
+      const applied: LinkedPoseRequest = {
+        verb: 'apply-view',
+        view: { ...off, view: { yaw: 0.2, pitch: 0.4, zoom: 1 } },
+      };
+      /** A step shown `render` given the view, with the order its picture was drawn in. */
+      async function givenView(
+        render: DiagramCpRender,
+        { layerOrder = null }: { layerOrder?: HeldLayerOrder | null } = {}
+      ) {
+        const { session, runtime, held } = sessionWith(
+          fakeCaptureRuntime({ paperScene: vi.fn(async () => halfFoldOnSheetKernelScene()) })
+        );
+        const document = cpDocument();
+        const simulateShape = vi.fn<SimulateShape>(still);
+        const remembered = { folded: { ...FLAT, foldCase: 2 } as DiagramCpRender };
+        const posing = poseLinkedStep(
+          session,
+          {
+            document,
+            creases: creasesOf(document),
+            startingFace: 1,
+            render,
+            remembered,
+            style: DEFAULT_DIAGRAM_STYLE,
+            simulateShape,
+            layerOrder,
+          },
+          applied
+        );
+        return { posing, runtime, held, simulateShape };
+      }
+
+      it('is the one its finished fold has, which it lets go of, and stays with the step', async () => {
+        const { posing, runtime, held, simulateShape } = await givenView({ ...on, shape });
+        const posed = await posing;
+        expect(posed.status === 'posed' && posed.render).toStrictEqual({
+          ...on,
+          shape,
+          view: { yaw: 0.2, pitch: 0.4, zoom: 2 },
+        });
+        expect(simulateShape.mock.calls.map((call) => call[4])).toEqual([
+          foldedOrderOfScene(halfFoldOnSheetKernelScene()),
+        ]);
+        // As its flat pose was left: the kernel's second.
+        expect(runtime.foldToCase).toHaveBeenCalledWith(7, 2);
+        expect(held.get(7)).toBe(0);
+      });
+
+      it('is depth’s with the setting off, folding nothing', async () => {
+        const { posing, runtime, simulateShape } = await givenView({ ...off, shape });
+        expect(await posing).toMatchObject({
+          status: 'posed',
+          render: { ...off, shape, view: {} },
+        });
+        expect(simulateShape.mock.calls.map((call) => call[4])).toEqual([null]);
+        expect(runtime.fold).not.toHaveBeenCalled();
+      });
+
+      it('leaves on the step’s record what drawing in it found, not what stopped it before', async () => {
+        const own = (attention?: LayerOrderAttention) =>
+          stepLayerOrderJson({ ...STEP_LAYER_ORDER, ...(attention ? { attention } : {}) });
+        const unresolved = { reason: 'unresolved', count: 1 } as const;
+        for (const [kept, found] of [
+          [own({ reason: 'timeout', count: 1 }), undefined],
+          [own(), unresolved],
+        ] as const) {
+          const layerOrder: HeldLayerOrder = {
+            order: stepLayerOrderOf(kept)!,
+            resolve: async (source) =>
+              fakeLayerOrderResolutions.applied(STEP_LAYER_ORDER_IN_SOURCE, source, found),
+          };
+          const { posing } = await givenView({ ...on, shape }, { layerOrder });
+          const posed = await posing;
+          expect(posed.status === 'posed' && posed.layerOrder?.order.json).toBe(own(found));
+        }
+      });
+
+      it('is not drawn past a record that cannot be: the step keeps its picture', async () => {
+        const kept = fakeLayerOrderResolutions.kept('clash', STEP_LAYER_ORDER_IN_SOURCE);
+        const layerOrder = {
+          order: stepLayerOrderOf(stepLayerOrderJson())!,
+          resolve: async () => kept,
+        };
+        const { posing, simulateShape } = await givenView({ ...on, shape }, { layerOrder });
+        await expect(posing).rejects.toBeInstanceOf(LayerOrderNotShownError);
+        expect(simulateShape).not.toHaveBeenCalled();
+      });
+    });
+
+    it('is as the view that drew a save says, whatever the step had', async () => {
+      expect(await renderAfter(off, { ...save, foldedOrder: true })).toStrictEqual({
+        ...on,
+        foldPercent: 60,
+      });
+      expect(await renderAfter(on, { ...save, foldedOrder: false })).toStrictEqual({
+        ...off,
+        foldPercent: 60,
+      });
+    });
   });
 });
 

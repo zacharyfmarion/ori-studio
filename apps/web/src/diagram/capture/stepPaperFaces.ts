@@ -10,7 +10,8 @@
  * that draws that picture again: the link current, and the capture painted as
  * the stored one is with its faces (`paintedAlike`). Anything else changes the
  * picture, which is Refresh's to do ("Refresh step N to anchor the frame to
- * its paper").
+ * its paper"). Whoever changes no picture and only asks how the paper lies
+ * takes the faces of one that shows the same paper (`paperAlike`).
  *
  * The kernel is injected, as `captureStep`'s is: no store here.
  */
@@ -18,13 +19,14 @@ import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import {
+  drawnInPerspective,
   isEditLink,
   isKnownAnnotation,
   isLockedStep,
   type DiagramStep,
   type DiagramStyle,
 } from '../document/diagramDocument';
-import { paintedAlike } from '../pictures/storedScene';
+import { paintedAlike, paperAlike } from '../pictures/storedScene';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { knownCreasesOf } from './captureCreases';
 import { captureStep, type CpCaptureRuntime } from './captureFolded';
@@ -36,14 +38,16 @@ import { keepStepHold } from './stepHold';
  * A flat fold whose stored picture has no faces on the paper: captured before
  * they were kept. Refresh keeps them, so it is offered on such a step even
  * while its picture shows its pattern as it is. A fold kept as its
- * see-through development or as a bitmap has no faces to keep, and a step that
- * owns its pattern was never captured without them.
+ * see-through development or as a bitmap has no faces to keep, nor has one
+ * drawn in perspective, and a step that owns its pattern was never captured
+ * without them.
  */
 export function lacksPaperFaces(step: DiagramStep): boolean {
   return (
     !isLockedStep(step) &&
     isEditLink(step.source) &&
     step.source.render.mode === 'folded-flat' &&
+    !drawnInPerspective(step.source.render) &&
     step.picture?.kind === 'scene' &&
     step.picture.paperFaces === undefined
   );
@@ -118,7 +122,15 @@ export interface StepPaperFacesRequest {
    * Absent, such a step's faces are Refresh's to get.
    */
   resolveLayerOrder?: CaptureLayerOrderResolve;
+  /** Asked only how the paper of the picture lies: the fold may draw other lines on it now. */
+  paperOnly?: boolean;
 }
+
+/** Older steps' faces, folded again from their pattern: each step with its faces, by id, where it could be given them. */
+export type PaperFacesBackfill = (
+  steps: readonly DiagramStep[],
+  signal?: AbortSignal
+) => Promise<ReadonlyMap<string, DiagramStep>>;
 
 /**
  * `step` with its faces on the paper, folded again from its linked pattern
@@ -127,7 +139,16 @@ export interface StepPaperFacesRequest {
  */
 export async function stepWithPaperFaces(
   runtime: CpCaptureRuntime,
-  { step, document, sheets, heldSpots, style, env, resolveLayerOrder }: StepPaperFacesRequest
+  {
+    step,
+    document,
+    sheets,
+    heldSpots,
+    style,
+    env,
+    resolveLayerOrder,
+    paperOnly = false,
+  }: StepPaperFacesRequest
 ): Promise<StepPaperFaces> {
   const { source, picture } = step;
   if (isLockedStep(step) || !isEditLink(source) || source.render.mode !== 'folded-flat')
@@ -168,7 +189,8 @@ export async function stepWithPaperFaces(
   const captured = result.captured.kind === 'picture' ? result.captured.picture : null;
   if (captured?.kind !== 'scene') return { status: 'refresh', why: 'redrawn' };
   const withFaces = { ...picture, paperFaces: captured.paperFaces };
-  if (!paintedAlike(withFaces, captured)) return { status: 'refresh', why: 'redrawn' };
+  const alike = paperOnly ? paperAlike : paintedAlike;
+  if (!alike(withFaces, captured)) return { status: 'refresh', why: 'redrawn' };
   if (captured.paperFaces === undefined) return { status: 'none' };
   return { status: 'faces', step: { ...step, picture: withFaces } };
 }

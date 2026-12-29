@@ -5,7 +5,6 @@ import type {
   OristudioCpFolded3dSnapshot,
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureSnapshot,
-  OristudioCpFoldedRenderSnapshot,
   OristudioCpLineSegment,
 } from '../../engine/oristudioCpTypes';
 import { IDENTITY_FOLDED_PLACEMENT } from '../../engine/oristudioCpTypes';
@@ -85,7 +84,7 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     },
     getOristudioCpFoldedFigureRenderSnapshot: async (handle: number) => {
       if (!arena.live.has(handle)) throw new Error(`no folded figure in slot ${handle}`);
-      return renderSnapshot();
+      return foldedRenderSnapshot();
     },
     setOristudioCpFoldedFigureModel: async (
       handle: number,
@@ -111,13 +110,10 @@ import {
   setFoldedFigureSpreadAsEntry,
 } from '../../cp-workspace/folded/foldedFigureVerbs';
 import { foldedSourceBounds } from '../../cp-workspace/folded/foldedFigureStaleness';
+import { foldedRenderSnapshot } from '../../cp-workspace/folded/foldedRenderSnapshot.fixtures';
 import { endOpenCanvasSessions } from '../../cp-workspace/canvasObjects/canvasSessions';
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
-
-function renderSnapshot(): OristudioCpFoldedRenderSnapshot {
-  return { schema_version: 1, fixture: null, pass: 'paper-front-full', primitives: [] };
-}
 
 function snapshot(): OristudioCpFoldedFigureSnapshot {
   return {
@@ -227,7 +223,7 @@ function folded(id: string): OristudioCpFoldedFigureEntry {
     status: 'ready',
     placement: IDENTITY_FOLDED_PLACEMENT,
     snapshot: snapshot(),
-    renderSnapshot: renderSnapshot(),
+    renderSnapshot: foldedRenderSnapshot(),
     sourceBounds: foldedSourceBounds(LINES),
     sourceFingerprint: null,
     sourceLineIds: [1, 2],

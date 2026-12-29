@@ -101,9 +101,9 @@ export interface PaperSceneInput {
   /** The style the page is painted with, before the surface's policy. */
   style: PaperStyle;
   /**
-   * Mark the pieces no pixel of the page shows, so the painter can drop them.
-   * Only asked for when the page drops them: the hidden test is the expensive
-   * half of building a scene.
+   * Whether the page is drawn without the pieces no pixel of it shows, which the
+   * scene then leaves out or marks for the painter to drop. Only asked for then:
+   * telling which those are is work.
    */
   markHidden: boolean;
   /** The page's background, or null for a transparent one: the ground a mark off the paper is drawn against. */
@@ -184,6 +184,11 @@ export interface PaperExportTarget {
   pins: PaperStyleOverrides | null;
   /** Whether the picture can have buried faces at all: false for a References step, one sheet with nothing under it. */
   buriesFaces: boolean;
+  /**
+   * Whether its scene is exact only without them, as a simulation's is
+   * (`meshToPaperScene`). A PNG, which has none to keep, is then drawn from that one.
+   */
+  exactWithoutBuried?: true;
   /**
    * What its size in mm measures: the unfolded sheet, for a picture that shows
    * it (a step), or the figure across its longer side, for one that does not

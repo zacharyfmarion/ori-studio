@@ -117,6 +117,7 @@ import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDo
 import { createCpImage } from '../../cp-workspace/images/cpImage';
 import {
   cpUserAnchorForLineIds,
+  foldedFigureBox,
   foldedFigureUserBounds,
 } from '../../cp-workspace/adapters/cpFoldedToScene';
 import type { TFunction } from 'i18next';
@@ -142,6 +143,7 @@ import {
 } from '../../cp-workspace/folded/foldedFigureVerbs';
 import { endOpenCanvasSessions } from '../../cp-workspace/canvasObjects/canvasSessions';
 import { solutionFrontierOf } from '../../cp-workspace/folded/foldedSolutionFrontiers';
+import { foldedRenderSnapshot } from '../../cp-workspace/folded/foldedRenderSnapshot.fixtures';
 import {
   FOLDED_FIGURE_LAYER_ORDERS_KEY,
   detachedFoldedFigureLayerOrders,
@@ -1490,34 +1492,6 @@ function folded3dPlaced(handle = 11, verdict?: OristudioCpFold3dVerdict) {
     handle,
     snapshot: folded3dSnapshot(verdict ? { verdict } : {}),
     render: folded3dRenderModelFixture(),
-  };
-}
-
-function foldedRenderSnapshot(): OristudioCpFoldedRenderSnapshot {
-  return {
-    schema_version: 1,
-    fixture: null,
-    pass: 'paper-front-full',
-    primitives: [
-      {
-        sequence: 0,
-        kind: 'fill_path',
-        style: {
-          paint: { kind: 'color', color: { red: 255, green: 255, blue: 50, alpha: 255 } },
-          stroke: { kind: 'basic', width: 1, end_cap: 2, line_join: 0, miter_limit: 10 },
-          antialias: 'off',
-        },
-        geometry: {
-          kind: 'path',
-          commands: [
-            { command: 'move_to', point: { x: 20, y: 20 } },
-            { command: 'line_to', point: { x: 40, y: 20 } },
-            { command: 'line_to', point: { x: 20, y: 40 } },
-            { command: 'close' },
-          ],
-        },
-      },
-    ],
   };
 }
 
@@ -4846,22 +4820,30 @@ describe('workspace store slices', () => {
         useWorkspaceStore.getState().refoldOristudioCpFoldedFigure(figure.id)
       ).resolves.toBe(true);
 
-      const flat = useWorkspaceStore.getState().oristudioCpFoldedFigures[0];
-      expect(flat?.snapshot).not.toBeNull();
+      const flat = useWorkspaceStore.getState().oristudioCpFoldedFigures[0]!;
+      expect(flat.snapshot).not.toBeNull();
       // Both non-null is the state that would leave the UI reading the figure
       // two ways at once.
-      expect(flat?.folded3d ?? null).toBeNull();
+      expect(flat.folded3d ?? null).toBeNull();
+      // The canvas draws a stored 3D picture before a flat one.
+      expect(figure.scene).toBeTruthy();
+      expect(flat.scene ?? null).toBeNull();
+      expect(foldedFigureBox(flat)?.center).toEqual(foldedFigureBox(figure)?.center);
     });
 
-    it('swaps a flat figure to 3D when its creases gain an angle', async () => {
+    /** A figure folded flat, then refolded once its crease has an angle; `landed` is what its flat fold came to. */
+    async function refoldedIn3d(landed: Partial<OristudioCpFoldedFigureSnapshot> = {}) {
       resetStores(seedSnapshot());
       useWorkspaceStore.setState({
         oristudioCpDocument: editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 })]),
         oristudioCpSelection: { ...emptyOristudioCpSelection(), lines: [1] },
       });
+      oristudioCpMocks.foldOristudioCpDocument.mockResolvedValueOnce({
+        handle: 21,
+        snapshot: { ...foldedFigureSnapshot(), ...landed },
+      });
       await expect(useWorkspaceStore.getState().foldOristudioCpDocument()).resolves.toBe(true);
-      const figure = useWorkspaceStore.getState().oristudioCpFoldedFigures[0]!;
-      expect(figure.snapshot).not.toBeNull();
+      const flat = useWorkspaceStore.getState().oristudioCpFoldedFigures[0]!;
 
       useWorkspaceStore.setState({
         oristudioCpDocument: editableCpState([
@@ -4872,14 +4854,28 @@ describe('workspace store slices', () => {
           ),
         ]),
       });
-
       await expect(
-        useWorkspaceStore.getState().refoldOristudioCpFoldedFigure(figure.id)
+        useWorkspaceStore.getState().refoldOristudioCpFoldedFigure(flat.id)
       ).resolves.toBe(true);
+      return { flat, spatial: useWorkspaceStore.getState().oristudioCpFoldedFigures[0]! };
+    }
 
-      const spatial = useWorkspaceStore.getState().oristudioCpFoldedFigures[0];
-      expect(spatial?.folded3d).not.toBeNull();
-      expect(spatial?.snapshot).toBeNull();
+    it('swaps a flat figure to 3D when its creases gain an angle', async () => {
+      const { flat, spatial } = await refoldedIn3d();
+      expect(flat.snapshot).not.toBeNull();
+      expect(spatial.folded3d).not.toBeNull();
+      expect(spatial.snapshot).toBeNull();
+    });
+
+    it('is Paper again in 3D, once its flat fold had no layer order to draw it with', async () => {
+      const { flat, spatial } = await refoldedIn3d({
+        display_style: 'Transparent3',
+        outcome: 'Contradiction',
+        discovered_fold_cases: 0,
+      });
+      expect(flat.displayStyle).toBe('Transparent3');
+      expect(spatial.folded3d).not.toBeNull();
+      expect(spatial.displayStyle).toBe('Paper5');
     });
 
     /**
@@ -5360,9 +5356,9 @@ describe('workspace store slices', () => {
     expect(useWorkspaceStore.getState().oristudioCpError).toContain('same orientation');
   });
 
-  // The subtler half: a fold can *return* having found nothing. A global
-  // flat-foldability contradiction concludes at the transparent development with
-  // no layer ordering, so swapping the result in would blank the figure.
+  // The subtler half: a fold can *return* with faces and an empty picture, as the
+  // kernel answers a style the fold never reached. Landing that would blank the
+  // figure. (Which style a refold asks for: `refoldWithoutLayerOrder.wasm.test.ts`.)
   it('keeps the figure when a refold returns nothing drawable', async () => {
     resetStores(seedSnapshot());
     useWorkspaceStore.setState({
@@ -5377,7 +5373,7 @@ describe('workspace store slices', () => {
 
     oristudioCpMocks.foldOristudioCpDocument.mockResolvedValueOnce({
       handle: 21,
-      snapshot: { ...foldedFigureSnapshot(), wireframe: null, discovered_fold_cases: 0 },
+      snapshot: { ...foldedFigureSnapshot(), discovered_fold_cases: 0 },
     });
     oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce({
       ...foldedRenderSnapshot(),
@@ -5410,7 +5406,7 @@ describe('workspace store slices', () => {
 
     oristudioCpMocks.foldOristudioCpDocument.mockResolvedValueOnce({
       handle: 31,
-      snapshot: { ...foldedFigureSnapshot(), wireframe: null, discovered_fold_cases: 0 },
+      snapshot: { ...foldedFigureSnapshot(), discovered_fold_cases: 0 },
     });
     oristudioCpMocks.getOristudioCpFoldedFigureRenderSnapshot.mockResolvedValueOnce({
       ...foldedRenderSnapshot(),
@@ -13514,6 +13510,7 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       expect(figureNow()).toMatchObject({
         snapshot: { shown_order: 'given' },
         folded3d: null,
+        scene: null,
         layerOrder: held(),
       });
     });
@@ -13571,6 +13568,7 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         handle: 9,
         folded3d: null,
         camera: null,
+        scene: null,
         sourceKind: 'generated-from-current-cp',
         snapshot: { shown_order: 'given' },
         renderSnapshot: CONSTRAINED_PICTURE,

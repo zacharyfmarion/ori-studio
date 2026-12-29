@@ -205,6 +205,7 @@
     "saved": "Exported {{name}}"
   },
   "paperPreset": {
+    "deleted": "Deleted {{name}}",
     "exported": "Exported {{name}}",
     "invalidJson": "That file is not JSON",
     "notAPreset": "That file is not a paper style: it needs a name and a style"

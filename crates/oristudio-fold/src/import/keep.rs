@@ -44,10 +44,11 @@ use oristudio_layer_order::FacePair;
 
 #[cfg(feature = "kernel")]
 use super::ImportedSpatial;
-use super::hold::{Motion, SheetFaces};
+use super::hold::Motion;
 use crate::complete::{FixedKind, FixedPair};
 use crate::pattern::{Crease, CreaseKind, FaceId, Letter, Pattern};
 use crate::reversal::StateRef;
+use crate::sheet_faces::SheetFaces;
 #[cfg(feature = "kernel")]
 use crate::spatial::{Pose, SideOrder};
 use crate::state::Topology;

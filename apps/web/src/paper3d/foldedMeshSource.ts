@@ -3,6 +3,7 @@ import {
   DEFAULT_CREASE_DEPTH_BIAS,
   GlCore,
   MeshRenderer,
+  perspectiveCreaseDepthBias,
   viewDepthAxis,
   type CameraUniforms,
   type RenderSettings,
@@ -372,18 +373,6 @@ function withOwnPlanes(order: SpatialMeshOrder): SpatialMeshOrder {
       origin: [...plane.origin],
     })),
   };
-}
-
-/**
- * `bias`, a crease's lift off its paper (`RenderSettings.creaseDepthBias`), for
- * paper drawn at its true depth: the same distance at the figure's centre.
- * Unconverted it would be about eight times that, and creases tucked inside a
- * fold would show through the paper over them as specks.
- */
-export function perspectiveCreaseDepthBias(bias: number, camera: CameraUniforms): number {
-  const near = camera.camDist * 0.1;
-  const far = camera.camDist + 2 * camera.depthRange;
-  return (bias * camera.depthRange * 2 * far * near) / ((far - near) * camera.camDist ** 2);
 }
 
 /** One `MeshRenderer.render` call of a folded figure's frame. */

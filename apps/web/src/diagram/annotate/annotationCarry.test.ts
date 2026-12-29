@@ -475,6 +475,62 @@ describe('a folded step captured again as it was, though an earlier build stored
   });
 });
 
+describe('a simulated view painted otherwise, its paper and its camera where they were', () => {
+  const VIEW = { yaw: 0.4, pitch: -0.9, zoom: 1.2 };
+  const shape = { sheet: 'sk1:a', state: 'ss1:AAAA', settled: true };
+  const render = { mode: 'simulated', foldPercent: 74, view: VIEW, shape } as const;
+  const MARKS: DiagramAnnotation[] = [ARROW, { id: 'n-1', unknown: { id: 'n-1', kind: 'spiral' } }];
+  // The sheet its crease no longer shows on: not the picture painted as it was.
+  const { items, ...sheet } = JSON.parse(scenePicture().sceneJson) as PaperScene;
+  const sceneJson = JSON.stringify({ ...sheet, items: items.slice(0, -1) });
+  const repainted = (
+    to: DiagramCpRender,
+    from: DiagramCpRender = render,
+    fingerprint = 'fp-1'
+  ): DiagramStep =>
+    setLinkedPicture(annotated(cpStep('step-1', from), MARKS), 'step-1', {
+      source: { ...cpSource(to), fingerprint },
+      picture: { ...scenePicture('scene-repainted'), sceneJson },
+    }).steps[0] as DiagramStep;
+
+  it('keeps its marks where they are, in step, one it cannot read among them', () => {
+    const inOrder = { ...render, foldedOrder: true } as const;
+    for (const step of [
+      // Folded layer order turned on, and off again.
+      repainted(inOrder),
+      repainted(render, inOrder),
+      // Drawn in another light or by another build, or once the solver settled with a face pinned.
+      repainted(render),
+      repainted({ ...render, shape: { ...shape, settled: false, pins: 'sp1:' } }),
+      // The flat sheet, which needs no positions.
+      repainted(
+        { mode: 'simulated', foldPercent: 0, view: VIEW, foldedOrder: true },
+        { mode: 'simulated', foldPercent: 0, view: VIEW }
+      ),
+    ]) {
+      expect(step.annotations).toEqual(MARKS);
+      expect(step.annotatedPictureKey).toBe('scene-repainted');
+      expect(annotationsOutOfStep(step)).toBe(false);
+    }
+  });
+
+  it('leaves them out of step with the paper or the camera anywhere else', () => {
+    const unkept = { mode: 'simulated', foldPercent: 74, view: VIEW } as const;
+    for (const step of [
+      repainted({ ...render, view: { ...VIEW, yaw: 0.5 }, foldedOrder: true }),
+      repainted({ ...render, shape: { ...shape, state: 'ss1:BBBB' }, foldedOrder: true }),
+      repainted(render, unkept),
+      // Folded, and neither step says where to.
+      repainted({ ...unkept, foldedOrder: true }, unkept),
+      // The same positions of other creases.
+      repainted(render, render, 'fp-2'),
+    ]) {
+      expect(step.annotations).toEqual(MARKS);
+      expect(annotationsOutOfStep(step)).toBe(true);
+    }
+  });
+});
+
 /** A scene mirrored side to side about its origin, as a crease pattern turned over is drawn. */
 function mirrored(scene: PaperScene): PaperScene {
   const point = ([x, y]: ScenePoint): ScenePoint => [-x + 0, y];

@@ -3,11 +3,11 @@
  * froze when the dialog opened (`beginExportSnapshot`), and the scenes it
  * builds of it.
  *
- * The scene bakes in the style's light and its widest pen (the hidden test's
- * ink allowance) and the hidden test itself, so those rebuild it — a worker
- * round trip — and every other option only repaints the scene in hand. The
- * Simulate view and an inline window share it: the inline-simulation policy
- * applies the same fields as the simulator's, so one policy draws both.
+ * The scene bakes in the style's light, its widest pen where buried paper is
+ * kept, and whether it is, so those rebuild it — a worker round trip — and every
+ * other option only repaints the scene in hand. The Simulate view and an inline
+ * window share it: the inline-simulation policy applies the same fields as the
+ * simulator's, so one policy draws both.
  */
 import type { PaperExportSurface } from '../analytics';
 import {
@@ -30,6 +30,12 @@ export function simulatorSceneStyleKey(style: PaperStyle): string {
   const { light } = simulatorStyle(style);
   const { enabled, azimuth, elevation } = light;
   return `${enabled}|${azimuth}|${elevation}|${widestPenCssPx(simulatorStyle(style))}${lightStrengthKey(light)}`;
+}
+
+/** The light alone of such a key: a scene that keeps no buried paper is the same whatever the pen. */
+export function simulatorLightKey(sceneStyleKey: string): string {
+  const [enabled, azimuth, elevation, , ...strength] = sceneStyleKey.split('|');
+  return [enabled, azimuth, elevation, ...strength].join('|');
 }
 
 export interface SimulatorExportCapture {
@@ -62,6 +68,7 @@ export function simulatorExportTarget({
     // only is at the very start.
     sizeMeasures: 'figure',
     buriesFaces: true,
+    exactWithoutBuried: true,
     sceneKey: ({ style, markHidden }) => `${simulatorSceneStyleKey(style)}|${markHidden}`,
     buildScene: ({ style, markHidden }) => snapshot.scene({ style, markHidden }),
     paintStyle: simulatorStyle,

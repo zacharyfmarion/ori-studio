@@ -59,6 +59,19 @@ export function foldStateLostError(handle: FoldEngineStateHandle): WasmErrorEnve
   };
 }
 
+/** The code of an error the engine's calls reject with; null for any other. */
+export function foldErrorCode(error: unknown): string | null {
+  return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : null;
+}
+
+/** The engine went away under a call, or a handle outlived it: a replay recovers. */
+export function isFoldEngineLoss(error: unknown): boolean {
+  const code = foldErrorCode(error);
+  return code === 'fold_sequence_client_lost' || code === 'fold_state_lost';
+}
+
 /**
  * A stored value the bridge cannot take, as a refusal of the node that holds
  * it. The port hands the document's paper and steps over unchanged, so an
@@ -72,9 +85,7 @@ async function refusingInvalidInput<T>(
   try {
     return await answer();
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'invalid_input') {
-      return { landed: false, code: 'invalid_input' };
-    }
+    if (foldErrorCode(error) === 'invalid_input') return { landed: false, code: 'invalid_input' };
     throw error;
   }
 }

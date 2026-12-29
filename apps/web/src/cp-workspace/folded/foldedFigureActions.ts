@@ -10,6 +10,7 @@ import type { Hex, PaperStyle, PaperStyleField, PaperStyleValue } from '../../li
 import { PAPER_STYLE_POLICIES, policyApplies } from '../../lib/paper/paperStyleResolve';
 import { flipFoldedState, foldedFigureCycling, foldedFigureModel } from './foldedFigureState';
 import { foldedFigureCapabilities, isFolded3dFigure } from './foldedFigureCapabilities';
+import { foldedFigureStyleBlock } from './foldedFigureDisplayStyle';
 import { foldedAppearanceEnabled, foldedAppearanceVisible } from './foldedFigureAppearance';
 import {
   FOLDED_COLOR_FIELDS,
@@ -100,6 +101,9 @@ export interface FoldedFigureChoiceOption {
   label: string;
   /** Marks the current member of an exclusive set. Always false otherwise. */
   checked: boolean;
+  /** This option alone is held back, `hint` saying why. */
+  disabled?: boolean;
+  hint?: string;
   run: () => void;
 }
 
@@ -470,12 +474,17 @@ export function foldedFigureStyleGroup(
         icon: 'display-style',
         disabled: !ready,
         exclusive: true,
-        options: capabilities.styleChoices.map((value) => ({
-          id: `display-style-${value}`,
-          label: foldedDisplayStyleChoiceLabel(t, value),
-          checked: value === figure.displayStyle,
-          run: () => deps.setDisplayStyle(figure, value),
-        })),
+        options: capabilities.styleChoices.map((value) => {
+          const blocked = foldedFigureStyleBlock(figure, value, t);
+          return {
+            id: `display-style-${value}`,
+            label: foldedDisplayStyleChoiceLabel(t, value),
+            checked: value === figure.displayStyle,
+            disabled: blocked !== null,
+            hint: blocked ?? undefined,
+            run: () => deps.setDisplayStyle(figure, value),
+          };
+        }),
       },
       {
         kind: 'choice',

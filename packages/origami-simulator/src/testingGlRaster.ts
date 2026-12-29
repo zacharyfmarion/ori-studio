@@ -6,19 +6,23 @@
  * draw different frames wherever that state shows.
  *
  * Every fixed-function piece a draw or clear reads takes part, as GL applies
- * it: the framebuffer (a frame per framebuffer), the viewport, the scissor test
- * and box, the stencil test, function, operations and write mask, the depth
- * test, function and mask, the colour mask, blending and its function. Of
- * `MeshRenderer`'s programs: which element buffer a face draw reads and its
- * range, which crease ribbons a crease draw reads, the camera uniforms, the
- * tint, clip and alpha uniforms, and the aux switch.
+ * it: the framebuffer (a frame per framebuffer), the viewport, face culling (of
+ * triangles; a crease draw with it on throws), the scissor test and box, the
+ * stencil test, function, operations and write mask, the depth test, function
+ * and mask, the colour mask, blending and its function. Of `MeshRenderer`'s
+ * programs: which element buffer a face draw reads and its range, which crease
+ * ribbons a crease draw reads, the camera uniforms, the tint, clip and alpha
+ * uniforms, and the aux switch. The shader asks for itself what hides a crease
+ * of simulated paper (`seenPaper.ts`), and that is not modelled: they all show.
  *
- * Each pixel centre shows a label: a face-buffer triangle by `faceLabel`, a
- * mask-copy triangle `m<triangle>`, any other element buffer's triangle (a
- * highlight) `h:<the face-buffer triangle with its vertices, by faceLabel>`,
- * a crease `e<edge>`; a face with `:<r,g,b,mix>` where it is tinted; a blended
- * fragment `blend(<function>)[<fragment>@<alpha>|<what was there>]`; a colour
- * clear `clear(<r,g,b,a>)`; a fragment through a partial colour mask
+ * Each pixel centre shows a label: a triangle of the face buffer by `faceLabel`,
+ * whether a draw has its nodes or, for the order of a fold, its corners, and in a
+ * frame and in what a frame is looked at with alike; a mask-copy triangle `m<triangle>`,
+ * any other element buffer's triangle (a highlight) `h:<the face-buffer
+ * triangle with its vertices, by faceLabel>`, a crease `e<edge>`; a face with
+ * `:<r,g,b,mix>` where it is tinted; a blended fragment
+ * `blend(<function>)[<fragment>@<alpha>|<what was there>]`; a colour clear
+ * `clear(<r,g,b,a>)`; a fragment through a partial colour mask
  * `mask(<mask>)[<fragment>|<what was there>]`.
  *
  * Coverage and depth are the app's spatial frame emulator's
@@ -33,6 +37,7 @@
  * displacement texture is not modelled. Test support only.
  */
 import { EDGE_CODE } from './edgeCodes.js';
+import { alreadyStacked, type FoldedOrder } from './foldedOrder.js';
 import {
   createGlStateMachine,
   GL_ENUMS,
@@ -49,6 +54,8 @@ export interface GlRasterMesh {
   positions: ArrayLike<number>;
   /** The topology the `MeshRenderer` under test was built with. */
   topology: MeshTopology;
+  /** The order it was given, if any (`setFoldedOrder`). */
+  foldedOrder?: FoldedOrder;
   /** A face-buffer triangle's label. Default `t<triangle>`. */
   faceLabel?: (triangle: number) => string;
 }
@@ -147,11 +154,17 @@ export function createGlRaster(
   };
   const { faceIndices, edgeIndices } = mesh.topology;
   const maskIndices = mesh.topology.maskIndices ?? null;
+  const { foldedOrder } = mesh;
+  const stacked =
+    foldedOrder && alreadyStacked(foldedOrder, { positions: mesh.positions, faceIndices });
   const faceLabel = mesh.faceLabel ?? ((triangle: number) => `t${triangle}`);
   const triangleOf = new Map<string, number>();
   for (let t = faceIndices.length / 3 - 1; t >= 0; t -= 1) {
     triangleOf.set(`${faceIndices[3 * t]},${faceIndices[3 * t + 1]},${faceIndices[3 * t + 2]}`, t);
   }
+  /** The face-buffer triangle with these vertices, whichever way it turns; -1 for none. */
+  const triangleWith = ([a, b, c]: readonly number[]): number =>
+    triangleOf.get(`${a},${b},${c}`) ?? triangleOf.get(`${a},${c},${b}`) ?? -1;
   // Each ribbon of the crease buffer's source edge, as `MeshRenderer` lays them out.
   const { vertexStart } = buildEdgeQuads(mesh.topology);
   const ribbonEdge: number[] = [];
@@ -279,18 +292,47 @@ export function createGlRaster(
     Math.min(H - 1, Math.ceil(Math.max(...ys) + pad)),
   ];
 
-  function drawFaces(draw: GlDraw) {
-    if (draw.mode !== GL_ENUMS.TRIANGLES) fail(`face draw mode ${draw.mode}`);
+  /** The vertices a face draw reads, the label each triangle of them has, and whether it is drawn at all. */
+  function trianglesOf(draw: GlDraw): {
+    data: ArrayLike<number>;
+    label: (k: number) => string;
+    drawn?: (k: number) => boolean;
+  } {
+    // Paper in the order of a fold has corners, by their place in the face buffer, and so does
+    // a look at a frame's paper, if need be with no element buffer. Every other face draw has nodes.
+    const byCorner = draw.uniforms.has('u_triangles') && draw.uniforms.get('u_byCorner')?.[0] !== 0;
+    if (byCorner && draw.call === 'drawArrays') {
+      return { data: faceIndices, label: (k) => faceLabel(k / 3) };
+    }
     const elements = draw.elements ?? fail('a face draw with no element buffer');
     const data = elements.data ?? fail('a face draw from an empty element buffer');
+    if (byCorner) {
+      const triangle = (k: number) => Math.floor(data[k]! / 3);
+      return {
+        data: data.map((corner) => faceIndices[corner]!),
+        label: (k) => faceLabel(triangle(k)),
+        drawn: (k) => covers(triangle(k), draw.uniforms.get('u_covered')?.[0]),
+      };
+    }
+    const { source } = elements.buffer;
+    if (source === faceIndices) return { data, label: (k) => faceLabel(k / 3) };
+    if (maskIndices && source === maskIndices) return { data, label: (k) => `m${k / 3}` };
+    return { data, label: (k) => `h:${faceLabel(triangleWith(data.slice(k, k + 3)))}` };
+  }
+
+  /** Whether a triangle is drawn as cover of a layer, or for itself (`u_covered`, `COVER_GLSL`). */
+  function covers(triangle: number, covered: unknown = 0): boolean {
+    if (typeof covered !== 'number' || covered === 0) return true;
+    if (!foldedOrder || !stacked) return fail('paper drawn as cover with no order');
+    const [over, under] = [foldedOrder.faces[triangle]!, Math.abs(covered) - 1];
+    return covered > 0 ? stacked(over, under) : stacked(under, over);
+  }
+
+  function drawFaces(draw: GlDraw) {
+    if (draw.mode !== GL_ENUMS.TRIANGLES) fail(`face draw mode ${draw.mode}`);
+    const { data, label: labelOf, drawn = () => true } = trianglesOf(draw);
     if (draw.first + draw.count > data.length)
       fail('a face draw past the end of its element buffer');
-    const kind =
-      elements.buffer.source === faceIndices
-        ? 'face'
-        : maskIndices && elements.buffer.source === maskIndices
-          ? 'mask'
-          : 'other';
     const frame = frameOf(draw.state.framebuffer);
     const placed = place(draw);
     const { x: vx, y: vy, depth: vd, w: vw } = placed;
@@ -307,18 +349,16 @@ export function createGlRaster(
     const alpha = scalar('u_alpha');
     const positions = mesh.positions;
     for (let k = draw.first; k + 3 <= draw.first + draw.count; k += 3) {
+      if (!drawn(k)) continue;
       const a = data[k]!;
       const b = data[k + 1]!;
       const c = data[k + 2]!;
-      const t = k / 3;
-      const name =
-        kind === 'face'
-          ? faceLabel(t)
-          : kind === 'mask'
-            ? `m${t}`
-            : `h:${faceLabel(triangleOf.get(`${a},${b},${c}`) ?? -1)}`;
+      const name = labelOf(k);
       const area = (vx[b]! - vx[a]!) * (vy[c]! - vy[a]!) - (vy[b]! - vy[a]!) * (vx[c]! - vx[a]!);
       if (area === 0) continue;
+      // Rows run down the frame, so what turns counterclockwise on it has a negative area.
+      const facing = area < 0 ? GL_ENUMS.FRONT : GL_ENUMS.BACK;
+      if (draw.state.cullFace && draw.state.cullFaceMode === facing) continue;
       const [x0, x1, y0, y1] = box([vx[a]!, vx[b]!, vx[c]!], [vy[a]!, vy[b]!, vy[c]!], 0.5);
       for (let y = y0!; y <= y1!; y += 1)
         for (let x = x0!; x <= x1!; x += 1) {
@@ -358,6 +398,7 @@ export function createGlRaster(
 
   function drawCreases(draw: GlDraw) {
     if (draw.mode !== GL_ENUMS.TRIANGLES) fail(`crease draw mode ${draw.mode}`);
+    if (draw.state.cullFace) fail('a crease draw with culling on');
     if (draw.first % EDGE_QUAD_VERTICES !== 0 || draw.count % EDGE_QUAD_VERTICES !== 0) {
       fail('a crease draw that is not whole ribbons');
     }
@@ -371,6 +412,9 @@ export function createGlRaster(
     const { x: vx, y: vy, depth: vd } = place(draw);
     const showAux = ((draw.uniforms.get('u_showAux')?.[0] as number | undefined) ?? 0) > 0.5;
     const alphas = (draw.uniforms.get('u_creaseAlpha') as number[] | undefined) ?? [];
+    // On simulated paper they are drawn in front of all of it.
+    const simulated = draw.vertexArray.enabled.has(draw.program.attributes.get('a_own') ?? -1);
+    const nearer = simulated ? 1e6 : 1e-4;
     for (let v = draw.first; v < draw.first + draw.count; v += EDGE_QUAD_VERTICES) {
       const edge =
         ribbonEdge[v / EDGE_QUAD_VERTICES] ??
@@ -400,7 +444,7 @@ export function createGlRaster(
             frame,
             draw.state,
             y * W + x,
-            vd[a]! + t * (vd[b]! - vd[a]!) - 1e-4,
+            vd[a]! + t * (vd[b]! - vd[a]!) - nearer,
             `e${edge}`,
             alpha
           );
@@ -430,7 +474,9 @@ export function createGlRaster(
   const machine = createGlStateMachine({
     width: W,
     height: H,
-    onDraw: (draw) => (draw.call === 'drawElements' ? drawFaces(draw) : drawCreases(draw)),
+    // Only the crease program has kinds of crease.
+    onDraw: (draw) =>
+      draw.program.attributes.has('a_assignment') ? drawCreases(draw) : drawFaces(draw),
     onClear,
   });
   return { ...machine, frame: (framebuffer = null) => frameOf(framebuffer) };

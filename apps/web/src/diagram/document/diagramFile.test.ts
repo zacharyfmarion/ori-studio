@@ -5230,6 +5230,11 @@ describe('linked steps in the file', () => {
       (source: WrittenSource) => (source.render.foldPercent = 120),
     ],
     [
+      'a field beside Folded layer order that it has no name for',
+      5,
+      (source: WrittenSource) => Object.assign(source.render, { foldedOrder: true, lift: 0.1 }),
+    ],
+    [
       'a remembered render with a field it has no name for',
       1,
       (source: WrittenSource) => {
@@ -5408,6 +5413,57 @@ describe('linked steps in the file', () => {
       expect(opened && bitsOf(opened.pins)).toEqual(bitsOf(pins));
       expect(throughJson(writeDiagram(read.document))).toEqual(written);
     });
+  });
+
+  describe('a simulated step’s Folded layer order (simulated-folded-order.md)', () => {
+    const render = {
+      mode: 'simulated' as const,
+      foldPercent: 40.5,
+      view: { yaw: 0.8, pitch: -0.9, zoom: 1.4 },
+    };
+    const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAPwAAgL8=', settled: false };
+    const inOrder = { ...render, foldedOrder: true as const };
+
+    it('is written only when on, between the camera and the shape, and read back byte for byte', () => {
+      const written = throughJson(writeDiagram(linkedDiagram()));
+      written.steps[6].source.render = { ...inOrder, shape };
+      written.steps[0].source.remembered = { simulated: inOrder };
+      const read = readDiagram(written)!;
+      const steps = stepsIn(read.document);
+      expect(steps.every((step) => step.unknown === undefined)).toBe(true);
+      const sources = steps.map((step) => step.source as DiagramCpSource);
+      expect(sources[6].render).toEqual({ ...inOrder, shape });
+      expect(sources[0].remembered).toEqual({ simulated: inOrder });
+      // Off, as every simulated step was before it: written as nothing.
+      expect(sources[5].render).not.toHaveProperty('foldedOrder');
+      expect(JSON.stringify(throughJson(writeDiagram(read.document)))).toBe(
+        JSON.stringify(written)
+      );
+      // What a capture keeps comes back from the same reader, as it was built.
+      expect(JSON.stringify(storedCpSource(sources[6])?.render)).toBe(
+        JSON.stringify({ ...inOrder, shape })
+      );
+    });
+
+    it.each([
+      ['false', false],
+      ['a word', 'yes'],
+      ['a number', 1],
+      ['null', null],
+    ])(
+      'is off when it reads %s, dropped alone: the step keeps its picture and stays editable',
+      (_label, foldedOrder) => {
+        const written = throughJson(writeDiagram(linkedDiagram()));
+        written.steps[6].source.render = { ...render, foldedOrder, shape };
+        const read = readDiagram(written)!;
+        const step = stepsIn(read.document)[6];
+        expect(step.unknown).toBeUndefined();
+        expect(step.picture).not.toBeNull();
+        expect((step.source as DiagramCpSource).render).toEqual({ ...render, shape });
+        const again = throughJson(writeDiagram(read.document));
+        expect(again.steps[6].source.render).toEqual({ ...render, shape });
+      }
+    );
   });
 
   it('drops a 3D camera that is not one, and the link with it', () => {

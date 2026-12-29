@@ -74,7 +74,7 @@ impl PaperShape {
 }
 
 /// The material face and its visible side when the first pick fixed a plane.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkingPlane {
     pub on: Point,
@@ -88,8 +88,9 @@ pub struct WorkingPlane {
 ///
 /// serde skips a key it does not know, so every op's keys are checked before
 /// it is read ([`crate::keys`]): a field this build does not know is refused,
-/// never dropped.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+/// never dropped. One is written as the document stores it, what it does not
+/// say left out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Op {
     Valley(PlainOp),
@@ -142,6 +143,20 @@ pub enum Op {
 }
 
 impl Op {
+    /// A valley or a mountain fold that lies flat.
+    pub fn folded_flat(along: AlongLine, direction: Direction) -> Op {
+        let op = PlainOp {
+            along,
+            angle: None,
+            on: None,
+            up: None,
+        };
+        match direction {
+            Direction::Valley => Op::Valley(op),
+            Direction::Mountain => Op::Mountain(op),
+        }
+    }
+
     /// The op's `kind`, as the document spells it.
     pub fn kind(&self) -> &'static str {
         match self {
@@ -266,14 +281,14 @@ pub struct Takes {
 
 /// A fold along a line: the document's `FoldAlongLine`, plus the tools'
 /// additions.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AlongLine {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub landing: oristudio_fold::FoldLanding,
     pub line: LineInput,
     /// Valley or mountain as seen in the parent's view: the precrease's.
     /// A valley or mountain op takes its direction from its kind.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<Direction>,
     #[serde(flatten)]
     pub motion: Motion,
@@ -284,7 +299,7 @@ pub struct AlongLine {
 /// "Document and compatibility", D3 to D5), each absent on every fold of
 /// flat paper made before them, which then folds as it always has. Not on
 /// [`AlongLine`], which the precrease, the reverse folds and the sinks share.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlainOp {
     #[serde(flatten)]
     pub along: AlongLine,
@@ -293,18 +308,18 @@ pub struct PlainOp {
     /// (`line` `via: 'crease'`) it is the angle that crease ends at instead,
     /// 180 folded flat and 0 open, which replay resolves to a turn: how a
     /// fold that stands is changed. Absent: a turn of 180.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub angle: Option<f64>,
     /// A sheet point inside the step's reference face (D4): the op's letter
     /// is read on that face's front, and it folds in that face's plane.
     /// Absent: the letter as the viewer sees it, which only a flat parent
     /// has.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<Point>,
     /// Which side of the face at `on` faces the viewer when the fold leaves
     /// the paper flat but off the table, so its frame is re-based onto the
     /// paper that stayed still (D5).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub up: Option<PaperSide>,
 }
 
@@ -343,16 +358,16 @@ impl From<PaperSide> for oristudio_fold::steer::ViewSide {
 /// (`oristudio_fold::State::precrease_chosen`), which only flat paper has:
 /// on a 3D parent it is refused (`crate::spatial::precrease`); without it,
 /// every layer a fold of the seed carries.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PrecreaseOp {
     #[serde(flatten)]
     pub along: AlongLine,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extent: Option<ExtentInput>,
     /// A sheet point inside the reference face (D4, D6).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<Point>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layers: Option<PrecreaseLayers>,
 }
 
@@ -385,7 +400,7 @@ pub enum ExtentInput {
 
 /// A fold along an existing crease, named by a sheet point inside its sheet
 /// segment in the parent (`FoldCreaseOp`).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AlongCrease {
     pub crease: Point,
     pub direction: Direction,
@@ -394,27 +409,72 @@ pub struct AlongCrease {
 }
 
 /// Which side moves, and what goes with it.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Motion {
     /// A sheet point whose image lies on the moving side. The document
     /// stores it when neither the line (an axiom that carries a point) nor
     /// the seed implies the side, and when the step moves the other side
     /// than its axiom implies (Swap): it beats the axiom's side.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving: Option<Point>,
     /// The tools' alternative to `moving` for a model line: a side of it,
     /// relative to its normal as given. Never both.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<Side>,
     pub seed: SeedInput,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub placement: Placement,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub closure: ClosurePolicy,
 }
 
+impl Motion {
+    /// The paper `seed` names, on the side of `moving` when that does not
+    /// say which side it is on.
+    pub fn new(moving: Option<Point>, seed: SeedInput) -> Motion {
+        Motion {
+            moving,
+            side: None,
+            seed,
+            placement: Placement::default(),
+            closure: ClosurePolicy::default(),
+        }
+    }
+}
+
+impl AlongLine {
+    pub fn new(line: LineInput, motion: Motion) -> AlongLine {
+        AlongLine {
+            landing: oristudio_fold::FoldLanding::default(),
+            line,
+            direction: None,
+            motion,
+        }
+    }
+}
+
+impl PrecreaseOp {
+    /// The whole of its line, in every layer its motion takes.
+    pub fn new(along: AlongLine, direction: Direction) -> PrecreaseOp {
+        PrecreaseOp {
+            along: AlongLine {
+                direction: Some(direction),
+                ..along
+            },
+            extent: None,
+            on: None,
+            layers: None,
+        }
+    }
+}
+
+/// Whether a field says what leaving it out does.
+pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
 /// Where the fold line comes from (`FoldLineInput`, D14's line modes).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "via", rename_all = "snake_case")]
 pub enum LineInput {
     /// Through the images of two sheet points.
@@ -494,16 +554,16 @@ impl From<&Seed> for SeedInput {
 /// How far, and which way, a rotate step turns the model (`TurnRotation`):
 /// a part of a turn, or an exact angle — `amount: "degrees"` with its
 /// `degrees`, more than 0 and at most 180, the way `direction` says.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Rotation {
     pub amount: RotationAmount,
     /// The exact angle, in degrees: present with `amount: "degrees"` only.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub degrees: Option<f64>,
     pub direction: RotationDirection,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RotationAmount {
     Eighth,
@@ -513,7 +573,7 @@ pub enum RotationAmount {
     Degrees,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RotationDirection {
     Cw,
@@ -557,7 +617,7 @@ impl Rotation {
 /// and at most 180, so a half turn has one spelling. Its own keys are
 /// checked here, since [`crate::keys`] checks only an op's: a key a newer
 /// build added is refused, never dropped.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Turn3dInput {
     pub front_back: f64,
@@ -584,19 +644,19 @@ impl Turn3dInput {
 /// as `orderJson` stores Import CP's order: the engine's [`WitnessOrder`]);
 /// a closed sink's `pocket`. A stored choice the op cannot use breaks its
 /// step rather than being dropped.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Choices {
     /// The line the axiom's chosen root gave, in the parent's model frame.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<Line>,
     /// The pairs a completion left free, as chosen (`FoldCompletionChoice`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion: Option<WitnessOrder>,
     /// A closed sink's pocket: a sheet point on the face just above it and
     /// on the face just below it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pocket: Option<[Point; 2]>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opening: Option<Vec<StoredOpening>>,
 }
 
@@ -846,7 +906,7 @@ pub enum Fix {
         line: Line,
         side: Side,
         #[serde(skip_serializing_if = "Option::is_none")]
-        step: Option<StoredStep>,
+        step: Option<Box<StoredStep>>,
     },
     /// The same reverse fold, or crimp, of the other kind is valid.
     OtherKind { kind: ReverseKind },
@@ -913,50 +973,17 @@ impl From<EngineFix> for Fix {
     }
 }
 
-/// A step as the document stores it (`FoldStep`'s `op` and `choices`): a
-/// sliver remedy, an axiom fold whose root is its choice.
+/// A step as the document stores it (`FoldStep`'s `op` and `choices`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct StoredStep {
-    pub op: StoredOp,
-    pub choices: StoredChoices,
-}
-
-/// The document's valley, mountain or precrease op along an axiom.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-pub enum StoredOp {
-    Valley(StoredFold),
-    Mountain(StoredFold),
-    Precrease(StoredFold),
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct StoredFold {
-    pub line: StoredLine,
-    /// A precrease's; a valley or mountain is its kind.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub direction: Option<Direction>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub moving: Option<Point>,
-    pub seed: SeedInput,
-}
-
-/// `FoldLineInput`'s axiom form.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "via", rename_all = "snake_case")]
-pub enum StoredLine {
-    Axiom { axiom: u8, inputs: Vec<RefInput> },
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct StoredChoices {
-    pub root: Line,
+    pub op: Op,
+    pub choices: Choices,
 }
 
 impl StoredStep {
     /// The step that folds `fold`, a fold along an axiom (what a sliver
-    /// remedy names), as a precrease or not. None for any other line, and
-    /// for a tuck, which the document cannot store.
+    /// remedy names), as a precrease or not: its root is its choice. None for
+    /// any other line, and for a tuck, which the document cannot store.
     pub fn of(fold: &AnchoredFold, precrease: bool) -> Option<StoredStep> {
         let FoldLine::Axiom { axiom, root } = &fold.line else {
             return None;
@@ -964,23 +991,22 @@ impl StoredStep {
         if fold.placement != Placement::OnTop {
             return None;
         }
-        let stored = |direction| StoredFold {
-            line: StoredLine::Axiom {
-                axiom: axiom.number(),
-                inputs: axiom_inputs(axiom),
-            },
-            direction,
-            moving: fold.toward,
-            seed: SeedInput::from(&fold.seed),
+        let line = LineInput::Axiom {
+            axiom: axiom.number(),
+            inputs: axiom_inputs(axiom),
         };
-        let op = match (precrease, fold.direction) {
-            (true, direction) => StoredOp::Precrease(stored(Some(direction))),
-            (false, Direction::Valley) => StoredOp::Valley(stored(None)),
-            (false, Direction::Mountain) => StoredOp::Mountain(stored(None)),
-        };
+        let motion = Motion::new(fold.toward, SeedInput::from(&fold.seed));
+        let along = AlongLine::new(line, motion);
         Some(StoredStep {
-            op,
-            choices: StoredChoices { root: *root },
+            op: if precrease {
+                Op::Precrease(PrecreaseOp::new(along, fold.direction))
+            } else {
+                Op::folded_flat(along, fold.direction)
+            },
+            choices: Choices {
+                root: Some(*root),
+                ..Choices::default()
+            },
         })
     }
 }
@@ -1372,6 +1398,79 @@ mod tests {
 
     fn choices(value: Value) -> Choices {
         serde_json::from_value(value.clone()).unwrap_or_else(|e| panic!("choices {value}: {e}"))
+    }
+
+    /// What the bridge writes of an op is what the document stores of it: the
+    /// same keys, and none for what it does not say.
+    #[test]
+    fn every_op_is_written_as_it_is_read() {
+        let free = json!({ "via": "free", "through": [[0.5, 0.0], [0.5, 1.0]] });
+        let crease = json!({ "via": "crease", "at": [0.25, 0.75] });
+        let axiom = json!({ "via": "axiom", "axiom": 5, "inputs": [
+            { "kind": "point", "at": [0.0, 0.5] },
+            { "kind": "edge", "a": [0.0, 0.0], "b": [1.0, 0.0] },
+            { "kind": "mark", "at": [0.5, 0.5], "mark": "m1" }
+        ] });
+        let all = json!({ "scope": "all" });
+        let depth = json!({ "scope": "depth", "at": [0.1, 0.5], "layers": 2 });
+        let flaps = json!({ "scope": "flaps", "at": [[0.1, 0.5], [0.2, 0.5]] });
+        let plane = json!({ "on": [0.2, 0.3], "seen": "back" });
+        let one = json!({ "line": crease });
+        let other = json!({ "line": axiom, "root": { "n": [1.0, 0.0], "d": 0.5 } });
+        for op in [
+            json!({ "kind": "valley", "line": free, "moving": [0.1, 0.5], "seed": all }),
+            json!({ "kind": "valley", "line": { "via": "model", "line": { "n": [0.0, 1.0], "d": 0.5 } }, "side": "negative", "seed": all }),
+            json!({ "kind": "mountain", "line": crease, "seed": depth, "angle": 90.0, "on": [0.1, 0.5], "up": "back" }),
+            json!({ "kind": "mountain", "line": axiom, "seed": flaps, "landing": { "kind": "against", "targets": [[0.3, 0.3]] }, "closure": "refuse" }),
+            json!({ "kind": "valley", "line": free, "seed": flaps, "placement": { "placement": "over", "at": [0.3, 0.3] } }),
+            json!({ "kind": "precrease", "line": free, "direction": "valley", "seed": all, "moving": [0.1, 0.5], "on": [0.2, 0.2] }),
+            json!({ "kind": "precrease", "line": free, "direction": "mountain", "seed": flaps, "layers": "chosen", "extent": { "kind": "pinch", "at": { "kind": "point", "at": [0.5, 0.5] }, "length": 0.1 } }),
+            json!({ "kind": "unfold", "crease": [0.5, 0.5], "direction": "valley", "seed": all }),
+            json!({ "kind": "refold", "crease": [0.5, 0.5], "direction": "mountain", "seed": flaps }),
+            json!({ "kind": "turn", "axis": "horizontal" }),
+            json!({ "kind": "rotate", "rotate": { "amount": "quarter", "direction": "cw" } }),
+            json!({ "kind": "rotate", "rotate": { "amount": "degrees", "degrees": 30.0, "direction": "ccw" } }),
+            json!({ "kind": "rotate-3d", "turn": { "frontBack": 10.0, "leftRight": 0.0, "spin": -5.0 } }),
+            json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "edit_folded_figure" }),
+            json!({ "kind": "cp-jump", "cpJson": "{}", "orderJson": "{}", "origin": "cp", "turnDeg": 90.0, "turnedOver": true, "heldAt": [0.25, 0.75], "up": "back", "spatial": true }),
+            json!({ "kind": "adjust-order", "orderJson": "{}" }),
+            json!({ "kind": "collapse", "creases": [{ "a": [0.0, 0.0], "b": [1.0, 1.0], "to": "valley", "angle": 90.0 }], "orderJson": "{}" }),
+            json!({ "kind": "collapse", "creases": [], "newCreases": [{ "a": [0.0, 0.0], "b": [1.0, 1.0], "to": "mountain" }], "newMarks": [{ "a": [0.0, 1.0], "b": [1.0, 0.0], "letter": "valley" }], "heldAt": [0.2, 0.5], "orderJson": "{}" }),
+            json!({ "kind": "inside-reverse", "plane": plane, "line": free, "moving": [0.1, 0.5], "seed": all }),
+            json!({ "kind": "outside-reverse", "line": crease, "seed": depth }),
+            json!({ "kind": "crimp", "plane": plane, "line": free, "second": crease, "crimp": "outside", "seed": flaps }),
+            json!({ "kind": "tuck", "plane": plane, "line": crease, "direction": "valley", "seed": flaps, "target": [0.2, 0.2], "additionalTargets": [[0.3, 0.3]] }),
+            json!({ "kind": "squash", "flap": [0.2, 0.2], "direction": "valley" }),
+            json!({ "kind": "squash", "plane": plane, "flap": [0.2, 0.2], "target": [0.0, 1.0], "direction": "mountain", "hinge": other, "opening": 2 }),
+            json!({ "kind": "petal", "crease": [0.5, 0.5], "petal": [0.2, 0.2], "direction": "valley" }),
+            json!({ "kind": "petal", "plane": plane, "ends": [[0.1, 0.5], [0.9, 0.5]], "petal": [0.2, 0.2], "direction": "mountain" }),
+            json!({ "kind": "rabbit-ear", "plane": plane, "corners": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]], "emergent": [0.0, 1.0], "seed": all, "stayer": [0.1, 0.1], "direction": "valley" }),
+            json!({ "kind": "swivel", "plane": plane, "vertex": [0.5, 0.5], "toward": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]], "emergent": [0.0, 1.0], "seed": flaps, "stayer": [0.1, 0.1], "direction": "valley" }),
+            json!({ "kind": "swivel", "plane": plane, "via": "edge", "edge": [0.5, 0.0], "target": free, "direction": "valley", "pivot": [0.5, 0.5], "seed": all, "ridge": [0.0, 1.0] }),
+            json!({ "kind": "swivel", "via": "edge", "edge": [0.5, 0.0], "target": crease, "direction": "valley", "fold": [0.5, 0.5], "swivel": "inside" }),
+            json!({ "kind": "swivel", "via": "valley-mountain", "valley": one, "mountain": other }),
+            json!({ "kind": "swivel", "plane": plane, "via": "valley-mountain", "valley": one, "mountain": other, "swivel": "inside", "valleyOn": "behind", "otherEnd": { "valley": other, "mountain": one, "valleyOn": "behind" } }),
+            json!({ "kind": "open-sink", "line": free, "moving": [0.1, 0.5], "seed": all }),
+            json!({ "kind": "closed-sink", "plane": plane, "line": crease, "seed": flaps }),
+            json!({ "kind": "unsink", "line": axiom, "seed": depth }),
+        ] {
+            let read =
+                crate::keys::op_from_json(op.clone()).unwrap_or_else(|e| panic!("{op}: {e}"));
+            let written = serde_json::to_value(&read).unwrap_or_else(|e| panic!("{op}: {e}"));
+            assert_eq!(written, op);
+        }
+        for stored in [
+            json!({}),
+            json!({
+                "root": { "n": [1.0, 0.0], "d": 0.5 },
+                "completion": { "faces": [[0.1, 0.1], [0.2, 0.2]], "orders": [[0, 1, 1]] },
+                "pocket": [[0.1, 0.1], [0.2, 0.2]],
+                "opening": [{ "upper": [[0.1, 0.1]] }]
+            }),
+        ] {
+            let written = serde_json::to_value(choices(stored.clone()));
+            assert_eq!(written.ok(), Some(stored));
+        }
     }
 
     #[test]

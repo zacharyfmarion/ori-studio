@@ -11,6 +11,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   cameraUniforms,
+  perspectiveCreaseDepthBias,
   type CameraUniforms,
   type RenderSettings,
 } from '@treemaker/origami-simulator';
@@ -31,7 +32,7 @@ import {
 } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
 import type { Point } from '../../lib/geometry';
 import { folded3dMesh, toSimBasis, type Folded3dMesh } from '../../paper3d/folded3dMesh';
-import { FoldedMeshSource, perspectiveCreaseDepthBias } from '../../paper3d/foldedMeshSource';
+import { FoldedMeshSource } from '../../paper3d/foldedMeshSource';
 import { modelCentroid } from '../../paper3d/folded3dModelReader';
 import { pickSkinsMesh } from '../../paper3d/folded3dSkinsPick';
 import { FOLDED_3D_CREASE_DEPTH_BIAS, folded3dMeshPayload } from '../../paper3d/folded3dWindow';

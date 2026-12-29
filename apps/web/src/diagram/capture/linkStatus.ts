@@ -33,6 +33,7 @@ import {
   isEditLink,
   isLockedStep,
   isPosedSource,
+  ownsPattern,
   type DiagramAsset,
   type DiagramCpScope,
   type DiagramCpSource,
@@ -111,6 +112,16 @@ export function ownedPatternStatus(
     : 'stale';
 }
 
+/** How a step's picture stands against its crease pattern: Edit's, or the one the diagram keeps for it. */
+export function stepPatternStatus(
+  source: DiagramCpSource,
+  { cp, assets }: Pick<DiagramLinkContext, 'cp' | 'assets'>
+): DiagramLinkStatus {
+  return ownsPattern(source)
+    ? ownedPatternStatus(source, assets)
+    : linkStatus(source, cp.document, cp.sheets, cp.heldSpots);
+}
+
 /** Whether two fingerprints say the same; one kept by another rule, or none kept, cannot say they differ. */
 function samePrint(kept: string | undefined, now: string): boolean {
   return kept === undefined || fingerprintRule(kept) !== fingerprintRule(now) || kept === now;
@@ -178,23 +189,37 @@ export function refreshKind(
  * step captured before held faces, once its sheet's spot is picked.
  */
 export function linkStatus(
-  source:
-    | (Pick<DiagramCpSource, 'scope' | 'fingerprint' | 'render'> &
-        Partial<Pick<DiagramCpSource, 'drawnFingerprint' | 'held'>> & { kind?: 'cp' })
-    | DiagramReferencesSource,
+  source: LinkedPatternSource,
   document: OristudioCpDocumentSnapshot | null,
   sheets: CpSheetIndex | null,
   heldSpots: readonly HeldSpotEntry[]
 ): DiagramLinkStatus {
+  const creases = linkedCreases(source, document, sheets, heldSpots);
+  return typeof creases === 'string' ? creases : 'current';
+}
+
+/** As much of a source as says how its link to Edit's pattern stands. */
+type LinkedPatternSource =
+  | (Pick<DiagramCpSource, 'scope' | 'fingerprint' | 'render'> &
+      Partial<Pick<DiagramCpSource, 'drawnFingerprint' | 'held'>> & { kind?: 'cp' })
+  | DiagramReferencesSource;
+
+/** The creases of the sheet a step is linked to, while its link is `current`; else how it stands ({@link linkStatus}). */
+export function linkedCreases(
+  source: LinkedPatternSource,
+  document: OristudioCpDocumentSnapshot | null,
+  sheets: CpSheetIndex | null,
+  heldSpots: readonly HeldSpotEntry[]
+): StepCreases | Exclude<DiagramLinkStatus, 'current'> {
   if (!document) return 'unknown';
   const scope = source.kind === 'references-step' ? sheetScope(source) : source.scope;
   const creases = rememberedCreases(scope, knownCreasesOf(source), document, sheets);
   if (typeof creases === 'string') return creases;
   if (!drawnLinesMatch(creases, source)) return 'stale';
   // A References card is a snapshot of its sheet (D6), and only a fold holds a face.
-  if (source.kind === 'references-step' || !foldsHeld(source.render) || !sheets) return 'current';
+  if (source.kind === 'references-step' || !foldsHeld(source.render) || !sheets) return creases;
   return heldCurrent(source.held, sheetHoldOf(document, sheets, creases, heldSpots))
-    ? 'current'
+    ? creases
     : 'stale';
 }
 

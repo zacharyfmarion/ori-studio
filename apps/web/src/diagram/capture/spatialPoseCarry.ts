@@ -30,6 +30,7 @@ import {
   type Mat3,
 } from '@treemaker/origami-simulator';
 import type { OristudioCpFolded3dRenderModel } from '../../engine/oristudioCpTypes';
+import { extentOf, type PaperPoint } from '../../lib/paperFaceLookup';
 import { turnRotationDegrees, withTurnDirection, type TurnKind } from '../../lib/steps/turn';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import {
@@ -38,7 +39,7 @@ import {
   rotationApart,
   rotationsWithin,
 } from '../../paper3d/rotationFit';
-import { extentOf, paperVote, type PaperPoint, type PaperVoteRule } from './paperVote';
+import { paperVote, type PaperVoteRule } from './paperVote';
 
 /** One face: its outline on the paper, and its frame in the model; null when it cannot be fitted. */
 interface FramedFace {

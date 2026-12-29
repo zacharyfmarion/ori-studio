@@ -120,7 +120,7 @@ describe('SimulatorPanel', () => {
     // canvas follows the shared store setting rather than a local button.
     act(() => {
       const { paperStyle, setPaperStyleField } = useSettingsStore.getState();
-      setPaperStyleField('display', 'light', { ...paperStyle.display.light, enabled: false });
+      setPaperStyleField('light', { ...paperStyle.display.light, enabled: false });
     });
 
     expect(rendered.querySelector('.simulator-canvas')?.getAttribute('data-lighting')).toBeNull();

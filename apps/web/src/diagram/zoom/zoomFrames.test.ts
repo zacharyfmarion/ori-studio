@@ -1604,6 +1604,33 @@ describe('an enlarged 3D or simulated step, with no faces (16g)', () => {
       expect(moved.annotatedPictureKey).toBe('scene-3d');
     }
   });
+
+  it('keeps its frame and its marks in step when a simulated view is painted otherwise', () => {
+    const shape = { sheet: 'sk1:a', state: 'ss1:AAAA', settled: true };
+    const view = { yaw: 0.8, pitch: -0.9, zoom: 1.4 };
+    const render = { mode: 'simulated' as const, foldPercent: 60, view, shape };
+    const frame = { centre: [0.4, 0.5] as PicturePoint, radius: 0.12 };
+    const simulated: DiagramStep = {
+      ...cpStep('step-n', render, scenePicture('scene-simulated')),
+      zoom: { from: 'area-gone', shape: 'circle', frame },
+      annotations: [{ id: 'mark', kind: 'valley-line', from: [0.2, 0.3], to: [0.8, 0.3] }],
+      annotatedPictureKey: 'scene-simulated',
+    };
+    const source = {
+      ...(simulated.source as DiagramCpSource),
+      render: { ...render, foldedOrder: true as const },
+    };
+    const inOrder = step(
+      setLinkedPicture(
+        insertSteps(createDiagram({ title: 'Simulated' }), [simulated], 0),
+        'step-n',
+        { source, picture: scenePicture('scene-in-order') }
+      )
+    );
+    expect(inOrder.zoom!.frame).toBe(frame);
+    expect(inOrder.annotations).toBe(simulated.annotations);
+    expect(inOrder.annotatedPictureKey).toBe('scene-in-order');
+  });
 });
 
 describe('an enlarged step captured before its picture kept its faces (review of 16g)', () => {

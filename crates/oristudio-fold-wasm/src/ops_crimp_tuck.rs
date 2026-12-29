@@ -119,9 +119,9 @@ pub(crate) fn within_ms(budget_ms: f64) -> CompletionLimits {
 }
 
 /// A crimp (`FoldCrimpOp`).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CrimpOp {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
     /// ℓ1, the line nearer the body.
     pub line: LineInput,
@@ -130,10 +130,10 @@ pub struct CrimpOp {
     /// Inside or outside, on both lines.
     pub crimp: ReverseKind,
     /// A sheet point on ℓ1's tip side, when the seed does not name one.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving: Option<Point>,
     /// The tools' alternative to `moving` for a model line.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<Side>,
     /// What the tip grows from.
     pub seed: SeedInput,
@@ -153,20 +153,24 @@ impl CrimpOp {
 }
 
 /// A tuck (`FoldTuckOp`): valley under its target, mountain over it.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TuckOp {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
     pub line: LineInput,
     pub direction: Direction,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving: Option<Point>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<Side>,
     pub seed: SeedInput,
     /// A sheet point inside the layer the block lands against.
     pub target: Point,
-    #[serde(default, rename = "additionalTargets")]
+    #[serde(
+        default,
+        rename = "additionalTargets",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub additional_targets: Vec<Point>,
 }
 

@@ -126,10 +126,11 @@ use super::swivel::{
 use super::swivel_hinge_end::HingeEnd;
 use super::vertex::{VertexChoices, VertexOutcome, angle_between, cross, rotate, unit};
 use crate::fold::Within;
+use crate::landmarks::distance_to_segment;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::{
     ActionKind, CompletionLimits, CreaseKind, Direction, FaceId, FoldActionGeometry, FoldAnalysis,
-    FoldRefusal, Landmarks, Letter, Refused, Side, Snap, State,
+    FoldRefusal, Letter, Refused, SegmentLandmark, Side, Snap, State,
 };
 use oristudio_geometry::{Line, convex};
 use serde::{Deserialize, Serialize};
@@ -275,16 +276,21 @@ const SEEN_SLACK: f64 = MIN_FEATURE / 2.0;
 /// line), are all returned, the one the swivel can fold picked by
 /// [`SwivelValleyMountain::reading`], never one silently.
 pub(super) fn folds_at(state: &State, v: Point) -> Vec<Point> {
-    let landmarks = state.landmarks(&[]);
-    let seen = seen_fold_within(&landmarks, v, |_| TOL, true);
+    let bends = bends_at(state, v);
+    let seen = seen_fold_within(&bends, v, |_| TOL, true);
     if !seen.is_empty() {
         return seen;
     }
-    let near = seen_fold_within(&landmarks, v, |length| SEEN_SLACK / length, true);
+    let near = seen_fold_within(&bends, v, |length| SEEN_SLACK / length, true);
     if !near.is_empty() {
         return near;
     }
-    seen_fold_within(&landmarks, v, |_| TOL, false)
+    seen_fold_within(&bends, v, |_| TOL, false)
+}
+
+/// The folded edges that pass through the model point `v`, or end there.
+fn bends_at(state: &State, v: Point) -> Vec<SegmentLandmark> {
+    state.bends(|[a, b]| distance_to_segment(v, a, b) <= 2.0 * TOL)
 }
 
 /// Whether the folded edge through the sheet point `fold` ends at the model
@@ -340,8 +346,7 @@ pub(super) fn folds_through(state: &State, v: Point) -> Vec<Point> {
     if !seen.is_empty() {
         return seen;
     }
-    let landmarks = state.landmarks(&[]);
-    seen_fold_within(&landmarks, v, |_| TOL, false)
+    seen_fold_within(&bends_at(state, v), v, |_| TOL, false)
         .into_iter()
         .filter(through)
         .collect()
@@ -352,13 +357,10 @@ pub(super) fn folds_through(state: &State, v: Point) -> Vec<Point> {
 /// a sheet point inside its bend segment that ends at `v`, those in view
 /// there first, else the hidden ones.
 pub(super) fn folds_ending(state: &State, v: Point) -> Vec<Point> {
-    let landmarks = state.landmarks(&[]);
+    let bends = bends_at(state, v);
     let ending = |visible: bool| {
         let mut folds: Vec<(Point, Vec<usize>)> = Vec::new();
-        for edge in &landmarks.segments {
-            if edge.kind != crate::SegmentKind::Bend {
-                continue;
-            }
+        for edge in &bends {
             let [a, b] = edge.at;
             let length = distance(a, b);
             let Some(t) = [(0.0, a), (1.0, b)]
@@ -400,12 +402,10 @@ pub(super) fn folds_ending(state: &State, v: Point) -> Vec<Point> {
 /// each point it crosses a bend segment at, inside it or at one of its ends,
 /// once. A segment along the line meets it nowhere.
 fn meetings_along(state: &State, line: &Line) -> Vec<Point> {
-    let landmarks = state.landmarks(&[]);
+    let side = |p| line.signed_distance(p);
+    let meets = |[a, b]: [Point; 2]| side(a).min(side(b)) <= TOL && side(a).max(side(b)) >= -TOL;
     let mut points: Vec<Point> = Vec::new();
-    for edge in &landmarks.segments {
-        if edge.kind != crate::SegmentKind::Bend {
-            continue;
-        }
+    for edge in &state.bends(meets) {
         let [a, b] = edge.at;
         let (da, db) = (line.signed_distance(a), line.signed_distance(b));
         let at = if da.abs() <= TOL && db.abs() <= TOL {
@@ -435,16 +435,13 @@ fn distance(p: Point, q: Point) -> f64 {
 /// as a fraction of the edge's length, or any part when `visible` is false:
 /// the folded edges' sheet points, one per paper they name.
 fn seen_fold_within(
-    landmarks: &Landmarks,
+    bends: &[SegmentLandmark],
     v: Point,
     slack: impl Fn(f64) -> f64,
     visible: bool,
 ) -> Vec<Point> {
     let mut folds: Vec<Point> = Vec::new();
-    for edge in &landmarks.segments {
-        if edge.kind != crate::SegmentKind::Bend {
-            continue;
-        }
+    for edge in bends {
         let [a, b] = edge.at;
         let d = sub(b, a);
         let len2 = dot(d, d);
@@ -910,9 +907,8 @@ pub(super) fn nested(state: &State, built: &Built) -> Vec<Built> {
         flat_region(state, built.front),
         flat_region(state, built.behind),
     ];
-    let landmarks = state.landmarks(&[]);
     let mut found: Vec<(usize, Built)> = Vec::new();
-    for fold in seen_fold_within(&landmarks, v, |_| TOL, false) {
+    for fold in seen_fold_within(&bends_at(state, v), v, |_| TOL, false) {
         let Some((k, support)) = fold_support(state, fold) else {
             continue;
         };

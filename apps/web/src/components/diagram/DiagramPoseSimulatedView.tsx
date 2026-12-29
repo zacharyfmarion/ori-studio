@@ -88,6 +88,8 @@ export function DiagramPoseSimulatedView({
   annotations,
   onSave,
   wantsSave,
+  readFoldedOrder,
+  foldKey,
   registerLiveView,
   turnModel = false,
   fallback,
@@ -108,6 +110,10 @@ export function DiagramPoseSimulatedView({
   onSave: DiagramLinkedPose['simulate'];
   /** Whether a save would commit anything, `untouched` the view still the step's own positions. */
   wantsSave: (untouched: boolean) => boolean;
+  /** The layers of its finished fold, which it is drawn in the order of while the step's setting is on. */
+  readFoldedOrder?: DiagramLinkedPose['foldedOrder'];
+  /** Which finished fold that is (`finishedFoldKey`). */
+  foldKey?: string;
   registerLiveView?: (view: SimulatorViewHandle) => () => void;
   /** Turn Model is on, and the step's pose can change: its rings on the model. */
   turnModel?: boolean;
@@ -132,6 +138,8 @@ export function DiagramPoseSimulatedView({
     render,
     onSave,
     wantsSave,
+    readFoldedOrder,
+    foldKey,
     turnModel,
   });
   // Its folds in the edge pen, as the step's picture paints them.

@@ -32,6 +32,7 @@ import { DiagramPoseTurnFields } from './DiagramPoseTurnFields';
 import { DiagramWayRow } from './DiagramWayChooser';
 import type { ControlVerb } from '../../lib/controlVerb';
 import { FieldRow, SegmentedRow } from '../ui/fieldRows';
+import { DiagramFoldedOrderRow } from './DiagramFoldedOrderRow';
 import { DiagramStepLight } from './DiagramStepLight';
 import { DiagramStepRotationRow } from './DiagramStepRotationRow';
 import styles from './DiagramStepPose.module.css';
@@ -69,7 +70,10 @@ interface SideChoice {
  *   (`DiagramStepLight`; `implementation-plans/diagram-step-light.md`, D6).
  * - **A linked pattern's Simulated picture:** Copy view from, as its other
  *   pictures have
- *   (`implementation-plans/diagram-simulated-copy-view-and-turn-model.md`),
+ *   (`implementation-plans/diagram-simulated-copy-view-and-turn-model.md`);
+ *   whether its layers are drawn in the finished fold's order, and Edit… for
+ *   that order in the Layer order dialog
+ *   (`DiagramFoldedOrderRow`; `implementation-plans/simulated-folded-order.md`);
  *   and what the simulator's hands left on it, as a line to read — "Pinned: 3
  *   faces · Pulled by hand" — which says why Reset or Show as would change
  *   more than the camera (`implementation-plans/diagram-pose-simulator-tools.md`,
@@ -96,7 +100,7 @@ export function DiagramStepPose({
   step: DiagramStep;
   /** An upload's or a References step's pose verbs (`useDiagramPoseActions`). */
   actions: readonly DiagramPoseAction[];
-  /** A folded linked step's way into the Layer order dialog, and its note (`useDiagramStepLayerOrder`). */
+  /** A linked step's way into the Layer order dialog, and its note (`useDiagramStepLayerOrder`). */
   layerOrder?: DiagramStepLayerOrderRow | null;
   /** A flat linked step's held face: Auto or Picked, Pick and Reset (`useDiagramStepHeldFace`). */
   heldFace?: DiagramStepHeldFaceRow | null;
@@ -261,6 +265,11 @@ export function DiagramStepPose({
     return section(
       <>
         {copyViewRow(render, false)}
+        <DiagramFoldedOrderRow
+          stepId={step.id}
+          stored={render.foldedOrder === true}
+          layerOrder={layerOrder}
+        />
         <DiagramStepLight step={step} />
         {hand && (
           <p className={styles.hand} data-simulated-hand="">

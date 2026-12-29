@@ -17,7 +17,7 @@
     "build:web": "npm --workspace @treemaker/web run build",
     "build:desktop": "npm --workspace @treemaker/tauri run build",
     "build:cp-detect-inspector": "npm --workspace @treemaker/cp-detect-architecture-inspector run build",
-    "build:simulator": "npm --workspace @treemaker/origami-simulator run build",
+    "build:simulator": "npm --workspace @treemaker/web run build:simulator",
     "lint:web": "npm --workspace @treemaker/web run lint",
     "test:simulator": "npm --workspace @treemaker/origami-simulator run test",
     "test:layer-spread": "npm --workspace @oristudio/layer-spread run test",

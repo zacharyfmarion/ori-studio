@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
+import { shownInFoldedOrder } from '../capture/simulatedShape';
 import type { DiagramCpRender } from '../document/diagramDocument';
 
 /**
@@ -134,7 +135,8 @@ function entry(
 /**
  * The Step pane's Layer order row's entry and note, for a step shown folded:
  * flat, Edit… after its pager, always there so nothing moves (Entry points);
- * in 3D, Edit… held with its reason on the note line (D13). Null for a step
+ * in 3D, Edit… held with its reason on the note line (D13). For one shown
+ * Simulated in its folded order, what goes beside that switch. Null for a step
  * shown any other way, which has no Layer order row.
  */
 export function buildDiagramStepLayerOrderRow(
@@ -143,7 +145,8 @@ export function buildDiagramStepLayerOrderRow(
 ): DiagramStepLayerOrderRow | null {
   const { t } = deps;
   const { render, record } = state;
-  if (render.mode !== 'folded-flat' && render.mode !== 'folded-3d') return null;
+  if (render.mode !== 'folded-flat' && render.mode !== 'folded-3d' && !shownInFoldedOrder(render))
+    return null;
   const edit = entry(
     state,
     deps,

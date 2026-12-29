@@ -11,7 +11,7 @@
 //! is exactly what upstream stores; only how it is found changes
 //! (PORTING.md, Flat-Folder, "Performance-only divergences").
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::constraints::{TACO_TACO, TACO_TORTILLA, TORTILLA_TORTILLA, TRANSITIVITY};
@@ -167,17 +167,9 @@ impl TacoComponents {
     /// face in the graph, though only their equality is read.
     pub(crate) fn build<'a>(
         faces: usize,
-        taco_tortillas: impl IntoIterator<Item = &'a Faces>,
+        taco_tortillas: impl Iterator<Item = &'a Faces> + Clone,
         dense_limit: usize,
     ) -> TacoComponents {
-        let mut graphs = vec![BTreeMap::<usize, BTreeSet<usize>>::new(); faces];
-        for &[a, b, c, _] in taco_tortillas {
-            let (a, b, c) = (a as usize, b as usize, c as usize);
-            if let Some(graph) = graphs.get_mut(c) {
-                graph.entry(a).or_default().insert(b);
-                graph.entry(b).or_default().insert(a);
-            }
-        }
         // The dense table holds a component in a `u16`. A face's components
         // number fewer than the faces, so that fits up to `u16::MAX` faces;
         // past it the rows hold every component, whatever `dense_limit`
@@ -190,31 +182,52 @@ impl TacoComponents {
         } else {
             TacoComponents::Rows(vec![Vec::new(); faces])
         };
-        for (c, graph) in graphs.iter().enumerate() {
-            let mut component_by_face = BTreeMap::new();
-            let mut component = 0usize;
-            for &face in graph.keys() {
-                if component_by_face.contains_key(&face) {
-                    continue;
-                }
-                component += 1;
-                let mut queue = vec![face];
-                component_by_face.insert(face, component);
-                let mut next = 0usize;
-                while next < queue.len() {
-                    let current = queue[next];
-                    next += 1;
-                    for &neighbor in graph.get(&current).into_iter().flatten() {
-                        if component_by_face.contains_key(&neighbor) {
-                            continue;
-                        }
-                        queue.push(neighbor);
-                        component_by_face.insert(neighbor, component);
+        // The pairs joined in each graph, one graph's after another's.
+        let joined = taco_tortillas
+            .map(|&[a, b, c, _]| [a, b, c].map(|face| face as usize))
+            .filter(|named| named.iter().all(|&face| face < faces));
+        let mut starts = vec![0; faces + 1];
+        for [_, _, c] in joined.clone() {
+            starts[c + 1] += 1;
+        }
+        for c in 0..faces {
+            starts[c + 1] += starts[c];
+        }
+        let mut pairs = vec![[0; 2]; starts[faces]];
+        let mut next = starts.clone();
+        for [a, b, c] in joined {
+            pairs[next[c]] = [a, b];
+            next[c] += 1;
+        }
+        // For the graph at hand: its faces, each one's component, and a lower
+        // face it is joined to, or itself.
+        let mut graph: Vec<usize> = Vec::new();
+        let mut in_graph = vec![false; faces];
+        let mut component = vec![0; faces];
+        let mut lower: Vec<usize> = (0..faces).collect();
+        for c in 0..faces {
+            for &[a, b] in &pairs[starts[c]..starts[c + 1]] {
+                for face in [a, b] {
+                    if !std::mem::replace(&mut in_graph[face], true) {
+                        graph.push(face);
                     }
                 }
+                let [a, b] = [a, b].map(|face| first_joined(&mut lower, face));
+                lower[a.max(b)] = a.min(b);
             }
-            for (face, component) in component_by_face {
-                out.set(c, face, component);
+            graph.sort_unstable();
+            let mut components = 0;
+            for &face in &graph {
+                let first = first_joined(&mut lower, face);
+                if first == face {
+                    components += 1;
+                    component[face] = components;
+                }
+                out.set(c, face, component[first]);
+            }
+            for face in graph.drain(..) {
+                lower[face] = face;
+                in_graph[face] = false;
             }
         }
         out
@@ -233,7 +246,7 @@ impl TacoComponents {
                     *slot = value;
                 }
             }
-            // Set in ascending `f` for each `c` (`build` walks a `BTreeMap`).
+            // Set in ascending `f` for each `c` (`build` sorts each graph).
             TacoComponents::Rows(rows) => {
                 if let (Some(row), Ok(f), Ok(value)) =
                     (rows.get_mut(c), u32::try_from(f), u32::try_from(component))
@@ -267,6 +280,15 @@ impl TacoComponents {
             }
         }
     }
+}
+
+/// The first of the faces that `face` is joined to through `lower`.
+fn first_joined(lower: &mut [usize], mut face: usize) -> usize {
+    while lower[face] != face {
+        lower[face] = lower[lower[face]];
+        face = lower[face];
+    }
+    face
 }
 
 /// Everything the propagation and the search read about the variables:
@@ -605,7 +627,7 @@ mod tests {
         // around face 0, 2–3 is one.
         let tuples: Vec<Faces> = vec![[0, 1, 4, 4], [1, 2, 4, 4], [3, 5, 4, 4], [2, 3, 0, 0]];
         for limit in [usize::MAX, 0] {
-            let cc = TacoComponents::build(6, &tuples, limit);
+            let cc = TacoComponents::build(6, tuples.iter(), limit);
             assert_ne!(cc.get(4, 0), 0);
             assert_eq!(cc.get(4, 0), cc.get(4, 2));
             assert_ne!(cc.get(4, 0), cc.get(4, 3));
@@ -618,6 +640,50 @@ mod tests {
         }
     }
 
+    /// The numbers are upstream's: its maps walk a graph's faces in ascending
+    /// order and number each component as its first face comes up.
+    #[test]
+    fn components_are_numbered_by_first_face() {
+        let faces = 23;
+        let mut seed = 1u32;
+        let mut draw = || {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 16) % faces as u32
+        };
+        for count in [0, 5, 40, 160] {
+            let tuples: Vec<Faces> = (0..count)
+                .map(|_| [draw(), draw(), draw() % 5, 0])
+                .collect();
+            let built = TacoComponents::build(faces, tuples.iter(), usize::MAX);
+            for c in 0..faces {
+                let around: Vec<&Faces> = tuples.iter().filter(|t| t[2] as usize == c).collect();
+                let mut number = vec![0; faces];
+                let mut components = 0;
+                for first in 0..faces {
+                    let in_graph = around.iter().any(|t| t[..2].contains(&(first as u32)));
+                    if number[first] != 0 || !in_graph {
+                        continue;
+                    }
+                    components += 1;
+                    let mut reached = vec![first];
+                    while let Some(face) = reached.pop() {
+                        number[face] = components;
+                        for &&[a, b, ..] in &around {
+                            for [from, to] in [[a, b], [b, a]].map(|pair| pair.map(|f| f as usize))
+                            {
+                                if from == face && number[to] == 0 {
+                                    reached.push(to);
+                                }
+                            }
+                        }
+                    }
+                }
+                let got: Vec<u32> = (0..faces).map(|f| built.get(c, f)).collect();
+                assert_eq!(got, number, "around {c} of {tuples:?}");
+            }
+        }
+    }
+
     #[test]
     fn a_component_past_u16_is_kept_whatever_the_dense_limit() {
         // Around face 0, 65,536 separate tacos: the last one's component is
@@ -627,7 +693,7 @@ mod tests {
             .map(|k| [2 * k + 1, 2 * k + 2, 0, 0])
             .collect();
         let faces = 2 * tacos + 1;
-        let cc = TacoComponents::build(faces, &tuples, usize::MAX);
+        let cc = TacoComponents::build(faces, tuples.iter(), usize::MAX);
         assert!(matches!(cc, TacoComponents::Rows(_)));
         let (first, last) = (cc.get(0, 1), cc.get(0, faces - 1));
         assert_eq!(last, 1 << 16);

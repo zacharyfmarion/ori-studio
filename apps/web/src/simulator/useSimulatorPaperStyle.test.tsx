@@ -101,7 +101,7 @@ describe('useSimulatorPaperStyle', () => {
                   : { ...value, color: '#123456', width: value.width + 1 };
         useSettingsStore
           .getState()
-          .setPaperStyleField('display', field, changed as PaperStyleValue<typeof field>);
+          .setPaperStyleField(field, changed as PaperStyleValue<typeof field>);
       }
     });
     tracked.length = 0;
@@ -134,7 +134,7 @@ describe('useSimulatorPaperStyle', () => {
     act(() => root?.render(<Probe source="simulator" />));
     act(() => current().setLighting(false));
     expect(tracked.map((entry) => [entry.event, entry.properties])).toEqual([
-      ['paperStyleChanged', { source: 'simulator', slot: 'display', field: 'light' }],
+      ['paperStyleChanged', { source: 'simulator', field: 'light' }],
     ]);
   });
 });
