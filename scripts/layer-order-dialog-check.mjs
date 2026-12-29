@@ -2931,7 +2931,7 @@ async function hostLookCases(page, url, record) {
   await openFigureInEdit(page, url, { theme: null, file: 'flat-folder/kabuto.fold' });
   const edit = await page.evaluate(async (fields) => {
     const { useSettingsStore } = await import('/src/store/settingsStore.ts');
-    useSettingsStore.getState().setPaperStyleFields('display', fields);
+    useSettingsStore.getState().setPaperStyleFields(fields);
     const store = window.__treemakerWorkspaceStore;
     // Every line, as a selection of the whole pattern folds it.
     const lineIds = Array.from(
@@ -5674,7 +5674,7 @@ async function readyDialog(page) {
  * figure and no entry; Apply on the order it opened on, one figure and one
  * entry, undone; the order the dialog's engine would choose, committed as its
  * Apply is (the real dialog's Apply waits for U10); Settings ▸ Shortcuts
- * listing it Unassigned after Fold estimate, a key bound there and pressed;
+ * listing it on Shift+G after Fold estimate, another key bound there and pressed;
  * and the button held, with why, on creases that fold in 3D.
  */
 function editSelectionCases(theme) {
@@ -5796,27 +5796,24 @@ function editSelectionCases(theme) {
       `[${tag}] undo and redo: the figure goes and comes back on its fold, with its record`
     );
 
-    // Settings ▸ Shortcuts: Unassigned, right after Fold estimate; then a key bound there.
+    // Settings ▸ Shortcuts: on Shift+G, right after Fold estimate; then another key bound there.
     await page.evaluate(async () => {
       const { useSettingsStore } = await import('/src/store/settingsStore.ts');
       useSettingsStore.getState().openSettings('shortcuts');
     });
-    const row = (label) =>
-      page
-        .locator('.settings-shortcuts__row')
-        .filter({ has: page.getByText(label, { exact: true }) });
+    const row = (label) => page.locator(`[data-shortcut-label="${label}"]`);
     const ours = row(FOLD_WITH_LAYER_ORDER);
     await ours.waitFor({ state: 'visible', timeout: 30000 });
     const estimate = row('Fold estimate');
     const order = await page.evaluate(() =>
-      [...document.querySelectorAll('.settings-shortcuts__copy span')].map(
-        (span) => span.textContent
+      [...document.querySelectorAll('[data-shortcut-label]')].map(
+        (row) => row.dataset.shortcutLabel
       )
     );
     if (order[order.indexOf('Fold estimate') + 1] !== FOLD_WITH_LAYER_ORDER)
       throw new Error('not right after Fold estimate');
-    if ((await ours.getByRole('button', { name: 'Unassigned' }).count()) !== 1)
-      throw new Error('not Unassigned');
+    const key = ours.getByRole('button', { name: 'Shift+G', exact: true });
+    if ((await key.count()) !== 1) throw new Error('not on Shift+G');
     await estimate.scrollIntoViewIfNeeded();
     await page.mouse.move(1, 1);
     const rows = async () => {
@@ -5832,8 +5829,8 @@ function editSelectionCases(theme) {
         animations: 'disabled',
       });
     };
-    await record(`selection-${tag}-shortcuts-unassigned`, { rows: await rows() });
-    await ours.getByRole('button', { name: 'Unassigned' }).click();
+    await record(`selection-${tag}-shortcuts-default`, { rows: await rows() });
+    await key.click();
     await page.keyboard.press('Alt+Shift+KeyK');
     const bound = await page.evaluate(async () => {
       const { useShortcutStore } = await import('/src/store/shortcutStore.ts');
@@ -5848,7 +5845,7 @@ function editSelectionCases(theme) {
     });
     await ours.waitFor({ state: 'detached', timeout: 30000 });
     console.log(
-      `[${tag}] Settings: Unassigned after Fold estimate; bound to ${JSON.stringify(bound)}`
+      `[${tag}] Settings: on Shift+G, after Fold estimate; bound to ${JSON.stringify(bound)}`
     );
 
     // The key, on the canvas, with the sheet selected: the dialog opens on it.

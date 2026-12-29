@@ -1,15 +1,16 @@
 /**
  * A straight line over the faces of a step's picture, by the stretch: the
- * stretches of it a ring holds, and the parts of it between the sides of the
- * pieces the picture paints there. What the Line tool's folded paper
- * (`annotate/foldedPaper.ts`) and the lines drawn from the next step
- * (`foldLines/placeFoldLines.ts`) are both cut by.
+ * stretches of it a ring holds, the paper along it on every layer, and the
+ * parts of it between the sides of the pieces the picture paints there. What
+ * the Line tool's folded paper (`annotate/foldedPaper.ts`), the lines drawn
+ * from the next step (`foldLines/placeFoldLines.ts`) and the paper under a
+ * step's own lines (`foldLines/creasesToMake.ts`) are all cut by.
  *
- * Pure but for the memo of the pieces' boxes.
+ * Pure but for the memo of the rings' boxes.
  */
 import type { SceneBounds } from '../../lib/paper/paperScene';
 import type { PicturePoint } from '../annotate/annotationModel';
-import { holds, type StepFaces } from './zoomImprint';
+import { facePlacement, holds, type StepFaces } from './zoomImprint';
 
 type Pt = PicturePoint;
 
@@ -26,7 +27,7 @@ export function ringBounds(ring: readonly Pt[]): SceneBounds {
 }
 
 /** Whether two boxes meet, or come within `by` of each other. */
-export const boundsMeet = (a: SceneBounds, b: SceneBounds, by: number): boolean =>
+const boundsMeet = (a: SceneBounds, b: SceneBounds, by: number): boolean =>
   a.minX <= b.maxX + by && b.minX <= a.maxX + by && a.minY <= b.maxY + by && b.minY <= a.maxY + by;
 
 /**
@@ -68,28 +69,73 @@ export function runsOver(
   return runs;
 }
 
-/** Rings a line is cut at: the pieces a picture paints, or its faces where they lie before its layers are spread. */
-export type CutBy = 'painted' | 'unspread';
-
+/** A ring and the box it lies in. */
 interface BoxedRing {
   ring: readonly Pt[];
   bounds: SceneBounds;
 }
 
-const boxed: Readonly<Record<CutBy, WeakMap<StepFaces, BoxedRing[]>>> = {
-  painted: new WeakMap(),
-  unspread: new WeakMap(),
-};
-
-function ringsToCutBy(faces: StepFaces, by: CutBy): BoxedRing[] {
-  let rings = boxed[by].get(faces);
-  if (!rings) {
-    const all = by === 'painted' ? faces.pieces.map(({ ring }) => ring) : faces.unspread;
-    rings = all.map((ring) => ({ ring, bounds: ringBounds(ring) }));
-    boxed[by].set(faces, rings);
-  }
-  return rings;
+/** A face's ring, on the paper or in the picture. */
+export interface FaceRing extends BoxedRing {
+  face: number;
 }
+
+/** The rings of a picture's faces, by their place among them, but for a face that has none. */
+export const faceRings = (rings: readonly Pt[][]): FaceRing[] =>
+  rings.flatMap((ring, face) =>
+    ring.length < 3 ? [] : [{ face, ring, bounds: ringBounds(ring) }]
+  );
+
+/** The stretches of the segment from `a` to `b`, as shares of it, that lie on faces, by their rings: longer than `rim`, and within it of the ring. */
+export function onRings(
+  rings: readonly FaceRing[],
+  a: Pt,
+  b: Pt,
+  rim: number
+): { face: number; on: readonly [number, number] }[] {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(length > rim)) return [];
+  const way: Pt = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const box = ringBounds([a, b]);
+  return rings.flatMap(({ face, ring, bounds }) => {
+    if (!boundsMeet(bounds, box, rim)) return [];
+    return runsOver(ring, a, way, rim)
+      .map(([start, end]) => [Math.max(0, start / length), Math.min(1, end / length)] as const)
+      .filter(([start, end]) => (end - start) * length > rim)
+      .map((on) => ({ face, on }));
+  });
+}
+
+/** What is read once for a picture's faces, and kept with them. */
+function readOnce<T extends object>(read: (faces: StepFaces) => T): (faces: StepFaces) => T {
+  const known = new WeakMap<StepFaces, T>();
+  return (faces) => {
+    let is = known.get(faces);
+    if (!is) known.set(faces, (is = read(faces)));
+    return is;
+  };
+}
+
+const paintedRings = readOnce(({ pieces }): readonly BoxedRing[] =>
+  pieces.map(({ ring }) => ({ ring, bounds: ringBounds(ring) }))
+);
+const unspreadRings = readOnce(({ unspread }): readonly FaceRing[] => faceRings(unspread));
+
+/**
+ * The paper that lies along the segment from `a` to `b` of the unspread
+ * picture, on each of its layers there, by the ends of each stretch.
+ */
+export function layersAlong(faces: StepFaces, a: Pt, b: Pt): [Pt, Pt][] {
+  const at = (share: number): Pt => [a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1])];
+  const onFaces = onRings(unspreadRings(faces), a, b, faces.epsilon);
+  return onFaces.flatMap(({ face, on: [start, end] }) => {
+    const place = facePlacement(faces, face);
+    return place ? [[place.invert(at(start)), place.invert(at(end))]] : [];
+  });
+}
+
+/** Rings a line is cut at: the pieces a picture paints, or its faces where they lie before its layers are spread. */
+export type CutBy = 'painted' | 'unspread';
 
 /**
  * Where the segment from `from` to `to` crosses a side of the rings it is cut
@@ -101,7 +147,7 @@ export function cutsAlong(faces: StepFaces, from: Pt, to: Pt, by: CutBy, beside 
   const length = Math.hypot(dx, dy);
   const span = ringBounds([from, to]);
   const cuts: number[] = [];
-  for (const { ring, bounds } of ringsToCutBy(faces, by)) {
+  for (const { ring, bounds } of by === 'painted' ? paintedRings(faces) : unspreadRings(faces)) {
     if (!boundsMeet(bounds, span, Math.max(beside, faces.epsilon))) continue;
     for (let i = 0; i < ring.length; i += 1) {
       const a = ring[i]!;

@@ -13,23 +13,35 @@ import type { FoldVideoShot, FoldVideoSize } from './foldVideo';
 /** Layers of a strip, bottom first, each by its columns. */
 type StripLayers = readonly (readonly number[])[];
 
+/** Which of its crease marks a strip has: from one up to another. */
+type StripMarks = readonly [first: number, end: number];
+
+type StripFold = readonly [start: number, goal: number, during?: readonly [number, number]];
+
 export interface FoldedStrip {
   /** Where the lines across the strip are, its two ends included. */
   columns: readonly number[];
   /** Where flat creases run along it, its two sides included. */
   rows?: readonly number[];
-  /** The angle at each line between two columns, at the start and at the goal: degrees, valley positive. */
-  folds: readonly (readonly [start: number, goal: number])[];
+  /**
+   * The angle at each line between two columns, at the start and at the goal:
+   * degrees, valley positive. It turns all the way, or between two parts of it.
+   */
+  folds: readonly StripFold[];
   /** The column that stays on the table, its front up. */
   held?: number;
   /** The layers the strip lies in at each end, from the table up. */
   start: StripLayers;
   goal: StripLayers;
-  /** The planes it lies in on the way, their layers as the first column of each sees them from its front. */
-  moving?: readonly StripLayers[];
-  /** Crease marks, `x0, y0, x1, y1` each, and how many of them the start has. */
+  /**
+   * The planes it lies in on the way, their layers as the first column of each
+   * sees them from its front, and the moment they do from. Every column has a
+   * plane of its own but for what is said here.
+   */
+  moving?: readonly (readonly [from: number, planes: readonly StripLayers[]])[];
+  /** Crease marks, `x0, y0, x1, y1` each, and those it has at its start, on the way and at its goal. */
   marks?: readonly number[];
-  startMarks?: number;
+  has?: readonly [start: StripMarks, moving: StripMarks, goal: StripMarks];
   /** How many moments the motion is given at. */
   moments?: number;
 }
@@ -43,9 +55,13 @@ export function foldedStrip({
   held = 0,
   start,
   goal,
-  moving = folds.concat([[0, 0]]).map((_, c) => [[c]]),
+  moving = [[1, folds.concat([[0, 0]]).map((_, c) => [[c]])]],
   marks = [],
-  startMarks = 0,
+  has: [startMarks, movingMarks, goalMarks] = [
+    [0, 0],
+    [0, 0],
+    [0, 0],
+  ],
   moments = 33,
 }: FoldedStrip): FoldMovingPaper {
   const panelsUp = rows.length - 1;
@@ -59,7 +75,8 @@ export function foldedStrip({
     );
   const stacking = (
     planes: readonly StripLayers[],
-    pen: (fold: readonly [number, number]) => number
+    pen: (fold: StripFold) => number,
+    drawn: StripMarks
   ): FoldStacking => {
     const plane: number[] = [];
     const layer: number[] = [];
@@ -97,6 +114,7 @@ export function foldedStrip({
             rows.slice(1).flatMap((_, r) => [along(r), across(c + 1), along(r + 1), across(c)])
           )
       ),
+      marks: Uint32Array.from(drawn),
     };
   };
   const fold = (angle: number, flat: number) => (angle > 0 ? valley : angle < 0 ? mountain : flat);
@@ -112,7 +130,6 @@ export function foldedStrip({
     ring_start: Uint32Array.from({ length: panelRings.length + 1 }, (_, panel) => 4 * panel),
     ring: Uint32Array.from(panelRings.flat()),
     marks: Float32Array.from(marks),
-    start_marks: startMarks,
     moments: Float32Array.from(times),
     places: Float32Array.from(
       times.flatMap((at) =>
@@ -121,9 +138,12 @@ export function foldedStrip({
     ),
     start_lean: Float32Array.from(lean(0)),
     goal_lean: Float32Array.from(lean(1)),
-    start: stacking([start], ([angle]) => fold(angle, none)),
-    moving: stacking(moving, ([before, after]) => fold(after || before, none)),
-    goal: stacking([goal], ([, angle]) => fold(angle, crease)),
+    start: stacking([start], ([angle]) => fold(angle, none), startMarks),
+    moving: moving.map(([from, planes]) => ({
+      from,
+      ...stacking(planes, ([before, after]) => fold(after || before, none), movingMarks),
+    })),
+    goal: stacking([goal], ([, angle]) => fold(angle, crease), goalMarks),
   };
 }
 
@@ -133,8 +153,10 @@ function columnTurns(
   held: number,
   progress: number
 ): readonly number[] {
-  const angle = ([from, to]: readonly [number, number]) =>
-    ((from + progress * (to - from)) * Math.PI) / 180;
+  const angle = ([from, to, [sets, lands] = [0, 1]]: StripFold) => {
+    const share = Math.min(1, Math.max(0, (progress - sets) / (lands - sets)));
+    return ((from + share * (to - from)) * Math.PI) / 180;
+  };
   const turns: number[] = [];
   turns[held] = 0;
   for (let c = held + 1; c <= folds.length; c += 1) turns[c] = turns[c - 1]! + angle(folds[c - 1]!);
@@ -206,7 +228,23 @@ export const thickFlapOver = () =>
     ],
     start: [[0, 1], [2]],
     goal: [[0], [2], [1]],
-    moving: [[[0]], [[1], [2]]],
+    moving: [[1, [[[0]], [[1], [2]]]]],
+  });
+
+/** The same flap opened: over to its own side in one piece, and only then into one layer. */
+export const thickFlapOpens = () =>
+  foldedStrip({
+    columns: [0, 0.5, 0.8, 1],
+    folds: [
+      [180, 0, [0, 0.5]],
+      [180, 0, [0.5, 1]],
+    ],
+    start: [[0], [2], [1]],
+    goal: [[0, 1, 2]],
+    moving: [
+      [1, [[[0]], [[1], [2]]]],
+      [17, [[[0]], [[1]], [[2]]]],
+    ],
   });
 
 /** A strip pleated into `layers` layers, each cut into `rows` panels by flat creases. */
@@ -228,7 +266,7 @@ export function atRest(paper: FoldMovingPaper): FoldMovingPaper {
     start_lean: Float32Array.of(0),
     goal_lean: Float32Array.of(0),
     start: null,
-    moving: null,
+    moving: [],
   };
 }
 

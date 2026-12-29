@@ -91,7 +91,9 @@ import {
 import type { FoldCompoundReport } from '../engine/foldEngineCompoundWire';
 import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
 import {
+  foldErrorCode,
   foldStateLostError,
+  isFoldEngineLoss,
   type FoldEngineSource,
   type FoldEngineStateHandle,
 } from '../engine/foldEnginePort';
@@ -506,24 +508,12 @@ export const FOLD_ENGINE_KEPT_STOPPING: WasmErrorEnvelope = Object.freeze({
   message: 'The fold engine kept stopping.',
 });
 
-/** The engine went away under a call, or a handle outlived it: a replay recovers. */
-function isEngineLoss(error: unknown): boolean {
-  const code = errorCode(error);
-  return code === 'fold_sequence_client_lost' || code === 'fold_state_lost';
-}
-
-function errorCode(error: unknown): string | null {
-  return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
-    ? error.code
-    : null;
-}
-
 /**
  * A plain envelope for the store and the toast. Not `engineError`: that lives
  * in the TreeMaker runtime, which a module with no store must not import.
  */
 function envelopeOf(error: unknown): WasmErrorEnvelope {
-  const code = errorCode(error);
+  const code = foldErrorCode(error);
   if (code !== null && error && typeof error === 'object' && 'message' in error) {
     return { code, message: String(error.message) };
   }
@@ -847,8 +837,8 @@ export function createFoldSession({
           if (ticket !== runTicket) return;
           replaying = false;
           // The loss listener has already forgotten the states and replays.
-          if (isEngineLoss(failure)) render();
-          else if (errorCode(failure) === 'unknown_state') reland(failure);
+          if (isFoldEngineLoss(failure)) render();
+          else if (foldErrorCode(failure) === 'unknown_state') reland(failure);
           else fail(failure);
         }
       );
@@ -893,7 +883,7 @@ export function createFoldSession({
           if (ticket !== startTicket) return;
           starting = false;
           // The loss listener starts again.
-          if (!isEngineLoss(failure)) fail(failure);
+          if (!isFoldEngineLoss(failure)) fail(failure);
         }
       );
   };
@@ -1384,7 +1374,7 @@ export function createFoldSession({
           return settled;
         },
         (failure: unknown): FoldPreviewOutcome => {
-          if (ticket !== pendingTicket || isEngineLoss(failure)) return SUPERSEDED;
+          if (ticket !== pendingTicket || isFoldEngineLoss(failure)) return SUPERSEDED;
           const settled: FoldPreviewOutcome = {
             status: 'failed',
             request,
@@ -1455,7 +1445,7 @@ export function createFoldSession({
           return settled;
         },
         (failure: unknown): FoldAnalyseOutcome => {
-          if (ticket !== analysisTicket || isEngineLoss(failure)) return SUPERSEDED;
+          if (ticket !== analysisTicket || isFoldEngineLoss(failure)) return SUPERSEDED;
           const settled: FoldAnalyseOutcome = {
             status: 'failed',
             ...asked,
@@ -1536,7 +1526,7 @@ export function createFoldSession({
       if (landed) letGo(landed.state);
       const envelope = envelopeOf(failure);
       // A deliberate stop or teardown is no news; a crash under a commit is.
-      if (!isEngineLoss(failure) || lastLoss === 'crashed') reportError?.(envelope);
+      if (!isFoldEngineLoss(failure) || lastLoss === 'crashed') reportError?.(envelope);
       return { status: 'failed', error: envelope };
     }
 
@@ -1878,7 +1868,7 @@ export function createFoldSession({
       if (run.cancelled) return insertCancelled(run, [], x.state);
       giveBack(x.state);
       const envelope = envelopeOf(failure);
-      if (!isEngineLoss(failure) || lastLoss === 'crashed') reportError?.(envelope);
+      if (!isFoldEngineLoss(failure) || lastLoss === 'crashed') reportError?.(envelope);
       return { status: 'failed', error: envelope };
     } finally {
       stopSearches();
@@ -2010,8 +2000,8 @@ export function createFoldSession({
         value: await runtime.ask((worker) => guarded(state, () => call(worker, state.id))),
       };
     } catch (failure) {
-      if (isEngineLoss(failure)) return unavailable('no-state');
-      if (errorCode(failure) === 'unknown_state') {
+      if (isFoldEngineLoss(failure)) return unavailable('no-state');
+      if (foldErrorCode(failure) === 'unknown_state') {
         reland(failure);
         return unavailable('no-state');
       }

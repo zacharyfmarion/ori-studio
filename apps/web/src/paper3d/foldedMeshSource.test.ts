@@ -1,17 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Point3 } from '@oristudio/layer-spread';
-import { cameraUniforms, type CameraUniforms } from '@treemaker/origami-simulator';
+import {
+  cameraUniforms,
+  perspectiveCreaseDepthBias,
+  type CameraUniforms,
+} from '@treemaker/origami-simulator';
 import {
   createGlStateMachine,
   describeGlEvent,
   shaderScreenPoint,
 } from '@treemaker/origami-simulator/testing';
-import {
-  FoldedMeshSource,
-  folded3dDrawPasses,
-  perspectiveCreaseDepthBias,
-  type Folded3dMeshPayload,
-} from './foldedMeshSource';
+import { FoldedMeshSource, folded3dDrawPasses, type Folded3dMeshPayload } from './foldedMeshSource';
 import type { Folded3dSkin } from './folded3dMesh';
 import { folded3dMeshPayload } from './folded3dWindow';
 import { precreasedStacks } from './spatialFrameEmulator.testSupport';

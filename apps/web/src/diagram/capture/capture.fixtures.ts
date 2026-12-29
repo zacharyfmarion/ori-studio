@@ -183,13 +183,16 @@ export function halfFoldKernelScene(): OristudioCpFoldedPaperScene {
  * on the sheet: sheet vertices 0–3 the near half's corners, 4 and 5 the far
  * corners, which the fold lays on 0 and 1. Two layers, one buried, each on
  * its own paper: what anchoring an enlarged step reads (Revision 2). With
+ * `farOver`, in its other layer order, the far half in front; with
  * `auxLines`, those aux creases on its faces.
  */
 export function halfFoldOnSheetKernelScene({
   flipped = false,
+  farOver = false,
   auxLines = [],
 }: {
   flipped?: boolean;
+  farOver?: boolean;
   auxLines?: OristudioCpFoldedPaperScene['aux_lines'];
 } = {}): OristudioCpFoldedPaperScene {
   const outline = [
@@ -220,7 +223,7 @@ export function halfFoldOnSheetKernelScene({
       { outline, points: [4, 5, 2, 3], front_up: flipped, edges },
     ],
     // A back pass reads its stacks from the other side: the far half on top.
-    subfaces: [{ polygon: outline, faces_top_to_bottom: flipped ? [1, 0] : [0, 1] }],
+    subfaces: [{ polygon: outline, faces_top_to_bottom: flipped !== farOver ? [1, 0] : [0, 1] }],
     aux_lines: auxLines,
   };
 }

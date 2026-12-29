@@ -63,9 +63,12 @@ import {
   POSITION_CALC_VERLET_POSED,
   VELOCITY_CALC_VERLET,
 } from './passes.js';
+import type { FoldedOrder } from '../foldedOrder.js';
 import {
+  DEFAULT_CREASE_DEPTH_BIAS,
   MeshRenderer,
   meshTopologyFor,
+  perspectiveCreaseDepthBias,
   type MeshDrawOptions,
   type MeshTopology,
   type RenderSettings,
@@ -145,6 +148,8 @@ export class WebglSolver implements SolverBackend {
   private highlightTriangles: ArrayLike<number> | null = null;
   /** Held until the renderer exists; see {@link setEmphasisTriangles}. */
   private emphasisTriangles: ArrayLike<number> | null = null;
+  /** The same, for {@link setFoldedOrder}. */
+  private foldedOrder: FoldedOrder | null = null;
   private readonly edgesVertices: [number, number][];
   private readonly shortestRestLength: number;
   /** Creases aim at the rest angles thetaCalc carries, not the fold target. */
@@ -619,7 +624,11 @@ export class WebglSolver implements SolverBackend {
     target: WebGLFramebuffer | null = null,
     options: MeshDrawOptions = {}
   ): void {
-    this.renderer().render(camera, settings, target, options);
+    const creaseDepthBias = perspectiveCreaseDepthBias(
+      settings.creaseDepthBias ?? DEFAULT_CREASE_DEPTH_BIAS,
+      camera
+    );
+    this.renderer().render(camera, { ...settings, creaseDepthBias }, target, options);
   }
 
   /**
@@ -642,15 +651,23 @@ export class WebglSolver implements SolverBackend {
     this.meshRenderer?.setEmphasisTriangles(triangles);
   }
 
+  /** Draw every frame in the order of the finished flat fold, or by depth alone for null. Held as the highlight is. */
+  setFoldedOrder(order: FoldedOrder | null): void {
+    this.foldedOrder = order;
+    this.meshRenderer?.setFoldedOrder(order);
+  }
+
   private renderer(): MeshRenderer {
     if (!this.meshRenderer) {
       // The sheet's extent is what the style's erode is a fraction of; the
       // rest positions are the unfolded sheet.
       this.meshRenderer = new MeshRenderer(this.gl, this.topology, {
         sheet: sheetExtent(this.originalPositions),
+        simulated: true,
       });
       this.meshRenderer.setHighlightTriangles(this.highlightTriangles);
       this.meshRenderer.setEmphasisTriangles(this.emphasisTriangles);
+      this.meshRenderer.setFoldedOrder(this.foldedOrder);
     }
     return this.meshRenderer;
   }
@@ -676,11 +693,11 @@ export class WebglSolver implements SolverBackend {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     const depth = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, width, height);
     const framebuffer = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, depth);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
       throw new Error('Offscreen render target is incomplete');
     }

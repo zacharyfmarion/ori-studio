@@ -13,6 +13,9 @@
 import type { GlCore } from './glCore.js';
 import { sheetExtent, type CameraUniforms, type Mat3 } from './camera.js';
 import type { FoldAssignment } from '../types.js';
+import { trianglesBesideEdges } from '../edgeBeside.js';
+import type { FoldedOrder } from '../foldedOrder.js';
+import { orderedMesh } from '../orderedMesh.js';
 import { SHADE_GLSL, shadeStrength } from '../shading.js';
 import { EDGE_CODE } from '../edgeCodes.js';
 import { AUX_END_ON_OUTLINE_RELATIVE, auxEndsOnOutline } from '../edgeBoundary.js';
@@ -31,6 +34,10 @@ import {
   type DrawBatchState,
   type DrawStateGl,
 } from './drawBatchState.js';
+import { OrderedDraw } from './orderedDraw.js';
+import { COVER_GLSL, deletePaperTable, uploadPaperTable, type PaperTable } from './paperTable.js';
+import { LOOK_FRAG, LOOK_VERT, SEEN_LINES, SeenPaper } from './seenPaper.js';
+import { NODES_GLSL, VIEW_GLSL } from './viewGlsl.js';
 
 export interface MeshTopology {
   /** Triangle vertex indices, 3 per face. */
@@ -132,7 +139,7 @@ export function dashPhasePx(pattern: readonly number[] | null, lengthPx: number)
 
 /**
  * Pack dash patterns into the edge shader's flat uniform arrays, ordered by
- * assignment code so the fragment stage can index by `v_assignment` with no
+ * assignment code so the fragment stage can index by `assignment` with no
  * per-kind branch.
  *
  * Exported because it is the whole of the shader's dash logic that can be
@@ -300,18 +307,13 @@ export interface RenderSettings {
    * face it lies on instead of z-fighting with it. Defaults to
    * {@link DEFAULT_CREASE_DEPTH_BIAS}.
    *
-   * A caller only needs to set this when its model has **coplanar layers**,
-   * because then the bias is not just a tie-break — it is also how far *behind*
-   * the visible surface a crease may be and still be drawn. A folded figure
-   * separates its layers by a hair (`folded3dMesh.ts`), so the default is
-   * roughly a dozen layers deep and every buried layer's creases ride it to the
-   * front; that is what {@link folded3dCreaseDepthBias} exists to replace. A
-   * mass-spring simulation has no coincident layers at all and wants the
-   * default.
+   * It is also how far *behind* the visible surface a crease may be and still be
+   * drawn, so it has to stay far below the gap between two layers.
    *
    * In world depth this is `bias · depthRange`, and `cameraUniforms` sets
    * `depthRange = 2 · radius` — so a value chosen as a fraction of a model's
-   * layer gap is camera-independent.
+   * layer gap is camera-independent. Paper drawn at its true depth takes it
+   * through {@link perspectiveCreaseDepthBias}.
    */
   creaseDepthBias?: number;
   /**
@@ -331,16 +333,21 @@ export interface RenderSettings {
   creaseWritesDepth?: boolean;
 }
 
+/** The crease depth bias a caller gets without asking: twice the least that beats a GPU's rounding. */
+export const DEFAULT_CREASE_DEPTH_BIAS = 2e-5;
+
 /**
- * The crease depth bias a caller gets without asking.
- *
- * Sized for a model whose surfaces are never coincident, which is every
- * mass-spring simulation: it only has to beat the z-fight between a crease and
- * the one face it lies on, and `1.6e-3 · radius` of world depth does that with
- * room to spare at any frame size. It is *not* sized for coplanar layers — see
- * {@link RenderSettings.creaseDepthBias}.
+ * `bias`, a crease's lift off its paper ({@link RenderSettings.creaseDepthBias}),
+ * for paper drawn at its true depth ({@link MeshRendererOptions.perspectiveDepth}):
+ * the same distance at the model's centre. Unconverted it would be about eight
+ * times that, and creases tucked inside a fold would show through the paper over
+ * them as specks.
  */
-export const DEFAULT_CREASE_DEPTH_BIAS = 0.0008;
+export function perspectiveCreaseDepthBias(bias: number, camera: CameraUniforms): number {
+  const near = camera.camDist * 0.1;
+  const far = camera.camDist + 2 * camera.depthRange;
+  return (bias * camera.depthRange * 2 * far * near) / ((far - near) * camera.camDist ** 2);
+}
 
 /** Full lockstep with the frame — see {@link RenderSettings.creaseWidthShrinkExponent}. */
 const DEFAULT_CREASE_SHRINK_EXPONENT = 1;
@@ -649,89 +656,46 @@ function besideVertices(
   return out;
 }
 
-/**
- * The view transform, written once and concatenated into both programs.
- *
- * Every shader here used to expand the yaw/pitch products itself, and the face
- * and edge programs each carried their own copy of the perspective divide with
- * a comment asking whoever changed one to change the other. `u_view` arrives
- * already composed by `camera.ts`'s `viewRotation`, so there is no camera
- * trigonometry in GLSL at all and no second statement of the projection.
- *
- * `toView` is a plain matrix multiply because `u_view` is uploaded transposed —
- * GLSL's `mat3` is column-major and `Mat3` is row-major.
- */
-const VIEW_GLSL = `
-uniform vec3 u_center;
-uniform mat3 u_view;
-uniform float u_scale;
-uniform vec2 u_viewport;
-uniform float u_depthRange;
-uniform float u_camDist;
-uniform float u_perspectiveDepth;
-uniform float u_displacementScale;
-// CameraUniforms.principal: where the eye's axis meets the frame, in device px
-// from its centre, x right and y down. Zero is the centre.
-uniform vec2 u_principal;
-
-vec3 toView(vec3 world){
-  return u_view * (world - u_center);
+/** The `a_own` of every ribbon vertex: the triangles its edge lies on, counted from 1. */
+function ownVertices(topology: MeshTopology, vertexStart: Uint32Array): Float32Array {
+  const out = new Float32Array(2 * vertexStart.at(-1)!);
+  trianglesBesideEdges(topology).forEach((triangles, e) => {
+    for (let v = vertexStart[e]!; v < vertexStart[e + 1]!; v += 1) {
+      triangles.forEach((triangle, k) => (out[2 * v + k] = triangle + 1));
+    }
+  });
+  return out;
 }
-
-// The principal point in NDC, whose y is up.
-vec2 principalNdc(){
-  return vec2(u_principal.x, -u_principal.y) / (u_viewport * 0.5);
-}
-
-// One-point perspective: eye at +camDist along the view axis, so nearer points
-// (larger depth) magnify and farther ones shrink -> parallels converge.
-vec2 toNdc(vec3 view){
-  float persp = u_camDist / max(u_camDist - view.z, 0.001);
-  vec2 ndc = vec2(
-    view.x*persp*u_scale/(u_viewport.x*0.5),
-    view.y*persp*u_scale/(u_viewport.y*0.5)
-  );
-  // Chosen rather than always added, so a centred frame computes exactly what
-  // it did before the principal point existed.
-  return u_principal == vec2(0.0) ? ndc : ndc + principalNdc();
-}
-
-float toNdcDepth(float depth){
-  if (u_perspectiveDepth > 0.5) {
-    float near = u_camDist * 0.1;
-    float far = u_camDist + 2.0 * u_depthRange;
-    return (far + near) / (far - near) - 2.0 * far * near / ((far - near) * max(u_camDist - depth, 0.001));
-  }
-  return clamp(-depth/u_depthRange, -1.0, 1.0);
-}
-`;
 
 // Exported for the test that runs its projection as JS against the CPU's
 // (`projectionParity.test.ts`); WebGL2 does not exist in Node to link it.
-export const FACE_VERT = `#version 300 es
+const faceVert = ({
+  declares,
+  node,
+  moves,
+}: {
+  declares: string;
+  node: string;
+  moves: string;
+}) => `#version 300 es
 precision highp float;
-uniform sampler2D u_lastPosition;
-uniform sampler2D u_originalPosition;
 uniform sampler2D u_lastVelocity;
-uniform int u_textureDim;
 ${VIEW_GLSL}
+${NODES_GLSL}
+${declares}
 out vec3 v_view;
 out float v_strain;
 // The point at rest, before the displacement: what a draw's tint clip is tested against.
 out vec3 v_rest;
 
-vec3 fetchPosition(int index){
-  ivec2 texel = ivec2(index % u_textureDim, index / u_textureDim);
-  return u_displacementScale * texelFetch(u_lastPosition, texel, 0).xyz + texelFetch(u_originalPosition, texel, 0).xyz;
-}
-
 void main(){
-  ivec2 texel = ivec2(gl_VertexID % u_textureDim, gl_VertexID / u_textureDim);
+  int node = ${node};
+  ivec2 texel = ivec2(node % u_textureDim, node / u_textureDim);
   // velocityCalc stores this node's mean axial strain in the velocity alpha, the
   // same channel upstream reads back for its strain visualization.
   v_strain = texelFetch(u_lastVelocity, texel, 0).w;
   v_rest = texelFetch(u_originalPosition, texel, 0).xyz;
-  vec3 view = toView(fetchPosition(gl_VertexID));
+  vec3 view = toView(nodePosition(node));
   v_view = view;
   gl_Position = vec4(toNdc(view), toNdcDepth(view.z), 1.0);
   if (u_perspectiveDepth > 0.5) {
@@ -743,7 +707,19 @@ void main(){
     if (u_principal != vec2(0.0)) clip += principalNdc() * w;
     gl_Position = vec4(clip, (far + near) / (far - near) * w - 2.0 * far * near / (far - near), w);
   }
+${moves}
 }`;
+
+export const FACE_VERT = faceVert({ declares: '', node: 'gl_VertexID', moves: '' });
+/** Simulated paper's, which draws the corners of an `OrderedMesh` too. */
+export const SIMULATED_FACE_VERT = faceVert({
+  declares: `${COVER_GLSL}
+uniform float u_byCorner; // 1 where a vertex is a corner of a triangle, 0 where it is a node`,
+  node: `u_byCorner > 0.5
+    ? int(triangleNodes(gl_VertexID / 3)[gl_VertexID % 3] + 0.5)
+    : gl_VertexID`,
+  moves: `  if (u_byCorner > 0.5 && coversNothing(triangleNodes(gl_VertexID / 3).w)) gl_Position = NOWHERE;`,
+});
 
 export const FACE_FRAG = `#version 300 es
 precision highp float;
@@ -808,10 +784,11 @@ void main(){
 // vertex shader projects both endpoints, erodes the flagged ends, takes the
 // screen-space perpendicular, and offsets this vertex by +/- half the width.
 //
-// Exported for the test that checks the GLSL says what the JS expects — the
-// uniform array sizes, the aux clip and the erode — since no WebGL2 exists in
-// Node to link it; the browser parity bench links it for real.
-export const EDGE_VERT = `#version 300 es
+// The program for paper in layers lays each half of the ribbon on the paper on its
+// side, and leaves what hides it to the depth test. The one for simulated paper asks
+// what is in front of the line instead (`seenPaper.ts`). What sets the two apart is
+// what each `declares` and does with the ribbon at its place.
+const edgeVert = ({ declares, places }: { declares: string; places: string }) => `#version 300 es
 precision highp float;
 in float a_this;       // node index to place this vertex at
 in float a_a;          // edge endpoint A (for direction)
@@ -821,16 +798,13 @@ in float a_assignment; // crease type
 in float a_shrink;     // which ends of the crease retreat: bit 1 = A's side, bit 2 = B's
 in float a_before;     // how far the crease goes on past A, in lengths of the edge
 in float a_after;      // and past B
-in vec3 a_beside;      // 1 + a vertex of its paper, 1 + one across it (0 = none), 1 if that draws it too
-uniform sampler2D u_lastPosition;
-uniform sampler2D u_originalPosition;
-uniform int u_textureDim;
 // Vertices past the nodes: the ends of aux lines drawn on the paper. Two texels
 // each, the triangle's three nodes and then their weights.
 uniform sampler2D u_virtual;
 uniform int u_virtualStart;
 uniform int u_virtualDim;
 ${VIEW_GLSL}
+${NODES_GLSL}
 // Half of each kind's ribbon width, indexed by assignment code as the dash
 // arrays are: every line is drawn at its own pen's width.
 uniform float u_halfWidthPx[${DASH_KINDS}];
@@ -841,7 +815,9 @@ uniform float u_depthBias;
 // The same dash uniforms the fragment stage reads; see EDGE_FRAG.
 uniform float u_dashRuns[${DASH_KINDS * MAX_DASH_RUNS}];
 uniform int u_dashCount[${DASH_KINDS}];
-flat out int v_assignment;
+// The same at every corner, so nothing is mixed. Not flat: Metal reads a flat value from
+// another corner than WebGL, and browsers rewrite the indices of every draw to make up for it.
+out float v_assignment;
 // Distance into the dash pattern in pixels, for dashing. Exact across a
 // straight two-triangle ribbon, so the fragment stage can measure the run it
 // is in.
@@ -861,11 +837,6 @@ float dashPhase(int kind, float len){
   }
   if (total <= 0.0) return 0.0;
   return mod(u_dashRuns[base] * 0.5 - len * 0.5, total);
-}
-
-vec3 nodePosition(int index){
-  ivec2 texel = ivec2(index % u_textureDim, index / u_textureDim);
-  return u_displacementScale * texelFetch(u_lastPosition, texel, 0).xyz + texelFetch(u_originalPosition, texel, 0).xyz;
 }
 
 ivec2 virtualTexel(int at){
@@ -894,24 +865,13 @@ float projectDepth(int index){
   return toNdcDepth(toView(fetchPosition(index)).z);
 }
 
-// The plane that holds an edge and one vertex beside it: which side of the edge
-// the vertex is on, and how much deeper the plane is where the ribbon's + side is.
-// Paper seen so nearly edge-on that the ribbon is wider holds it less tight: all
-// the way over, it would come forward through what covers it.
-vec2 paperBeside(float beside, vec2 pxA, vec2 dirPx, vec2 perpPx, float halfPx, float depthA, float depthB){
-  vec3 view = toView(fetchPosition(int(beside + 0.5) - 1));
-  vec2 px = toNdc(view) * (u_viewport * 0.5) - pxA;
-  float across = dot(px, perpPx) / halfPx;
-  float edgeDepth = mix(depthA, depthB, dot(px, dirPx) / dot(dirPx, dirPx));
-  float side = across < 0.0 ? -1.0 : 1.0;
-  return vec2(side, side * (toNdcDepth(view.z) - edgeDepth) / max(abs(across), 2.0));
-}
-
+${declares}
 void main(){
-  v_assignment = int(a_assignment + 0.5);
+  int assignment = int(a_assignment + 0.5);
+  v_assignment = a_assignment;
   // An auxiliary crease the style hides: put every vertex of its ribbon behind
   // the far plane, so the triangle is clipped before it costs a fragment.
-  if (v_assignment == ${EDGE_CODE.aux} && u_showAux < 0.5){
+  if (assignment == ${EDGE_CODE.aux} && u_showAux < 0.5){
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
     v_alongPx = 0.0;
     return;
@@ -952,7 +912,7 @@ void main(){
   float crease = len * (1.0 + a_before + a_after);
   // An auxiliary crease too short to read as a line once its ends are pulled
   // in is not drawn.
-  if (v_assignment == ${EDGE_CODE.aux} &&
+  if (assignment == ${EDGE_CODE.aux} &&
       crease - u_erodePx * (float(shrinkA) + float(shrinkB)) < u_minAuxPx){
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
     v_alongPx = 0.0;
@@ -982,10 +942,10 @@ void main(){
   // This vertex sits at one end or the other, so the distance along the edge is
   // 0 or the whole length; the rasterizer interpolates between them. The phase
   // is the same at both ends, so the interpolation stays exact.
-  float phase = dashPhase(v_assignment, erodedLen);
+  float phase = dashPhase(assignment, erodedLen);
   v_alongPx = (atA ? 0.0 : erodedLen) + phase;
   vec2 perpPx = len > 0.0001 ? vec2(-dirPx.y, dirPx.x) / len : vec2(0.0);
-  float halfPx = u_halfWidthPx[v_assignment];
+  float halfPx = u_halfWidthPx[assignment];
   float side = a_side;
   // Bias toward the viewer so a crease sits on top of the face it lies on —
   // and, where the model has coplanar layers, on top of *that* face and nothing
@@ -994,7 +954,28 @@ void main(){
   float depthA = toNdcDepth(viewA.z);
   float depthB = toNdcDepth(viewB.z);
   float depth = mix(depthA, depthB, t) - u_depthBias;
-  if (a_beside.x > 0.5 && len > 0.0001){
+${places}
+  vec2 offsetPx = perpPx * halfPx * side;
+  gl_Position = vec4((pxThis + offsetPx) / halfViewport, depth, 1.0);
+}`;
+
+/** Paper in layers: {@link MeshTopology.edgeBeside} says what each half of a ribbon lies on. */
+const LAYERED_LINES = {
+  declares: `in vec3 a_beside; // 1 + a vertex of its paper, 1 + one across it (0 = none), 1 if that draws it too
+
+// The plane that holds an edge and one vertex beside it: which side of the edge
+// the vertex is on, and how much deeper the plane is where the ribbon's + side is.
+// Paper seen so nearly edge-on that the ribbon is wider holds it less tight: all
+// the way over, it would come forward through what covers it.
+vec2 paperBeside(float beside, vec2 pxA, vec2 dirPx, vec2 perpPx, float halfPx, float depthA, float depthB){
+  vec3 view = toView(fetchPosition(int(beside + 0.5) - 1));
+  vec2 px = toNdc(view) * (u_viewport * 0.5) - pxA;
+  float across = dot(px, perpPx) / halfPx;
+  float edgeDepth = mix(depthA, depthB, dot(px, dirPx) / dot(dirPx, dirPx));
+  float side = across < 0.0 ? -1.0 : 1.0;
+  return vec2(side, side * (toNdcDepth(view.z) - edgeDepth) / max(abs(across), 2.0));
+}`,
+  places: `if (a_beside.x > 0.5 && len > 0.0001){
     vec2 own = paperBeside(a_beside.x, pxA, dirPx, perpPx, halfPx, depthA, depthB);
     vec2 across = a_beside.y < 0.5 ? own : paperBeside(a_beside.y, pxA, dirPx, perpPx, halfPx, depthA, depthB);
     // Two that draw one line each draw the half on their own paper. Past both
@@ -1005,17 +986,27 @@ void main(){
     // where there is none, the nearer of the planes the paper on the other goes on in.
     vec2 deeper = side * vec2(own.y, across.y);
     depth += own.x == across.x ? min(deeper.x, deeper.y) : own.x == side ? deeper.x : deeper.y;
-  }
-  vec2 offsetPx = perpPx * halfPx * side;
-  gl_Position = vec4((pxThis + offsetPx) / halfViewport, depth, 1.0);
-}`;
+  }`,
+};
 
-export const EDGE_FRAG = `#version 300 es
+// Exported for the tests that check the GLSL says what the JS expects — the
+// uniform array sizes, the aux clip and the erode — since no WebGL2 exists in
+// Node to link it; the browser parity bench links it for real.
+export const EDGE_VERT = edgeVert(LAYERED_LINES);
+export const SEEN_EDGE_VERT = edgeVert(SEEN_LINES.vertex);
+
+const edgeFrag = ({
+  declares,
+  discards,
+}: {
+  declares: string;
+  discards: string;
+}) => `#version 300 es
 precision highp float;
 // The dash uniforms are declared in both stages, and a uniform shared across
 // stages must agree in precision; ints default to highp in a vertex shader.
 precision highp int;
-flat in int v_assignment;
+in float v_assignment;
 in float v_alongPx;
 // Codes match EDGE_CODE: 0=B, 1=M, 2=V, 3=aux.
 uniform vec3 u_mountainColor;
@@ -1031,7 +1022,7 @@ uniform float u_creaseAlpha[${DASH_KINDS}];
 uniform float u_dashRuns[${DASH_KINDS * MAX_DASH_RUNS}];
 uniform int u_dashCount[${DASH_KINDS}];
 out vec4 fragColor;
-
+${declares}
 /** True where the dash pattern is "on" at this distance along the edge. */
 bool dashOn(int kind, float alongPx){
   int count = u_dashCount[kind];
@@ -1056,15 +1047,20 @@ bool dashOn(int kind, float alongPx){
 }
 
 void main(){
+  int assignment = int(v_assignment + 0.5);
   vec3 color = u_borderColor;
-  if (v_assignment == 1) color = u_mountainColor;
-  else if (v_assignment == 2) color = u_valleyColor;
-  else if (v_assignment == ${EDGE_CODE.aux}) color = u_auxColor;
+  if (assignment == 1) color = u_mountainColor;
+  else if (assignment == 2) color = u_valleyColor;
+  else if (assignment == ${EDGE_CODE.aux}) color = u_auxColor;
   // Discarding rather than blending to the background: a gap has to show the
   // face behind the crease, and it must not write depth either.
-  if (!dashOn(v_assignment, v_alongPx)) discard;
-  fragColor = vec4(color, u_creaseAlpha[v_assignment]);
+  if (!dashOn(assignment, v_alongPx)) discard;
+  ${discards}
+  fragColor = vec4(color, u_creaseAlpha[assignment]);
 }`;
+
+export const EDGE_FRAG = edgeFrag({ declares: '', discards: '' });
+export const SEEN_EDGE_FRAG = edgeFrag(SEEN_LINES.fragment);
 
 /**
  * How one {@link MeshRenderer.render} call composes with the ones around it.
@@ -1179,6 +1175,12 @@ export function minAuxPx(sheet: number, camera: Pick<CameraUniforms, 'scale'>): 
   return shortestAuxCrease(sheet) * camera.scale;
 }
 
+/** Whether a render draws a frame whole, as {@link MeshRendererOptions.simulated} paper has to be. */
+function isWhole(options: MeshDrawOptions): boolean {
+  const { clear, faceRange, maskRange, edgeRange, configureDrawState } = options;
+  return clear !== false && !(faceRange ?? maskRange ?? edgeRange ?? configureDrawState);
+}
+
 /** Clamp a face-index count or offset into `[0, limit]`. */
 function clampRange(value: number, limit: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
@@ -1196,10 +1198,8 @@ export const DEFAULT_HIGHLIGHT_MIX = 0.45;
  */
 export const EMPHASIS_MIX = 0.8;
 
-/** Some of the mesh's triangles in an element buffer of their own, for a pass that redraws them. */
-interface TriangleSubset {
-  vao: WebGLVertexArrayObject;
-  elements: WebGLBuffer;
+/** Some of the mesh's triangles, for a pass that redraws them. */
+interface TriangleSubset extends Elements {
   /** Indices, three per triangle. */
   count: number;
 }
@@ -1207,8 +1207,21 @@ interface TriangleSubset {
 const HIGHLIGHT_TINT_LOADED: readonly [number, number, number, number] = [NaN, NaN, NaN, NaN];
 
 export interface MeshRendererOptions {
-  /** True perspective depth and interpolation for deformable spatial paper. */
+  /**
+   * Draw paper at its true depth all the way across, as a perspective eye sees
+   * it. Without it a panel's depth is mixed straight across the screen from its
+   * corners, which sets the middle of a tilted one too far back: lines and layers
+   * behind it come through.
+   */
   perspectiveDepth?: boolean;
+  /**
+   * The paper is a simulation's: at any slope, and free to pass through itself. It is
+   * drawn at its true depth, and each line where no paper is in front of it
+   * (`seenPaper.ts`), so a frame is drawn whole: by one render, outside a draw batch.
+   * Left out, the paper is taken to lie in layers, and {@link MeshTopology.edgeBeside} to
+   * say what its lines lie on.
+   */
+  simulated?: boolean;
   /**
    * The unfolded sheet's extent in the mesh's world units (`sheetExtent`), the
    * unit {@link RenderSettings.erode} and the shortest aux crease drawn
@@ -1224,33 +1237,35 @@ export class MeshRenderer {
   private readonly programs: MeshPrograms;
   private readonly faceProgram: WebGLProgram;
   private readonly edgeProgram: WebGLProgram;
-  private readonly faceElements: WebGLBuffer;
+  private readonly paper: Elements;
   private readonly edgeBuffer: WebGLBuffer;
-  /** `MeshTopology.edgeBeside` for each ribbon vertex, or null for none. */
+  /** What each ribbon vertex is told of its paper (`a_beside` or `a_own`), or null for nothing. */
   private readonly besideBuffer: WebGLBuffer | null = null;
-  private readonly faceVao: WebGLVertexArrayObject;
   private readonly edgeVao: WebGLVertexArrayObject;
   /** `MeshTopology.maskIndices` on the GPU, behind a VAO of its own, or null for none. */
-  private readonly masks: {
-    elements: WebGLBuffer;
-    vao: WebGLVertexArrayObject;
-    count: number;
-  } | null;
+  private readonly masks: (Elements & { count: number }) | null;
   private readonly faceCount: number;
   private readonly edgeVertexCount: number;
   /** Ribbon vertex offset per source edge — see {@link buildEdgeQuads}. */
   private readonly edgeVertexStart: Uint32Array;
+  /** Where the ribbons of the drawn-on aux lines start: past every other edge's. */
+  private readonly drawnOnVertexStart: number;
   /** The drawn-on aux lines' ends (`MeshTopology.virtual`), or null for none. */
   private readonly virtual: { texture: WebGLTexture; start: number; width: number } | null;
   private readonly textureDim: number;
   /** See {@link MeshRendererOptions.sheet}. */
   private readonly sheet: number;
   private readonly perspectiveDepth: boolean;
+  private readonly simulated: boolean;
   private readonly faceUniforms: UniformLocations;
   private readonly edgeUniforms: UniformLocations;
   private disposed = false;
   /** The mesh's triangles, kept to cut highlight subsets from. */
   private readonly faceIndices: Uint32Array;
+  /** What a simulated mesh's lines are looked up through; null for any other. */
+  private table: PaperTable | null = null;
+  /** The mesh in the order of its finished fold, or null to draw it by depth ({@link setFoldedOrder}). */
+  private ordered: { paper: OrderedDraw; corners: Elements } | null = null;
   /** See {@link setHighlightTriangles}. */
   private highlight: TriangleSubset | null = null;
   /** See {@link setEmphasisTriangles}. */
@@ -1320,11 +1335,12 @@ export class MeshRenderer {
     this.gl = gl;
     this.textureDim = topology.textureDim;
     this.sheet = Math.max(0, options.sheet ?? 0);
-    this.perspectiveDepth = options.perspectiveDepth ?? false;
+    this.simulated = options.simulated ?? false;
+    this.perspectiveDepth = this.simulated || (options.perspectiveDepth ?? false);
     this.faceCount = topology.faceIndices.length;
     this.faceIndices = topology.faceIndices;
 
-    this.programs = takeMeshPrograms(core);
+    this.programs = takeMeshPrograms(core, this.simulated);
     this.faceProgram = this.programs.face;
     this.edgeProgram = this.programs.edge;
     this.faceUniforms = this.programs.faceUniforms;
@@ -1332,23 +1348,13 @@ export class MeshRenderer {
 
     // Face pass: positions come from the texture via gl_VertexID, so the VAO
     // only holds the element buffer (no vertex attributes).
-    this.faceVao = createVao(gl);
-    this.faceElements = uploadElements(gl, topology.faceIndices);
-    gl.bindVertexArray(this.faceVao);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.faceElements);
+    this.paper = uploadElements(gl, topology.faceIndices);
 
     // The mask copy the same way: an element buffer and nothing else, in a
-    // VAO of its own, bound before the upload so the binding lands in it.
-    this.masks = null;
-    if (topology.maskIndices?.length) {
-      const vao = createVao(gl);
-      gl.bindVertexArray(vao);
-      this.masks = {
-        vao,
-        elements: uploadElements(gl, topology.maskIndices),
-        count: topology.maskIndices.length,
-      };
-    }
+    // VAO of its own.
+    this.masks = topology.maskIndices?.length
+      ? { ...uploadElements(gl, topology.maskIndices), count: topology.maskIndices.length }
+      : null;
 
     // Edge pass: each drawn crease becomes a 2-triangle screen-space ribbon (6
     // vertices), interleaved as `EDGE_ATTRS` lists it. Facet edges (the
@@ -1358,6 +1364,8 @@ export class MeshRenderer {
     const { interleaved, vertexStart } = buildEdgeQuads(topology);
     this.edgeVertexCount = interleaved.length / EDGE_STRIDE;
     this.edgeVertexStart = vertexStart;
+    const drawnOn = topology.edgeTriangles?.findIndex((triangle) => triangle >= 0) ?? -1;
+    this.drawnOnVertexStart = drawnOn < 0 ? this.edgeVertexCount : vertexStart[drawnOn]!;
     this.edgeVao = createVao(gl);
     gl.bindVertexArray(this.edgeVao);
     this.edgeBuffer = uploadFloats(gl, interleaved);
@@ -1368,19 +1376,58 @@ export class MeshRenderer {
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 1, gl.FLOAT, false, stride, offset * 4);
     }
-    // Left out, the attribute reads 0 for every vertex, which says nothing.
-    if (topology.edgeBeside) {
-      this.besideBuffer = uploadFloats(
-        gl,
-        besideVertices(topology.edgeBeside, topology.edgeTwice, vertexStart)
+    const { edgeBeside, edgeTwice } = topology;
+    if (this.simulated) {
+      this.besideBuffer = this.tell('a_own', 2, ownVertices(topology, vertexStart));
+      this.table = uploadPaperTable(gl, topology.faceIndices, null);
+    } else if (edgeBeside) {
+      // Left out, the attribute reads 0 for every vertex, which says nothing.
+      this.besideBuffer = this.tell(
+        'a_beside',
+        3,
+        besideVertices(edgeBeside, edgeTwice, vertexStart)
       );
-      const loc = gl.getAttribLocation(this.edgeProgram, 'a_beside');
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
     }
 
     gl.bindVertexArray(null);
     this.virtual = uploadVirtualVertices(gl, topology.virtual);
+  }
+
+  /** Give every ribbon vertex `size` numbers for an attribute of the edge program. */
+  private tell(attribute: string, size: number, data: Float32Array): WebGLBuffer {
+    const gl = this.gl;
+    const buffer = uploadFloats(gl, data);
+    const loc = gl.getAttribLocation(this.edgeProgram, attribute);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    return buffer;
+  }
+
+  /**
+   * Draw the mesh in the order of its finished flat fold, or by depth alone for null:
+   * `foldedOrder.ts` says what that settles. Only {@link MeshRendererOptions.simulated}
+   * paper has a use for it, and translucent paper is drawn by depth either way.
+   */
+  setFoldedOrder(order: FoldedOrder | null): void {
+    const gl = this.gl;
+    assertNoOpenDrawBatch(gl);
+    if (!this.table) throw new Error('Only simulated paper is drawn in its folded order');
+    const mesh = order && orderedMesh(this.faceCount / 3, order);
+    deletePaperTable(gl, this.table);
+    this.table = uploadPaperTable(gl, this.faceIndices, order && mesh && { order, mesh });
+    this.dropOrder();
+    if (!mesh) return;
+    this.ordered = {
+      paper: new OrderedDraw(gl, mesh),
+      corners: uploadElements(gl, mesh.corners),
+    };
+    gl.bindVertexArray(null);
+  }
+
+  private dropOrder(): void {
+    if (!this.ordered) return;
+    deleteElements(this.gl, this.ordered.corners);
+    this.ordered = null;
   }
 
   /**
@@ -1413,10 +1460,7 @@ export class MeshRenderer {
     const gl = this.gl;
     // It binds VAOs, so a batch open now no longer knows which one is bound.
     if (this.drawBatch) this.drawBatch.vao = undefined;
-    if (previous) {
-      gl.deleteBuffer(previous.elements);
-      gl.deleteVertexArray(previous.vao);
-    }
+    if (previous) deleteElements(gl, previous);
     const triangleCount = this.faceCount / 3;
     const subset: number[] = [];
     for (let i = 0; i < (triangles?.length ?? 0); i += 1) {
@@ -1429,12 +1473,9 @@ export class MeshRenderer {
       );
     }
     if (subset.length === 0) return null;
-    const vao = createVao(gl);
-    gl.bindVertexArray(vao);
     const elements = uploadElements(gl, Uint32Array.from(subset));
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elements);
     gl.bindVertexArray(null);
-    return { vao, elements, count: subset.length };
+    return { ...elements, count: subset.length };
   }
 
   /**
@@ -1474,6 +1515,14 @@ export class MeshRenderer {
     const gl = this.gl;
     const batch = this.drawBatch;
     if (!batch) assertNoOpenDrawBatch(gl);
+    if (this.simulated && (batch || !isWhole(options))) {
+      throw new Error('Simulated paper is drawn a whole frame at a time');
+    }
+    const translucent = settings.faceAlpha < 1;
+    const hides = settings.showFaces && !translucent;
+    const drawsEdges = settings.showEdges && this.edgeVertexCount > 0;
+    const ordered = hides ? this.ordered : null;
+    if (this.simulated && hides && drawsEdges) this.lookAtPaper(camera, settings);
     // Fixed-function state goes to the batch's copy inside a batch, which sends
     // only what changes just before each draw or clear (`drawBatchState`), and
     // straight to the context outside one. Either way it is asked for in full,
@@ -1534,7 +1583,6 @@ export class MeshRenderer {
       s.disable(gl.SCISSOR_TEST);
     }
 
-    const translucent = settings.faceAlpha < 1;
     /** Whether a pass of this render blends, and so set the blend function. */
     let blended = false;
     if (settings.showFaces) {
@@ -1552,7 +1600,10 @@ export class MeshRenderer {
       const masked = options.maskRange !== undefined;
       const range = masked ? options.maskRange : options.faceRange;
       const limit = masked ? (this.masks?.count ?? 0) : this.faceCount;
-      this.bind(this.faceProgram, masked && this.masks ? this.masks.vao : this.faceVao);
+      this.bind(
+        this.faceProgram,
+        (masked && this.masks ? this.masks : (ordered?.corners ?? this.paper)).vao
+      );
       if (batch?.face?.camera !== camera || batch.face.settings !== settings) {
         this.bindCommon(this.faceProgram, this.faceUniforms, camera);
         this.setFloat(
@@ -1595,7 +1646,13 @@ export class MeshRenderer {
       const first = clampRange(range?.start ?? 0, limit);
       const count = clampRange(range?.count ?? limit - first, limit - first);
       options.configureDrawState?.(s);
-      if (count > 0) {
+      if (ordered) {
+        const [program, uniforms] = [this.faceProgram, this.faceUniforms];
+        this.bindTriangles(program, uniforms, this.table!);
+        this.setFloat(program, uniforms, 'u_byCorner', 1);
+        this.paintInOrder(ordered.paper, program, uniforms, camera);
+        this.setFloat(program, uniforms, 'u_byCorner', 0);
+      } else if (count > 0) {
         batch?.state.flush();
         // UNSIGNED_INT indices, so the byte offset is four per index.
         gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
@@ -1606,14 +1663,17 @@ export class MeshRenderer {
       // depth and LEQUAL lets them over: a highlighted face that is hidden stays
       // hidden. Before the creases, which draw on top of the tint.
       if (options.highlight && this.highlight) {
+        // Paper the fold's order hides can be nearer than what was painted over it.
+        if (ordered) s.depthFunc(gl.EQUAL);
         this.drawTintedSubset(
           this.highlight,
           highlightColor,
           settings.highlightMix ?? DEFAULT_HIGHLIGHT_MIX
         );
+        if (ordered) s.depthFunc(gl.LEQUAL);
       }
-      // Over every layer, and leaving the depth buffer as the paper left it, so
-      // the creases still test against the faces in front.
+      // Over every layer, however they are stacked, and leaving the depth buffer
+      // as the paper left it for the creases drawn next.
       if (options.highlight && this.emphasis) {
         s.depthFunc(gl.ALWAYS);
         s.depthMask(false);
@@ -1623,7 +1683,7 @@ export class MeshRenderer {
       }
     }
 
-    if (settings.showEdges && this.edgeVertexCount > 0) {
+    if (drawsEdges) {
       // Each kind at its own pen's width in device pixels, by assignment code,
       // through the same frame shrink and raster floor, so an inline window
       // thins all four alike. camera.width is device px.
@@ -1644,18 +1704,19 @@ export class MeshRenderer {
         // the frame's own alpha by a faded crease's would punch a hole through
         // the paper on a transparent-backed window.
         s.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        // A crease this faint has nothing to occlude, and writing depth would
-        // order the translucent ribbons against each other.
-        s.depthMask(false);
         blended = true;
       } else {
         s.disable(gl.BLEND);
-        s.depthMask(settings.creaseWritesDepth ?? true);
       }
+      // A crease this faint has nothing to occlude, and writing depth would
+      // order the translucent ribbons against each other.
+      const writesDepth = !faded && (settings.creaseWritesDepth ?? true);
+      s.depthMask(writesDepth);
       this.bind(this.edgeProgram, this.edgeVao);
       if (!reuse) {
         this.bindCommon(this.edgeProgram, this.edgeUniforms, camera);
         this.bindVirtual();
+        if (this.table) this.bindSeenPaper(this.table, hides);
         this.setFloat(
           this.edgeProgram,
           this.edgeUniforms,
@@ -1720,11 +1781,20 @@ export class MeshRenderer {
         edges - firstEdge
       );
       const firstVertex = this.edgeVertexStart[firstEdge]!;
-      const vertexCount = this.edgeVertexStart[firstEdge + edgeCount]! - firstVertex;
+      const endVertex = this.edgeVertexStart[firstEdge + edgeCount]!;
       options.configureDrawState?.(s);
-      if (vertexCount > 0) {
+      // The drawn-on lines first, though they are listed last, and hiding nothing: a
+      // fold is drawn over the ones it meets, as in the vector picture.
+      const drawnOn = Math.min(Math.max(firstVertex, this.drawnOnVertexStart), endVertex);
+      if (endVertex > drawnOn) {
+        s.depthMask(false);
         batch?.state.flush();
-        gl.drawArrays(gl.TRIANGLES, firstVertex, vertexCount);
+        gl.drawArrays(gl.TRIANGLES, drawnOn, endVertex - drawnOn);
+        s.depthMask(writesDepth);
+      }
+      if (drawnOn > firstVertex) {
+        batch?.state.flush();
+        gl.drawArrays(gl.TRIANGLES, firstVertex, drawnOn - firstVertex);
       }
     }
 
@@ -1758,21 +1828,15 @@ export class MeshRenderer {
     this.disposed = true;
     const gl = this.gl;
     leaveMeshPrograms(this.programs);
-    gl.deleteBuffer(this.faceElements);
+    deleteElements(gl, this.paper);
     gl.deleteBuffer(this.edgeBuffer);
     if (this.besideBuffer) gl.deleteBuffer(this.besideBuffer);
-    gl.deleteVertexArray(this.faceVao);
     gl.deleteVertexArray(this.edgeVao);
-    if (this.masks) {
-      gl.deleteBuffer(this.masks.elements);
-      gl.deleteVertexArray(this.masks.vao);
-    }
+    if (this.masks) deleteElements(gl, this.masks);
     if (this.virtual) gl.deleteTexture(this.virtual.texture);
-    for (const subset of [this.highlight, this.emphasis]) {
-      if (!subset) continue;
-      gl.deleteBuffer(subset.elements);
-      gl.deleteVertexArray(subset.vao);
-    }
+    for (const subset of [this.highlight, this.emphasis]) if (subset) deleteElements(gl, subset);
+    if (this.table) deletePaperTable(gl, this.table);
+    this.dropOrder();
   }
 
   /**
@@ -1812,6 +1876,79 @@ export class MeshRenderer {
       this.virtual?.start ?? NO_VIRTUAL_VERTICES
     );
     this.setInt(this.edgeProgram, this.edgeUniforms, 'u_virtualDim', this.virtual?.width ?? 1);
+  }
+
+  /**
+   * See which paper shows at each pixel of a frame, for {@link bindSeenPaper}: drawn as the
+   * frame will be, into a target of the context's own.
+   */
+  private lookAtPaper(camera: CameraUniforms, settings: RenderSettings): void {
+    const gl = this.gl;
+    const { program, uniforms, seen } = this.programs.look!;
+    // The last frame's lines read what this draws into.
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    seen.begin(camera.width, camera.height);
+    gl.useProgram(program);
+    this.bindCommon(program, uniforms, camera);
+    this.setFloat(program, uniforms, 'u_displacementScale', settings.displacementScale ?? 1);
+    this.bindTriangles(program, uniforms, this.table!);
+    if (this.ordered) {
+      gl.bindVertexArray(this.ordered.corners.vao);
+      this.paintInOrder(this.ordered.paper, program, uniforms, camera);
+    } else {
+      gl.bindVertexArray(seen.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, this.faceCount);
+    }
+  }
+
+  /** Paint the paper in its finished fold's order, with a program that is given its corners. */
+  private paintInOrder(
+    paper: OrderedDraw,
+    program: WebGLProgram,
+    cache: UniformLocations,
+    { width, height }: CameraUniforms
+  ): void {
+    paper.paint(width, height, (layer) => this.setInt(program, cache, 'u_covered', layer));
+  }
+
+  /** The mesh's triangles on unit 5, for a program to look up by number. */
+  private bindTriangles(program: WebGLProgram, cache: UniformLocations, table: PaperTable): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, table.triangles);
+    this.setInt(program, cache, 'u_triangles', 5);
+    this.setInt(program, cache, 'u_trianglesDim', table.trianglesDim);
+    this.setInt(program, cache, 'u_largest', table.largest);
+  }
+
+  /**
+   * What simulated paper's lines are looked up in: the frame as {@link lookAtPaper} saw it on
+   * unit 4, unless its paper hides nothing, and the finished fold's order on units 6 and 7. A sampler
+   * with nothing to read is never read, and shares the triangles' unit.
+   */
+  private bindSeenPaper(table: PaperTable, looked: boolean): void {
+    const gl = this.gl;
+    const [program, cache] = [this.edgeProgram, this.edgeUniforms];
+    if (looked) {
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, this.programs.look!.seen.triangles);
+    }
+    this.setInt(program, cache, 'u_seen', looked ? 4 : 5);
+    this.setFloat(program, cache, 'u_looked', looked ? 1 : 0);
+    this.bindTriangles(program, cache, table);
+    const { fold } = table;
+    if (fold) {
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, fold.over);
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, fold.covering);
+    }
+    this.setInt(program, cache, 'u_over', fold ? 6 : 5);
+    this.setInt(program, cache, 'u_overDim', fold?.overDim ?? 1);
+    this.setInt(program, cache, 'u_covering', fold ? 7 : 5);
+    this.setInt(program, cache, 'u_coveringDim', fold?.coveringDim ?? 1);
+    this.setInt(program, cache, 'u_faces', fold?.faces ?? 0);
   }
 
   private bindCommon(program: WebGLProgram, cache: UniformLocations, camera: CameraUniforms): void {
@@ -1951,7 +2088,7 @@ export class MeshRenderer {
 /** Where a program's uniforms are, by name, each found the first time it is set. */
 type UniformLocations = Map<string, WebGLUniformLocation | null>;
 
-/** The two programs a mesh is drawn with. */
+/** The programs a mesh is drawn with. */
 interface MeshPrograms {
   /** What they were linked through: it knows if they have gone with their context. */
   readonly core: GlCore;
@@ -1959,6 +2096,8 @@ interface MeshPrograms {
   readonly edge: WebGLProgram;
   readonly faceUniforms: UniformLocations;
   readonly edgeUniforms: UniformLocations;
+  /** What a frame of simulated paper is looked at with before its lines are drawn; null for any other. */
+  readonly look: { program: WebGLProgram; uniforms: UniformLocations; seen: SeenPaper } | null;
   /** The meshes that draw with them now. */
   users: number;
 }
@@ -1970,11 +2109,13 @@ interface MeshPrograms {
  * them, since every render sets the uniforms it reads (in a draw batch, the
  * first).
  */
-const meshProgramsOn = new WeakMap<WebGL2RenderingContext, MeshPrograms>();
+const layeredProgramsOn = new WeakMap<WebGL2RenderingContext, MeshPrograms>();
+const simulatedProgramsOn = new WeakMap<WebGL2RenderingContext, MeshPrograms>();
 
-function takeMeshPrograms(core: GlCore): MeshPrograms {
+function takeMeshPrograms(core: GlCore, simulated: boolean): MeshPrograms {
   const { gl } = core;
-  const held = meshProgramsOn.get(gl);
+  const programsOn = simulated ? simulatedProgramsOn : layeredProgramsOn;
+  const held = programsOn.get(gl);
   // A context that was lost and restored is the same object without its programs.
   if (held && !held.core.contextLost) {
     held.users += 1;
@@ -1982,13 +2123,22 @@ function takeMeshPrograms(core: GlCore): MeshPrograms {
   }
   const programs: MeshPrograms = {
     core,
-    face: compile(gl, FACE_VERT, FACE_FRAG),
-    edge: compile(gl, EDGE_VERT, EDGE_FRAG),
+    face: compile(gl, simulated ? SIMULATED_FACE_VERT : FACE_VERT, FACE_FRAG),
+    edge: simulated
+      ? compile(gl, SEEN_EDGE_VERT, SEEN_EDGE_FRAG)
+      : compile(gl, EDGE_VERT, EDGE_FRAG),
     faceUniforms: new Map(),
     edgeUniforms: new Map(),
+    look: simulated
+      ? {
+          program: compile(gl, LOOK_VERT, LOOK_FRAG),
+          uniforms: new Map(),
+          seen: new SeenPaper(gl),
+        }
+      : null,
     users: 1,
   };
-  meshProgramsOn.set(gl, programs);
+  programsOn.set(gl, programs);
   return programs;
 }
 
@@ -1998,7 +2148,12 @@ function leaveMeshPrograms(programs: MeshPrograms): void {
   const { gl } = programs.core;
   gl.deleteProgram(programs.face);
   gl.deleteProgram(programs.edge);
-  if (meshProgramsOn.get(gl) === programs) meshProgramsOn.delete(gl);
+  if (programs.look) {
+    gl.deleteProgram(programs.look.program);
+    programs.look.seen.dispose();
+  }
+  const programsOn = programs.look ? simulatedProgramsOn : layeredProgramsOn;
+  if (programsOn.get(gl) === programs) programsOn.delete(gl);
 }
 
 function compile(
@@ -2094,12 +2249,26 @@ function uploadVirtualVertices(
   return { texture, start: virtual.start, width: table.width };
 }
 
-function uploadElements(gl: WebGL2RenderingContext, data: Uint32Array): WebGLBuffer {
+/** Elements to draw, in a VAO that holds nothing else. */
+interface Elements {
+  vao: WebGLVertexArrayObject;
+  buffer: WebGLBuffer;
+}
+
+/** Leaves its VAO bound. */
+function uploadElements(gl: WebGL2RenderingContext, data: Uint32Array): Elements {
+  const vao = createVao(gl);
   const buffer = gl.createBuffer();
   if (!buffer) throw new Error('Unable to create element buffer');
+  gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW);
-  return buffer;
+  return { vao, buffer };
+}
+
+function deleteElements(gl: WebGL2RenderingContext, { vao, buffer }: Elements): void {
+  gl.deleteVertexArray(vao);
+  gl.deleteBuffer(buffer);
 }
 
 function uploadFloats(gl: WebGL2RenderingContext, data: Float32Array): WebGLBuffer {

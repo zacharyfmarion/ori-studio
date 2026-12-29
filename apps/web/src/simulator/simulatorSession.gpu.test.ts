@@ -46,6 +46,7 @@ vi.mock('@treemaker/origami-simulator', async (importOriginal) => {
     }
     setHighlightTriangles() {}
     setEmphasisTriangles() {}
+    setFoldedOrder() {}
     render(camera: CameraUniforms) {
       drawn.push(camera);
     }

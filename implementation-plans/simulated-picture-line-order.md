@@ -28,7 +28,10 @@ already named the fault and called itself a tie-break, not a fix.
 after it that covers some of it (`coversLine`: the segment runs inside the
 face by more than 0.02 px), or to the end when none does. Every face it passes
 covers none of it, so the order stays valid; only which ink lies on top where
-they touch changes, and it is the line's, as on the GPU.
+they touch changes, and it is the line's, as on the GPU. (Since
+`simulated-folded-order.md`, "Lines and edges", a simulated picture that keeps
+no hidden faces is worked out without the tree, and this pass is not run for
+it; that plan lists where the pass is still used.)
 
 **3D folded figure.** The same fault shows there at some cameras: where the
 window draws a bend from one plane's side only, the face across the bend is

@@ -105,7 +105,9 @@ export interface AuxCutMesh {
  * Cut `lines` to the mesh's triangles, or null when no line touches the paper.
  *
  * A line lying along a side two triangles share goes to the first; a stretch
- * already cut is never cut again. Two cuts share an end where it lies on the
+ * already cut is never cut again. A stretch along a fold or the paper's edge is
+ * left out: that line is drawn there itself, and the two at one depth took turns
+ * covering each other. Two cuts share an end where it lies on the
  * same nodes — a side or a corner both triangles have — so a drawn line is one
  * chain across the paper, and a slit, whose two sides are different nodes,
  * still parts it.
@@ -128,6 +130,15 @@ export function cutAuxLines(mesh: AuxCutMesh, lines: readonly AuxLine[]): AuxOve
   const triangles: number[] = [];
   const flags: number[] = [];
   const seen = new Int32Array(triangleCount).fill(-1);
+  const endIndex = (end: PlacedEnd): number => {
+    const known = ends.get(end.key);
+    if (known !== undefined) return known;
+    const index = nodes.length / 3;
+    ends.set(end.key, index);
+    nodes.push(...end.nodes);
+    weights.push(...end.weights);
+    return index;
+  };
 
   lines.forEach((line, lineIndex) => {
     const [au, av] = sheet.project(line[0]);
@@ -156,22 +167,16 @@ export function cutAuxLines(mesh: AuxCutMesh, lines: readonly AuxLine[]): AuxOve
       covered = Math.max(covered, stretch.to);
       const face = mesh.faces_vertices[stretch.triangle]!;
       const corners = sheet.corners(face);
-      const endAt = (t: number) => {
-        const placed = placeIn(face, corners, au + du * t, av + dv * t, stretch.triangle);
-        let index = ends.get(placed.key);
-        if (index === undefined) {
-          index = nodes.length / 3;
-          ends.set(placed.key, index);
-          nodes.push(...placed.nodes);
-          weights.push(...placed.weights);
-        }
-        return { index, onOutline: outline.holds(placed) };
-      };
-      const a = endAt(from);
-      const b = endAt(stretch.to);
-      pieces.push(a.index, b.index);
+      const placeAt = (t: number) =>
+        placeIn(face, corners, au + du * t, av + dv * t, stretch.triangle);
+      const a = placeAt(from);
+      const b = placeAt(stretch.to);
+      if (outline.runsAlong(a, b)) continue;
+      pieces.push(endIndex(a), endIndex(b));
       triangles.push(stretch.triangle);
-      flags.push((a.onOutline ? EDGE_BOUNDARY_A : 0) | (b.onOutline ? EDGE_BOUNDARY_B : 0));
+      flags.push(
+        (outline.holds(a) ? EDGE_BOUNDARY_A : 0) | (outline.holds(b) ? EDGE_BOUNDARY_B : 0)
+      );
     }
   });
 
@@ -434,9 +439,9 @@ function alongSide(
 }
 
 /**
- * Where an aux line's end retreats under erode: on the outline of the layer it
- * is drawn on, which is made of the paper's edge and the folds — every edge but
- * a flat one (`edgeBoundary.ts` states the rule for the mesh's own edges).
+ * The outline of the layer an aux line is drawn on, which is made of the paper's
+ * edge and the folds: every edge but a flat one (`edgeBoundary.ts` states the
+ * rule for the mesh's own edges). An end on it retreats under erode.
  */
 function outlineOf(mesh: AuxCutMesh) {
   const sides = new Set<number>();
@@ -452,6 +457,11 @@ function outlineOf(mesh: AuxCutMesh) {
       if (end.on.length === 1) return corners.has(end.on[0]!);
       if (end.on.length === 2) return sides.has(edgeKey(end.on[0]!, end.on[1]!));
       return false;
+    },
+    /** Whether the stretch between two ends lies on one of its edges. */
+    runsAlong(a: PlacedEnd, b: PlacedEnd): boolean {
+      const [first, second, third] = new Set([...a.on, ...b.on]);
+      return second !== undefined && third === undefined && sides.has(edgeKey(first!, second));
     },
   };
 }

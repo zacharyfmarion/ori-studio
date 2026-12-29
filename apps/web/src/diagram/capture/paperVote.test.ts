@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { extentOf, facesUnder, type PaperPoint } from '../../lib/paperFaceLookup';
 import {
   LEAST_KEPT,
-  extentOf,
-  facesUnder,
   paperSamples,
   paperVote,
   samePaperSize,
-  type PaperPoint,
   type PaperVoteRule,
   type VotedPaper,
 } from './paperVote';

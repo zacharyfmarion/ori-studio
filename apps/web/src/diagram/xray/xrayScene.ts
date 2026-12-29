@@ -70,6 +70,7 @@ import { statingCreases, wholeCreases } from '../../lib/paper/wholeCreases';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { PicturePoint } from '../annotate/annotationModel';
 import {
+  boxed,
   convexPieces,
   OVER_MIN_WIDTH,
   overlapsWider,
@@ -174,7 +175,7 @@ export function readXRayFaces(faces: StepFaces, scene: PaperScene): XRayFaces | 
   }
   const coverIn = (face: number, ring: readonly Pt[]): XRayCover => {
     const points = ring.map(toPicture);
-    return { face, ring: points, order: -faces.levels[face]!, box: boxOf(points) };
+    return { face, ...boxed(points), order: -faces.levels[face]! };
   };
   const covers: XRayCover[] = [];
   faces.unspread.forEach((ring, face) => {
@@ -260,12 +261,6 @@ function facesCreases(
   return creases;
 }
 
-function boxOf(ring: readonly Pt[]): Box {
-  const xs = ring.map(([x]) => x);
-  const ys = ring.map(([, y]) => y);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-}
-
 const boxesMeet = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 const stackedMemo = new WeakMap<XRayFaces, readonly XRayStacked[]>();
@@ -300,7 +295,7 @@ export function xrayStacked(xray: XRayFaces): readonly XRayStacked[] {
       const [over, under] = [xray.drawn[upper], xray.drawn[lower]];
       if (!over || !under || !boxesMeet(over.box, under.box)) continue;
       const shared = piecesShared(over.pieces, under.pieces);
-      if (shared.length > 0) pairs.push({ upper, lower, shared, box: boxOf(shared.flat()) });
+      if (shared.length > 0) pairs.push({ upper, lower, shared, box: boxed(shared.flat()).box });
     }
   }
   stackedMemo.set(xray, pairs);

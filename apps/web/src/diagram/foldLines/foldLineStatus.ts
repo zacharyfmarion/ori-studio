@@ -8,7 +8,8 @@ import { MAX_STEP_ANNOTATIONS } from '../annotate/annotationModel';
 import { isFoldLine, isTagged } from '../document/cardMarks';
 import type { DiagramDocument, DiagramStep } from '../document/diagramDocument';
 import { hasFoldLines } from './foldLineCounts';
-import { foldLinesOf, isShownFlat, stepAfter, type NoFoldLines } from './foldLinesBetween';
+import { stepAfter } from '../document/neighbourSteps';
+import { foldLinesOf, isShownFlat, type NoFoldLines } from './foldLinesBetween';
 import { drawsFoldLines, foldLineSwitch, takesFoldLines } from './foldLineSwitches';
 import { linesOnStep, type LineOnStep } from './linesOnStep';
 

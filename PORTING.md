@@ -270,7 +270,9 @@ are unchanged:
   Paper5) on patterns Oriedita folds. Keeping the faces alone folded them but drew
   every crease through the layers, which is what upstream draws on the same input
   and not what its users see when the rounding is kind; sealing is what makes the
-  paper view hide covered edges again. Pinned by
+  paper view hide covered edges again. A 3D figure's cells are traced the same way
+  and sealed the same way (`FoldGraph::from_cell_segments`), but with no upstream
+  to follow, an arrangement sealing cannot fix is refused. Pinned by
   `the_folded_overlay_seals_a_missed_junction` and
   `the_folded_overlay_keeps_its_faces_when_sealing_cannot_pass_the_gate` in
   `fold_graph.rs`, `a_missed_overlay_junction_folds_and_draws_as_a_clean_overlay_does`
@@ -706,7 +708,7 @@ next `upstream-drift` sweep reads the real gaps instead of an all-clear:
 | `WireFrame_Worker.java:168` | 1 | `FoldGraph::face_positions` — **finer than upstream**, which polls per BFS *round*; one round is F·k work, so we poll per face in the round. |
 | `WireFrame_Worker.java:245`, `:291` | 2 | **Not mapped.** Point-set construction from a line-segment set. |
 | `ChainPermutationGenerator.java:165` | 1 | `SubFacePermutationSearch`'s `while changed != 0`, stride 64 — deliberately one level *above* upstream's site. A mid-loop return from `next_core` leaves `PairGuide::score` elevated for the confirmed prefix while the next call retracts from `num_digits` downwards, so `is_not_ready` lies. |
-| `CombinationGenerator.java:120` | 1 | `run_combination_generator`, the caller. `CombinationGenerator::process` returns `bool` where `false` means "no combinations left", so a cancelled `false` would be a fabricated algorithmic verdict. |
+| `CombinationGenerator.java:120` | 1 | `CombinationGenerator::process`, every step, as upstream. It returns `Ok(false)` only for "no combinations left"; a stop, and a search with an iteration budget running out of steps, are errors of their own, so neither can pass for a verdict. (The poll used to sit in the caller, on the belief that one call was short. On a figure with no layer order one call ran for minutes, and Stop did nothing.) |
 | `FoldedFigure_Worker.java:134` | 1 | **Not mapped.** |
 | `IntersectDivide.java:26` | 1 | `operations::arrangement::divide_intersections`, which became fallible solely to carry a cancel. |
 | `PointLineMap.java:39` | 1 | **Not mapped.** `PointLineMap` has no counterpart on our fold path. |
@@ -1456,6 +1458,23 @@ How identity is proven:
   and compare (`dense_and_hashed_tables_give_the_same_completions`).
 - `oristudio-fold`'s campaign digests (`tests/compound_digest.rs`,
   `tests/random.rs`) print the same values before and after.
+
+### Performance-only divergence (2026-12-27)
+
+Recognising the folds between the steps of a diagram
+(`implementation-plans/recognise-folds-between-patterns.md`) solves many small
+problems, and spent a good part of its time on `CC`. `TacoComponents::build` no
+longer makes a map of sets for every face: the pairs are put in one array, one
+face's graph after another's, and joined there by union-find. The numbers are
+upstream's, which counts a graph's components as it meets their first faces in
+ascending order (`components_are_numbered_by_first_face` checks them against a
+plain walk).
+
+- The differential harness above writes the same bytes for all 484 crease
+  patterns of the local cpoogle benchmark, at a budget of 20,000 nodes.
+- Reading three long diagrams step by step takes 4 to 12% less time (51 s to
+  45 s, 13.0 s to 11.5 s, 7.5 s to 7.2 s; one thread, back to back, twice). The
+  benchmark's own patterns, one large problem each, take as long as before.
 
 ### The completion session (an addition)
 

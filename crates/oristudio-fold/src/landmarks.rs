@@ -247,6 +247,20 @@ impl State {
         landmarks_in(self, self.view(), marks)
     }
 
+    /// The folded edges whose places in the model `takes` takes, as
+    /// [`State::landmarks`] has them but for the number of the line each is
+    /// on: for a tool that asks after a few, where working out every landmark
+    /// of a large model takes long.
+    pub(crate) fn bends(&self, takes: impl Fn([Point; 2]) -> bool) -> Vec<SegmentLandmark> {
+        let cover = Cover::new(self, self.view());
+        segment_landmarks(self, &cover, |kind, at| {
+            kind == SegmentKind::Bend && takes(at)
+        })
+        .into_iter()
+        .map(|(segment, _)| segment)
+        .collect()
+    }
+
     /// The face the viewer sees at a model-frame point inside a face, and the
     /// sheet point there: where a mark made by a pick goes ("on the top
     /// visible layer at the pick", plan D6). None off the paper or on a
@@ -263,7 +277,7 @@ pub(crate) fn landmarks_in<L: Layers>(layers: &L, view: View, marks: &[Point]) -
     let mut lines = LineIndex::new(TOL);
     let mut line_segments: Vec<Vec<usize>> = Vec::new();
     let mut segments = Vec::new();
-    for (mut segment, line) in segment_landmarks(layers, &cover) {
+    for (mut segment, line) in segment_landmarks(layers, &cover, |_, _| true) {
         let (id, inserted) = lines.insert(line);
         if inserted {
             line_segments.push(Vec::new());
@@ -516,8 +530,13 @@ pub(crate) fn top_visible_in<L: Layers>(
 
 /// A segment landmark per raw edge and bend of the layers, and per flat
 /// crease with a visible part, in crease id order, with the line each lies
-/// on (whose index the caller sets).
-fn segment_landmarks<L: Layers>(layers: &L, cover: &Cover<'_, L>) -> Vec<(SegmentLandmark, Line)> {
+/// on (whose index the caller sets): of those that `takes` takes, by their
+/// kind and where they are in the layers' frame.
+fn segment_landmarks<L: Layers>(
+    layers: &L,
+    cover: &Cover<'_, L>,
+    takes: impl Fn(SegmentKind, [Point; 2]) -> bool,
+) -> Vec<(SegmentLandmark, Line)> {
     let isometries = layers.isometries();
     let mut out = Vec::new();
     for (k, crease) in layers.creases().iter().enumerate() {
@@ -533,6 +552,9 @@ fn segment_landmarks<L: Layers>(layers: &L, cover: &Cover<'_, L>) -> Vec<(Segmen
         let [a, b] = crease.vertices.map(|v| layers.vertices()[v.index()]);
         let t = isometries[f];
         let at = [t.apply(a), t.apply(b)];
+        if !takes(kind, at) {
+            continue;
+        }
         // Creases are at least the minimum feature long, so this holds.
         let Some(line) = Line::from_points(at[0], at[1]) else {
             continue;
@@ -1338,6 +1360,35 @@ mod tests {
             .unwrap_or_else(|| panic!("no face"));
         assert!((sheet[0] - 0.65).abs() < 1e-12);
         assert!(s.top_visible_at([1.5, 0.5]).is_none());
+    }
+
+    /// What a tool is given for a few folded edges is what the landmarks have
+    /// for them, at every corner of a fold and along every line of it.
+    #[test]
+    fn the_folded_edges_asked_for_alone_are_the_landmarks() {
+        let mut rng = crate::random::Rng::new(0x5e6);
+        for _ in 0..20 {
+            let state = crate::random::folded(&mut rng).unwrap_or_else(|e| panic!("{e}"));
+            for state in [state.clone(), state.turn_over()] {
+                let all = state.landmarks(&[]);
+                let mut asked: Vec<Vec<[Point; 2]>> = vec![vec![]];
+                let bends = all.segments.iter().filter(|s| s.kind == SegmentKind::Bend);
+                let bends: Vec<&SegmentLandmark> = bends.collect();
+                asked.extend(bends.iter().map(|bend| vec![bend.at]));
+                asked.push(bends.iter().step_by(2).map(|bend| bend.at).collect());
+                for some in asked {
+                    let expected: Vec<SegmentLandmark> = bends
+                        .iter()
+                        .filter(|bend| some.contains(&bend.at))
+                        .map(|&bend| SegmentLandmark {
+                            line: 0,
+                            ..bend.clone()
+                        })
+                        .collect();
+                    assert_eq!(state.bends(|at| some.contains(&at)), expected);
+                }
+            }
+        }
     }
 
     #[test]

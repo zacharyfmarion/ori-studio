@@ -4,8 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import type { PicturePoint } from '../annotate/annotationModel';
 import {
-  createStep,
-  createTurn,
   stepsOf,
   type DiagramCpRender,
   type DiagramCpSource,
@@ -14,6 +12,7 @@ import {
 } from '../document/diagramDocument';
 import { readDiagram } from '../document/diagramFile';
 import { fixedPicture, foldStepStep, referencesStep } from '../document/diagramSteps.fixtures';
+import { stepAfter } from '../document/neighbourSteps';
 import {
   BOOK,
   BOOK_CREASE,
@@ -28,7 +27,7 @@ import {
   type Drawn,
   type Pt,
 } from './foldLines.fixtures';
-import { foldLinesBetween, stepAfter, type FoldLines } from './foldLinesBetween';
+import { foldLinesBetween, type FoldLines } from './foldLinesBetween';
 
 /** A second fold of the book, across it: through both its layers. */
 const ACROSS: Drawn[] = [
@@ -256,23 +255,6 @@ describe('an answer', () => {
       foldLinesBetween(step, null, assets),
     ])
       expect(changed).not.toBe(answer);
-  });
-});
-
-describe('the step a step’s lines come from', () => {
-  it('is the next one with a picture, turns and empty steps passed over', () => {
-    const [first, empty, third] = [
-      book(),
-      createStep(() => 'empty'),
-      { ...next('across'), id: 'third' },
-    ];
-    const document = diagramOf(
-      [first, createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn'), empty, third],
-      PATTERNS
-    );
-    expect(stepAfter(document, first.id)).toBe(third);
-    expect(stepAfter(document, third.id)).toBeNull();
-    expect(stepAfter(document, 'nowhere')).toBeNull();
   });
 });
 

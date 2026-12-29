@@ -82,16 +82,10 @@
  *   reader without it.
  */
 
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, dirname, extname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
-import { readFoldDocument } from './osf-fold-projection.mjs';
-
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const WEB = join(REPO, 'apps/web');
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { foldWithKernel } from './lib/kernel-fold.mjs';
+import { engineOf, WEB, withWebApp } from './lib/web-app-modules.mjs';
 
 const USAGE = `usage: generate-start-figure.mjs --figure ID --source <input.osf|input.fold|input.cp>
   [--component N] [--document N] [--solution N] [--spread N [--turn DEG]]
@@ -144,91 +138,6 @@ function parseArgs(argv) {
   return options;
 }
 
-/**
- * Fold the pattern with the kernel and return its `Folded3dRenderModel`.
- *
- * Shelling out to the example rather than reimplementing anything: the fold, the
- * placement and the layer ordering are all `oristudio-cp`, and the one command
- * that emits a render model already exists. `--release` because a debug build of
- * the census is minutes rather than seconds on a model this size.
- */
-function foldWithKernel(options) {
-  const scratch = mkdtempSync(join(tmpdir(), 'start-figure-'));
-  try {
-    const pattern = patternFile(options, scratch);
-    const json = execFileSync(
-      'cargo',
-      [
-        'run',
-        '--quiet',
-        '--release',
-        '-p',
-        'oristudio-cp',
-        '--example',
-        'fold3d_render_model',
-        '--',
-        '--source',
-        pattern,
-        '--solution',
-        String(options.solution),
-      ],
-      { cwd: REPO, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }
-    );
-    return JSON.parse(json);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
-
-/** The file to fold: a `.cp` as it is, or the pattern taken out of a project or a document. */
-function patternFile({ source, document, component }, scratch) {
-  if (extname(source).toLowerCase() === '.cp') {
-    if (component !== null) throw new Error('--component is for an .osf or a .fold, not a .cp');
-    return resolve(source);
-  }
-  const path = join(scratch, 'pattern.fold');
-  writeFileSync(path, JSON.stringify(readFoldDocument(source, { document, component })));
-  return path;
-}
-
-/**
- * Run `fn` with a loader for the web app's own modules, so the figure is reduced by the
- * code the app draws folded models with and not by a second copy of it.
- *
- * Without the app's config, for the reasons `apps/web/scripts/prerender-landing.mjs`
- * gives: nothing in it has to do with running a function, and some of it would act.
- */
-async function withWebApp(fn) {
-  const vite = await createServer({
-    root: WEB,
-    configFile: false,
-    appType: 'custom',
-    server: { middlewareMode: true },
-    logLevel: 'warn',
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
-  try {
-    return await fn((path) => vite.ssrLoadModule(path));
-  } finally {
-    await vite.close();
-  }
-}
-
-/** The solver behind the app's Spread. */
-async function layerSolver(load) {
-  const solver = 'src/generated/oristudio-layer-spread-wasm/oristudio_layer_spread_wasm';
-  const wasm = join(WEB, `${solver}_bg.wasm`);
-  if (!existsSync(wasm)) {
-    throw new Error(
-      'build the layer solver first: ' +
-        'npm --workspace @treemaker/web run build:oristudio-layer-spread-wasm'
-    );
-  }
-  const { initSync, solve_spatial_spread } = await load(`/${solver}.js`);
-  initSync({ module: readFileSync(wasm) });
-  return solve_spatial_spread;
-}
-
 /** What the figure's file says about its paper: the two sides of it, or its layers opened. */
 async function paperOf(load, model, entry, options) {
   const asset = await load('/src/components/start/startFigureAsset.ts');
@@ -245,6 +154,7 @@ async function paperOf(load, model, entry, options) {
   const { spreadMesh, startFigureLayers } = await load(
     '/src/components/start/startFigureLayers.ts'
   );
+  const { solve_spatial_spread } = await engineOf(load, 'oristudio-layer-spread-wasm');
   const view = {
     yaw: options.yaw,
     // The kernel leaves a flat fold lying on the table.
@@ -253,7 +163,7 @@ async function paperOf(load, model, entry, options) {
   };
   const { layers, share } = startFigureLayers(
     model,
-    spreadMesh(model, options.spread, await layerSolver(load)),
+    spreadMesh(model, options.spread, solve_spatial_spread),
     view,
     startFigureFraming(entry)
   );

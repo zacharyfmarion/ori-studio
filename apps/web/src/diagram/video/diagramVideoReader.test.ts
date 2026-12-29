@@ -2,8 +2,9 @@
  * A diagram read into a video's studio, over the session and a fake engine that
  * is lost and refuses as the real one can. The studio only takes notes. Where a
  * step is seen from and what is drawn of it are made up here: they are for
- * `diagramVideoPose.ts` and `diagramVideoDrawing.ts` to work out. How the paper
- * of one step becomes the next one's: `diagramVideoReader.wasm.test.ts`.
+ * `diagramVideoPose.ts` and `diagramVideoDrawing.ts` to work out, as what a step
+ * drawn from a crease pattern did is for the engine to. How the paper of one step
+ * becomes the next one's: `diagramVideoReader.wasm.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyMat3, type Vec3 } from '../../fold/canvas/placed/foldPlacedCamera';
@@ -14,7 +15,9 @@ import { foldStepTree, pathTo } from '../../fold/document/foldStepTree';
 import type { FoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import type { FoldEngineMotionCalls } from '../../fold/engine/foldEngineMotionCalls';
 import type { FoldMotionLeg, FoldStill } from '../../fold/engine/foldEngineMotionWire';
-import type { FoldStateScene } from '../../fold/engine/foldEngineWire';
+import type { FoldEngineRecogniseCalls } from '../../fold/engine/foldEngineRecogniseCalls';
+import type { FoldRecognised } from '../../fold/engine/foldEngineRecogniseWire';
+import type { FoldStateScene, FoldView } from '../../fold/engine/foldEngineWire';
 import { diagonalHalfScene, squareScene } from '../../fold/sequence/foldScene.fixtures';
 import { createFoldSession, MAX_RESTARTS, type FoldSession } from '../../fold/session/foldSession';
 import {
@@ -46,6 +49,7 @@ import i18n from '../../i18n';
 import { builtInPaperPreset } from '../../lib/paper/paperPresets';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { TurnKind } from '../../lib/steps/turn';
+import type { PaperFacesBackfill } from '../capture/stepPaperFaces';
 import {
   createDiagram,
   createStep,
@@ -55,7 +59,18 @@ import {
   type DiagramFoldStepSource,
   type DiagramStep,
 } from '../document/diagramDocument';
-import { cpStep, foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
+import { cpStep, foldStepStep, linkedNow, referencesStep } from '../document/diagramSteps.fixtures';
+import {
+  BOOK,
+  FLAT,
+  foldedStep,
+  patternStep,
+  SHEET,
+  sheetSource,
+  strip,
+  type Drawn,
+} from '../foldLines/foldLines.fixtures';
+import { capturedDiagram } from '../recognise/patternSteps.fixtures';
 import { diagramVideoDrawing } from './diagramVideoDrawing';
 import { diagramVideoPose } from './diagramVideoPose';
 import { diagramVideoReaders } from './diagramVideoReader';
@@ -94,12 +109,36 @@ const over = (id = 'over') => turn({ kind: 'turn-over', axis: 'vertical' }, id);
 const clockwise = (id = 'clockwise') =>
   turn({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }, id);
 
+/** Pictures of crease patterns, each with one crease more than the last: the engine tells them by how many. The fourth is of a design of its own. */
+const DRAWN = ['one', 'two', 'three', 'other'];
+const CREASES = [-0.25, 0, 0.25].map((at): Drawn => ['aux', [-0.5, at], [0.5, at]]);
+const OTHER = [-0.3, -0.1, 0.1, 0.3].map((at): Drawn => ['valley', [at, -0.5], [at, 0.5]]);
+const DIAGRAM = capturedDiagram(
+  [
+    ...['one', 'two', 'three'].map((name) => patternStep(name, name)),
+    foldedStep('other', 'other', [{ paper: strip(-0.5, 0.5) }]),
+  ],
+  {
+    one: CREASES.slice(0, 1),
+    two: CREASES.slice(0, 2),
+    three: CREASES,
+    other: OTHER,
+  }
+);
+const [one, two, three, other] = DIAGRAM.steps as [
+  DiagramStep,
+  DiagramStep,
+  DiagramStep,
+  DiagramStep,
+];
+const drawnIn = ({ lines }: { lines: Float64Array }) => DRAWN[lines.length / 4 - 5]!;
+
 /** One of each for every state, so that what the studio is given can be named. */
 const SCENES: Record<string, FoldStateScene> = {};
 const STILLS: Record<string, FoldStill> = {};
 const PAPERS: Record<string, FoldMotionLeg['paper']> = {};
-for (const name of ['sheet', ...SEQUENCE.steps.map(({ id }) => id)]) {
-  SCENES[name] = name === 'sheet' ? squareScene() : diagonalHalfScene();
+for (const name of ['sheet', ...DRAWN, ...SEQUENCE.steps.map(({ id }) => id)]) {
+  SCENES[name] = name === 'sheet' || DRAWN.includes(name) ? squareScene() : diagonalHalfScene();
   STILLS[name] = stillOf([]);
   PAPERS[name] = paperOf([[[0, 0, 0]]]);
 }
@@ -132,10 +171,14 @@ interface Reading {
   selected?: string;
   /** Steps of the sequence that no longer fold. */
   broken?: string[];
-  /** Hears what the engine is asked before it answers: `still a`, `motion b`. */
+  /** Hears what the engine is asked before it answers: `still a`, `motion b`, `recognise two from one`. */
   onAsked?: (question: string) => void;
-  /** What a step's motion is, where it is not that of its folds. */
+  /** What the motion to a state is, where it is not that of its folds. */
   motion?: Record<string, Partial<FoldMotionLeg>>;
+  /** What the pictures of crease patterns did, where that is not one fold. */
+  done?: Record<string, FoldRecognised['done']>;
+  /** The steps that older pictures get the faces of their paper from. */
+  faced?: readonly DiagramStep[];
   studio?: Partial<FoldVideoStudio>;
   onTold?: (line: string) => void;
 }
@@ -150,9 +193,19 @@ afterEach(() => {
   sessions = [];
 });
 
-function readerOf({ entries, sequence = SEQUENCE, broken = [], motion = {}, ...rest }: Reading) {
+function readerOf({
+  entries,
+  sequence = SEQUENCE,
+  broken = [],
+  motion = {},
+  done = {},
+  faced = [],
+  ...rest
+}: Reading) {
   /** What the engine was asked, and what the studio was given and the window told, each in order. */
   const asked: string[] = [];
+  /** How the paper lay before each picture of a crease pattern, as the engine was told. */
+  const lying: (FoldView | null)[] = [];
   const told: string[] = [];
   const reads: FoldVideoStepRead[] = [];
   const found: FoldVideoStepFound[] = [];
@@ -173,12 +226,20 @@ function readerOf({ entries, sequence = SEQUENCE, broken = [], motion = {}, ...r
       refuse: (op, [, ...parent]) =>
         broken.includes(nameOf([...parent, foldOpLabel(op)])) ? 'near_miss' : null,
     });
-    const stateOf = (state: number) => nameOf(base.trail(state)!.slice(1));
+    const drawn = new Map<number, string>();
+    const stateOf = (state: number) => drawn.get(state) ?? nameOf(base.trail(state)!.slice(1));
     const heard = (question: string) => {
       asked.push(question);
       rest.onAsked?.(question);
     };
-    const engine: FoldEngineCalls & FoldEngineMotionCalls = {
+    /** What a picture of a crease pattern shows, as a state and how one lands. */
+    const landed = (name: string) => {
+      const sheet = base.sheet(SEQUENCE.paper);
+      if (sheet.status !== 'ok') throw new Error('a sheet that does not land');
+      drawn.set(sheet.state, name);
+      return { state: sheet.state, report: null, summary: sheet.summary };
+    };
+    const engine: FoldEngineCalls & FoldEngineMotionCalls & FoldEngineRecogniseCalls = {
       ...base,
       scene: (state) => SCENES[stateOf(state)]!,
       still: (state) => {
@@ -189,7 +250,28 @@ function readerOf({ entries, sequence = SEQUENCE, broken = [], motion = {}, ...r
         const name = stateOf(state);
         heard(`motion ${name}`);
         const leg = legOf({ paper: PAPERS[name]!, ...motion[name] });
-        return name === 'd' ? [leg, leg] : [leg];
+        return name === 'd' || done[name] === 'creased' ? [leg, leg] : [leg];
+      },
+      motionBetween: (from, to) => {
+        const name = stateOf(to);
+        heard(`motion from ${stateOf(from)} to ${name}`);
+        return legOf({ paper: PAPERS[name]!, ...motion[name] });
+      },
+      recognise: (from, step, before) => {
+        lying.push(before);
+        const name = drawnIn(step);
+        heard(`recognise ${name}${from === null ? '' : ` from ${stateOf(from)}`}`);
+        const did = from === null ? 'nothing' : (done[name] ?? 'folded');
+        const op = { folded: valleyAt(0.5), creased: precreaseAt(0.4) }[did as string];
+        return {
+          status: 'ok',
+          done: did,
+          start: null,
+          folds: op ? [{ op, choices: {}, ...landed(name) }] : [],
+          state: landed(name).state,
+          // The pattern's middle on the sheet's, y up.
+          laid: [1 / SHEET, 0, 0.5, 0, -1 / SHEET, 0.5],
+        };
       },
     };
     return engine;
@@ -230,16 +312,24 @@ function readerOf({ entries, sequence = SEQUENCE, broken = [], motion = {}, ...r
   };
   const controller = new AbortController();
   const { signal } = controller;
+  const editPattern = vi.fn(async () => ({ document: null, sheets: null, heldSpots: [] }));
+  const paperFaces = vi.fn<PaperFacesBackfill>(
+    async () => new Map(faced.map((step) => [step.id, step]))
+  );
   const readers = diagramVideoReaders({
-    document: { ...createDiagram(), ...rest.document, steps: entries },
+    document: { ...createDiagram(), assets: DIAGRAM.assets, ...rest.document, steps: entries },
     sequence,
     selected: rest.selected ?? null,
     session,
+    runtime,
+    editPattern,
+    paperFaces,
     t: i18n.t.bind(i18n),
     onUnanswered: (cause) => unanswered.push(cause),
   });
   return {
     asked,
+    lying,
     told,
     reads,
     found,
@@ -248,6 +338,8 @@ function readerOf({ entries, sequence = SEQUENCE, broken = [], motion = {}, ...r
     unanswered,
     runtime,
     session,
+    editPattern,
+    paperFaces,
     /** Fold shows another sequence. */
     swap: (document: FoldSequenceDocument) => held.set({ held: { document, readOnlyRaw: null } }),
     /** The paper each step brings: a state's name, null for none, `—` where it goes on. */
@@ -358,12 +450,12 @@ describe('reading a diagram for a video', () => {
     await reading.read();
     expect(reading.openings()).toEqual(['sheet', '—', null, 'b', '—']);
     expect(reading.played()).toEqual([['a'], ['b'], ['still'], ['c'], ['d', 'd']]);
-    expect(reading.found.map(({ folds }) => folds)).toEqual([
-      [1050],
-      [1050],
-      [],
-      [1050],
-      [950, 950],
+    expect(reading.found).toEqual([
+      { folds: [1050], cut: null },
+      { folds: [1050], cut: null, recognised: false },
+      { folds: [], cut: null, apart: true, recognised: false },
+      { folds: [1050], cut: null, apart: true },
+      { folds: [950, 950], cut: null },
     ]);
   });
 
@@ -376,8 +468,8 @@ describe('reading a diagram for a video', () => {
     expect(reading.asked).not.toContain('motion b');
     expect(reading.readings[0]!.script.steps).toEqual([
       { number: 1, folds: [1050] },
-      { number: 2, folds: [], apart: true, outdated: true },
-      { number: 3, folds: [1050], apart: true },
+      { number: 2, folds: [], outdated: true },
+      { number: 3, folds: [1050] },
     ]);
   });
 
@@ -471,7 +563,7 @@ describe('reading a diagram for a video', () => {
     const reading = readerOf({ entries: [{ ...before('b'), light }, after('b'), picture()] });
     await reading.read();
     expect(
-      poseFor.mock.calls.map(([{ id }, , scene]) => [id, scene && nameIn(SCENES, scene)])
+      poseFor.mock.calls.map(([{ id }, , shown]) => [id, shown && nameIn(SCENES, shown.scene)])
     ).toEqual([
       ['before b', 'a'],
       ['after b', 'b'],
@@ -490,6 +582,206 @@ describe('reading a diagram for a video', () => {
     expect(first).toMatchObject({ radius: null, window: null });
     expect(seen(first!, [1, 2, 0])).toEqual([1, 2, 0]);
     expect(seen(turned!, [1, 2, 0])).toEqual([-1, 2, 0]);
+  });
+});
+
+describe('pictures of crease patterns', () => {
+  it('go on from one another as the engine makes out what they did', async () => {
+    const reading = readerOf({ entries: [one, two, three], sequence: null });
+    await reading.read();
+    expect(reading.session).not.toHaveBeenCalled();
+    expect(reading.asked).toEqual([
+      'recognise one',
+      'still one',
+      'recognise two from one',
+      'motion from one to two',
+      'recognise three from two',
+      'motion from two to three',
+    ]);
+    expect(reading.openings()).toEqual(['one', '—', '—']);
+    expect(reading.played()).toEqual([['two'], ['three'], ['still']]);
+    expect(reading.found).toEqual([
+      { folds: [1050], cut: null, recognised: true },
+      { folds: [1050], cut: null, recognised: true },
+      { folds: [], cut: null },
+    ]);
+  });
+
+  it('have the creases they add come up where a sequence has just folded the paper', async () => {
+    const reading = readerOf({ entries: [before('a'), one, two], done: { one: 'creased' } });
+    await reading.read();
+    expect(reading.asked).toContain('motion from a to one');
+    expect(reading.played()).toEqual([['a', 'one'], ['two'], ['still']]);
+    expect(reading.found[0]!.folds).toEqual([1050, 1000 / 30]);
+
+    // They are folded and unfolded where nothing else is done.
+    const alone = readerOf({ entries: [before('t'), one], done: { one: 'creased' } });
+    await alone.read();
+    expect(alone.asked).toContain('motion one');
+    expect(alone.played()).toEqual([['one', 'one'], ['still']]);
+    expect(alone.found[0]!.folds).toEqual([950, 950]);
+  });
+
+  it('go on from the paper a sequence has come to, and it from theirs', async () => {
+    const reading = readerOf({ entries: [before('a'), one, after('b'), over(), two] });
+    await reading.read();
+    expect(reading.openings()).toEqual(['sheet', '—', '—', '—', '—']);
+    expect(reading.played()).toEqual([['a', 'one'], ['b'], ['two'], ['still'], ['still']]);
+    expect(reading.asked).toContain('recognise one from a');
+    expect(reading.asked).toContain('motion from one to b');
+    // Only of the folds that the sequence tells are its creases shown.
+    expect(reading.pens()).toEqual([
+      ['diagram-valley'],
+      ['mountain', 'diagram-mountain'],
+      ['valley'],
+      ['valley'],
+      ['mountain', 'diagram-mountain'],
+    ]);
+  });
+
+  it('leave a turn after them their paper to turn', async () => {
+    const reading = readerOf({ entries: [one, over(), two, clockwise()], sequence: null });
+    await reading.read();
+    expect(reading.openings()).toEqual(['one', '—', '—', '—']);
+    expect(reading.found.map(({ folds }) => folds)).toEqual([[1050], [1400], [], [1400]]);
+  });
+
+  it('are read as the step before them and the turns since have the paper lying', async () => {
+    const entries = [one, over(), two, clockwise(), over('again'), three];
+    const reading = readerOf({ entries, sequence: null });
+    await reading.read();
+    const [first, ...later] = reading.lying;
+    expect(first).toBeNull();
+    // A quarter turn clockwise, then over: as over, then a quarter turn the other way.
+    expect(later).toEqual([
+      { flipped: true, rotation: expect.closeTo(0) },
+      { flipped: true, rotation: expect.closeTo(Math.PI / 2) },
+    ]);
+  });
+
+  it('have paper only where something is done with it', async () => {
+    const reading = readerOf({ entries: [other, three, picture(), one], sequence: null });
+    await reading.read();
+    expect(reading.asked).toEqual([]);
+    expect(reading.openings()).toEqual([null, null, null, null]);
+
+    const turned = readerOf({ entries: [other, over(), three], sequence: null });
+    await turned.read();
+    expect(turned.asked).toEqual(['recognise other', 'still other']);
+    expect(turned.openings()).toEqual(['other', '—', null]);
+  });
+
+  it('are seen on the paper as their pictures lie on it', async () => {
+    const reading = readerOf({ entries: [one, two], sequence: null });
+    await reading.read();
+    expect(poseFor.mock.calls.map(([, , shown]) => shown?.picture?.origin)).toEqual([
+      [0.5, 0.5, 0],
+      [0.5, 0.5, 0],
+    ]);
+  });
+
+  it('stand still where the engine cannot tell how the next came about', async () => {
+    const reading = readerOf({
+      entries: [before('a'), one, before('c'), two, three],
+      done: { one: 'unknown', three: 'unknown' },
+      motion: { one: { cut: 'no_path' }, t: { cut: 'crossing' }, three: { cut: 'no_path' } },
+    });
+    await reading.read();
+    // Of a sequence nothing says that it is the same paper; of the last two, their patterns do.
+    expect(reading.openings()).toEqual(['sheet', 'one', 't', '—', '—']);
+    expect(reading.played()).toEqual([['a'], ['still'], ['c', 'two'], ['three'], ['still']]);
+    expect(reading.found.map(({ cut }) => cut)).toEqual([null, null, null, 'no_path', null]);
+    // The last has no picture after it that it could lead to.
+    const recognised = reading.found.map((step) => step.recognised);
+    expect(recognised).toEqual([false, false, true, true, undefined]);
+  });
+
+  it('are told of as not made out where nothing is known of their paper, too', async () => {
+    const gone = cpStep('gone');
+    const reading = readerOf({ entries: [gone, over(), one, two, referencesStep('card')] });
+    await reading.read();
+    expect(reading.found.map((step) => step.recognised)).toEqual([
+      false,
+      undefined,
+      true,
+      // A card shows no paper to go on to.
+      undefined,
+      undefined,
+    ]);
+
+    const refused = readerOf({
+      entries: [one, two, before('a'), before('b')],
+      onAsked: (question) => {
+        if (question.startsWith('recognise')) refused.runtime.lose('crashed');
+      },
+    });
+    await refused.read();
+    expect(refused.openings().slice(0, 2)).toEqual([null, null]);
+    // From Fold to Fold there is nothing to make out.
+    expect(refused.found.map((step) => step.recognised)).toEqual([
+      false,
+      false,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('are first given the faces of their paper where they are too old to have them', async () => {
+    const older = (id: string) => ({
+      ...foldedStep(id, 'any', BOOK, { stored: false }),
+      source: sheetSource(undefined, FLAT),
+    });
+    const reading = readerOf({
+      entries: [one, older('two'), over(), older('four'), three],
+      sequence: null,
+      faced: [two],
+    });
+    await reading.read();
+    expect(reading.paperFaces.mock.calls.map(([steps]) => steps.map(({ id }) => id))).toEqual([
+      ['two', 'four'],
+    ]);
+    expect(reading.openings()).toEqual(['one', '—', '—', null, null]);
+    expect(reading.editPattern).toHaveBeenCalledTimes(1);
+
+    const current = readerOf({ entries: [one, two], sequence: null });
+    await current.read();
+    expect(current.paperFaces).not.toHaveBeenCalled();
+    expect(current.editPattern).not.toHaveBeenCalled();
+  });
+
+  it('leave no state behind in an engine that goes on for others', async () => {
+    const reading = readerOf({ entries: [before('a'), one, two, before('b'), three] });
+    reading.runtime.retain();
+    await reading.read();
+    await settled();
+    expect(reading.runtime.engine().live()).toBe(0);
+    expect(reading.runtime.holders()).toBe(1);
+  });
+
+  it('cost a step its motion when the engine goes away, and the next starts anew', async () => {
+    const lost = new Set(['recognise two from one']);
+    const reading = readerOf({
+      entries: [one, two, three],
+      sequence: null,
+      onAsked: (question) => lost.delete(question) && reading.runtime.lose('crashed'),
+    });
+    await reading.read();
+    expect(reading.openings()).toEqual(['one', 'two', '—']);
+    expect(reading.played()).toEqual([['still'], ['three'], ['still']]);
+    expect(reading.runtime.holders()).toBe(0);
+  });
+
+  it('are given up where the engine goes away at each, and the steps from Fold are not', async () => {
+    const reading = readerOf({
+      entries: [one, two, three, before('a'), before('b')],
+      onAsked: (question) => {
+        if (question.startsWith('recognise')) reading.runtime.lose('crashed');
+      },
+    });
+    await reading.read();
+    expect(reading.asked.filter((question) => question.startsWith('recognise'))).toHaveLength(2);
+    expect(reading.openings()).toEqual([null, null, null, 'sheet', '—']);
+    expect(reading.played().slice(3)).toEqual([['a'], ['b']]);
   });
 });
 
@@ -592,13 +884,28 @@ describe('the engine and the studio at work together', () => {
 
   it.each<[string, Reading]>([
     ['with no step from Fold', { entries: [picture(), over()] }],
+    [
+      'of a crease pattern that has changed since',
+      { entries: [patternStep('one', 'one')], sequence: null },
+    ],
     ['of a sequence Fold no longer has', { entries: [before('a')], sequence: null }],
     ['of steps that are gone from it', { entries: [before('gone')] }],
   ])('leaves the engine alone for a diagram %s', async (_name, options) => {
     const reading = readerOf(options);
+    const started = vi.spyOn(reading.runtime, 'retain');
     await reading.read();
     expect(reading.session).not.toHaveBeenCalled();
+    expect(started).not.toHaveBeenCalled();
     expect(reading.openings()).toEqual(options.entries.map(() => null));
+  });
+
+  it('asks for Edit’s crease pattern only where a picture is linked to it', async () => {
+    const [linked, not] = [[before('a'), picture()], [before('a')]].map((entries) =>
+      readerOf({ entries })
+    );
+    await Promise.all([linked!.read(), not!.read()]);
+    expect(linked!.editPattern).toHaveBeenCalledTimes(1);
+    expect(not!.editPattern).not.toHaveBeenCalled();
   });
 });
 
@@ -644,7 +951,7 @@ describe('an engine that has no answer', () => {
     await reading.read();
     expect(reading.openings()).toEqual([null, null, null, 'b']);
     expect(reading.asked).not.toContain('motion b');
-    expect(poseFor.mock.calls.map(([, , scene]) => scene && nameIn(SCENES, scene))).toEqual([
+    expect(poseFor.mock.calls.map(([, , shown]) => shown && nameIn(SCENES, shown.scene))).toEqual([
       null,
       null,
       'b',

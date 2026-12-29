@@ -1110,7 +1110,7 @@ const CP_RENDER_FIELDS: Readonly<Record<DiagramCpRender['mode'], ReadonlySet<str
   'folded-flat': new Set(['mode', 'side', 'rotationDeg', 'foldCase', 'spread', 'presentation']),
   'folded-3d': new Set(['mode', 'camera', 'side', 'spread']),
   // `shape` is the simulator's positions Pose saved, carried as they came (`readCpRender`).
-  simulated: new Set(['mode', 'foldPercent', 'view', 'shape']),
+  simulated: new Set(['mode', 'foldPercent', 'view', 'foldedOrder', 'shape']),
 };
 /** The fields each kind of picture is written with, as {@link SOURCE_KEYS} are a source's. */
 const PICTURE_KEYS: Readonly<Record<DiagramPicture['kind'], ReadonlySet<string>>> = {
@@ -2000,7 +2000,14 @@ function readCpRender(value: unknown): DiagramCpRender | null {
       // Pose's saved positions, carried as they came — read only by Pose, which
       // folds from flat on any it cannot put back — and dropped alone when no record.
       const shape = isRecord(value.shape) ? value.shape : undefined;
-      return { mode: 'simulated', foldPercent, view, ...(shape ? { shape } : {}) };
+      return {
+        mode: 'simulated',
+        foldPercent,
+        view,
+        // On only when `true`: any other value is dropped alone, and the step keeps its picture.
+        ...(value.foldedOrder === true ? { foldedOrder: true as const } : {}),
+        ...(shape ? { shape } : {}),
+      };
     }
     default:
       return null;

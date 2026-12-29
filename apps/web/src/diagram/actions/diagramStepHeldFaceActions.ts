@@ -59,9 +59,9 @@ export interface DiagramStepHeldFaceDeps {
 
 /**
  * The Held face row for a step shown folded flat; null for any other way of
- * showing it — a 3D step's pose is its camera, and a crease pattern or a
- * simulation folds nothing in the kernel. Pick is always there, so nothing
- * moves when it is held; Reset only while a face is picked.
+ * showing it — a 3D step's pose is its camera, a crease pattern is not folded,
+ * and a simulation is drawn from the simulator's own model. Pick is always
+ * there, so nothing moves when it is held; Reset only while a face is picked.
  */
 export function buildDiagramStepHeldFaceRow(
   state: DiagramStepHeldFaceState,

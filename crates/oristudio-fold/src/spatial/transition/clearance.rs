@@ -301,6 +301,7 @@ pub(super) fn weighted(corners: &[Vec3], weights: &[f64]) -> Vec3 {
 mod tests {
     use super::*;
     use crate::spatial::pose::Pose;
+    use crate::spatial::transition::marks::Marks;
     use crate::spatial::transition::paper::Panel;
 
     const SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
@@ -318,6 +319,7 @@ mod tests {
             points: SQUARE.repeat(2),
             panels: vec![panel(0), panel(4)],
             seams: Vec::new(),
+            marks: Marks::default(),
             root: 0,
             start_contacts: vec![Contact {
                 lo: 1,

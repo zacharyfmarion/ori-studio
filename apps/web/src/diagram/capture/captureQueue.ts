@@ -12,9 +12,10 @@ import { requestConfirmation } from '../../store/commandDialogStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { editPattern, watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
-import type {
-  DiagramCaptureOutcome,
-  DiagramCaptureRequest,
+import {
+  foldsCreases,
+  type DiagramCaptureOutcome,
+  type DiagramCaptureRequest,
 } from '../../store/workspaceStore/diagramCapture';
 import {
   isEditLink,
@@ -168,7 +169,10 @@ export interface StepCaptures {
   readonly ask: (
     step: DiagramStep,
     source: DiagramCpSource
-  ) => Pick<DiagramCaptureRequest, 'render' | 'kind' | 'hold' | 'light' | 'viewApplied'> | null;
+  ) => Pick<
+    DiagramCaptureRequest,
+    'render' | 'kind' | 'hold' | 'light' | 'viewApplied' | 'remembered'
+  > | null;
   /** Capture a step of a Fold step, saying what the user needs told: whether its picture changed. */
   readonly askFold: (step: DiagramStep, landing: StepsRunLanding) => Promise<boolean>;
   /** Told what each capture of a crease pattern came to, the render it was asked in, and its step. */
@@ -204,9 +208,9 @@ export interface StepsCaptured {
  *   as they are. A Fold step folds nothing, and does neither.
  * - A Stop on any of its folds ends it, as the run's own does.
  * - A step's layer order is restored on one host engine worker for the run
- *   (H7). One the browser did not load (offline) is asked once: the
- *   constrained steps after it are counted, not folded; the other steps go
- *   on.
+ *   (H7). One the browser did not load (offline) is asked once: the steps
+ *   after it whose captures would ask it for theirs are counted, not folded;
+ *   the others go on, a constrained one drawn without its fold with them.
  */
 export async function captureSteps(
   run: StepsRun,
@@ -248,17 +252,6 @@ export async function captureSteps(
   /** Capture one step, or leave it; false ends the run. */
   const captureOne = async (stepId: string): Promise<boolean> => {
     const linked = stepNow(stepId);
-    // The browser did not load the host engine for an earlier step (offline): this run's
-    // constrained steps are counted, not folded and asked again for the same answer. A crash
-    // may be one record's, so after one the steps go on being tried.
-    if (
-      came.lost.load > 0 &&
-      linked?.source?.kind === 'cp' &&
-      linked.source.layerOrder !== undefined
-    ) {
-      came.lost.load += 1;
-      return true;
-    }
     if (linked?.source?.kind === 'fold-step') {
       // Captured from Fold's replay: no kernel to share with Edit, and no fold to stop.
       if (await askFold(linked, run.landing())) changed(stepId);
@@ -274,6 +267,13 @@ export async function captureSteps(
     if (editLost && isEditLink(step.source)) return true;
     const asked = ask(step, step.source);
     if (!asked) return true;
+    // The browser did not load the host engine for an earlier step (offline): a constrained step
+    // that would be folded is counted, not folded and asked again for the same answer. A crash may
+    // be one record's, so after one the steps go on being tried.
+    if (came.lost.load > 0 && step.source.layerOrder !== undefined && foldsCreases(asked)) {
+      came.lost.load += 1;
+      return true;
+    }
     run.capturing(stepId);
     const outcome = await useWorkspaceStore
       .getState()

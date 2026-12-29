@@ -1,0 +1,112 @@
+/* A part of a paper style as a row (PaperPartRow.tsx), its controls under it while it is open. */
+.row {
+  border-radius: var(--radius);
+  /* Clear of the name over it, which stays put, and of the sidebar's foot. */
+  scroll-margin: 98px 0 18px;
+}
+
+.row[data-open] {
+  background: var(--bg-surface);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+/* Not under a finger: a touch screen keeps the last place pressed hovered, whatever is there next. */
+@media (hover: hover) {
+  .head:hover {
+    background: var(--bg-surface);
+  }
+}
+
+.head:focus {
+  outline: none;
+}
+
+.head:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent-primary);
+}
+
+.sample {
+  display: flex;
+  flex: none;
+}
+
+/* A long one takes a second line. */
+.name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.value,
+.chevron {
+  color: var(--text-secondary);
+}
+
+.value {
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+}
+
+.row[data-open] > .head {
+  min-height: 44px;
+}
+
+.row[data-open] .value {
+  display: none;
+}
+
+.row[data-open] .chevron {
+  transform: rotate(180deg);
+}
+
+.editor {
+  padding: 6px 8px 14px;
+}
+
+.row[data-quiet]:not(:hover, :has(:focus-visible)) {
+  opacity: 0.55;
+}
+
+.row[data-quiet]:not(:hover, :has(:focus-visible)) .sample {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.row[data-quiet]:not(:hover, :has(:focus-visible)) :is(.value, .chevron) {
+  opacity: 0;
+}
+
+@media (pointer: coarse) {
+  .head {
+    min-height: var(--touch-target);
+  }
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .head {
+    gap: 12px;
+    min-height: 52px;
+    font-size: 15.5px;
+  }
+}

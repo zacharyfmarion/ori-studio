@@ -574,7 +574,12 @@ fn changes_nothing(state: &State, creased: &[bool], recreased: &[(usize, Letter)
 
 /// Per face position: the line crosses it — a vertex on either side — along
 /// more than the tolerance within `[t0, t1]` of `line`.
-fn crossed(state: &State, classified: &Classified, line: &Line, [t0, t1]: [f64; 2]) -> Vec<bool> {
+pub(super) fn crossed(
+    state: &State,
+    classified: &Classified,
+    line: &Line,
+    [t0, t1]: [f64; 2],
+) -> Vec<bool> {
     let geometry = state.geometry();
     let classes = &classified.classes;
     let (origin, along) = (line.foot(), line.direction());

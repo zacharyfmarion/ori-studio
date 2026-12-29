@@ -8,6 +8,7 @@ import {
 } from '../../simulator/simulatorShape';
 import { DEFAULT_SIMULATED_VIEW } from '../document/diagramDocument';
 import {
+  redrawnInFoldedOrder,
   redrawnOutsidePose,
   redrawnShapeOf,
   savedShapeOf,
@@ -120,6 +121,25 @@ describe('a simulated step’s saved positions', () => {
     // The two answers to one question never disagree where the positions decode.
     for (const render of [at(60, saved), at(0, saved), at(0), at(60)])
       expect(redrawnOutsidePose(render)).toBe(redrawnShapeOf(render) !== 'not-kept');
+  });
+
+  it('are drawn again in the finished fold’s layer order where the step is set to be, and only from positions it keeps', () => {
+    const at = (render: object) =>
+      ({
+        mode: 'simulated',
+        foldPercent: 60,
+        view: DEFAULT_SIMULATED_VIEW,
+        ...render,
+      }) as Parameters<typeof redrawnInFoldedOrder>[0];
+    const shape = storedSimulatedShape(HANDLED, true)!;
+    expect(redrawnInFoldedOrder(at({ foldedOrder: true, shape }))).toBe(true);
+    expect(redrawnInFoldedOrder(at({ foldedOrder: true, shape, foldPercent: 0 }))).toBe(true);
+    expect(redrawnInFoldedOrder(at({ shape }))).toBe(false);
+    // Its flat sheet, or a model only Pose has.
+    expect(redrawnInFoldedOrder(at({ foldedOrder: true, foldPercent: 0 }))).toBe(false);
+    expect(redrawnInFoldedOrder(at({ foldedOrder: true }))).toBe(false);
+    const another = { ...shape, sheet: 'sk2:sheet' };
+    expect(redrawnInFoldedOrder(at({ foldedOrder: true, shape: another }))).toBe(false);
   });
 
   it('read as settled when unsaid', () => {

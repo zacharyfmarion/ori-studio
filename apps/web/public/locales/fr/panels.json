@@ -1872,6 +1872,8 @@
       "flip": "Retourner horizontalement",
       "flipped": "Retournée",
       "foldAgain": "Plier à nouveau",
+      "foldedLayerOrder": "Ordre des couches pliées",
+      "foldedLayerOrderHelp": "Empile les couches comme le fait le pliage terminé, même là où le papier simulé se traverse lui-même.",
       "foldPercent": "Pourcentage de pliage",
       "foldStep": "Plier d’un pas",
       "front": "Recto",

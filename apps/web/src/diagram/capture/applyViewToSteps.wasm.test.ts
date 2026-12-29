@@ -15,6 +15,7 @@ import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
 import {
   createDiagram,
   DEFAULT_SIMULATED_VIEW,
+  setLinkedLayerOrder,
   stepById,
   type DiagramCpRender,
   type DiagramCpSource,
@@ -26,11 +27,13 @@ import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { createSimulatorSession } from '../../simulator/simulatorSession';
 import { stepPattern } from '../../store/workspaceStore/diagramPatternSources';
 import { applyViewToSteps } from './applyViewToSteps';
+import { stepLayerOrderJson } from './capture.fixtures';
 import { knownCreasesOf } from './captureCreases';
 import { refreshAllDiagramSteps, refreshDiagramSteps } from './captureQueue';
 import {
   HALVED,
   InProcessWorker,
+  LETTER,
   RAISED,
   sheetOf,
   WorkerErrorEvent,
@@ -619,6 +622,101 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     state().undoDiagram();
     expect(diagram()).toBe(before);
     await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+  });
+
+  it('draws a simulated step in its finished fold’s layer order where it is set to be, and leaves it so', async () => {
+    const [first, byDepth, one] = (await simulatedSteps(LETTER, 3)) as [string, string, string];
+    await pose(first, { view: { yaw: 1.1, pitch: 0.35, zoom: 1.5 } });
+    // Its flat pose left with the other side on top.
+    const [other] = (await folded(LETTER)) as [string];
+    await pose(other, { foldCase: 2 });
+    expect(await showLinkedStepAs(other, 'simulated', 'card')).toBe(true);
+    // Shut, both sides over the middle: the same positions for all three.
+    const shape = await foldedTo(one, 100);
+    shown(byDepth, { foldPercent: 100, shape });
+    for (const stepId of [one, other])
+      shown(stepId, { foldPercent: 100, shape, foldedOrder: true });
+    nothingToUndo();
+    const before = diagram();
+    const next = engines.length;
+
+    const steps = [first, byDepth, one, other];
+    expect([
+      ...((await applyViewToSteps(first, steps, 'selected')) as Map<string, string>).values(),
+    ]).toEqual(['given', 'given', 'given']);
+    const { view } = source(byDepth).render as Simulated;
+    expect(view).toMatchObject({ yaw: 1.1, pitch: 0.35, zoom: DEFAULT_SIMULATED_VIEW.zoom });
+    const kept = { mode: 'simulated', foldPercent: 100, view, shape };
+    expect(source(byDepth).render).toStrictEqual(kept);
+    expect(source(one).render).toStrictEqual({ ...kept, foldedOrder: true });
+    expect(source(other).render).toStrictEqual({ ...kept, foldedOrder: true });
+    // Folded for their orders alone, which stack the two sides the opposite ways.
+    expect(foldsSince(next)).toBe(2);
+    expect((step(one).picture as ScenePicture).sceneJson).not.toBe(
+      (step(other).picture as ScenePicture).sceneJson
+    );
+    expect(undoable()).toEqual(['Apply view']);
+    state().undoDiagram();
+    expect(diagram()).toBe(before);
+    await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+  });
+
+  it('leaves only those drawn in a layer order that could not load, not the rest that have one', async () => {
+    /** The Layer order engine's script never arrives. */
+    class NoLayerOrderWorker extends InProcessWorker {
+      constructor(url: URL) {
+        super(url);
+        if (!url.href.includes('layerOrderWorker')) return;
+        this.other = null;
+        setTimeout(() => this.dispatchEvent(new Event('error')), 0);
+      }
+    }
+    const [first, ordered, byDepth] = (await simulatedSteps(LETTER, 3)) as [string, string, string];
+    await pose(first, { view: { yaw: 1.1, pitch: 0.35, zoom: 1.5 } });
+    const shape = await foldedTo(ordered, 100);
+    shown(ordered, { foldPercent: 100, shape, foldedOrder: true });
+    shown(byDepth, { foldPercent: 100, shape });
+    for (const stepId of [ordered, byDepth])
+      useWorkspaceStore.setState({
+        diagram: setLinkedLayerOrder(diagram(), stepId, stepLayerOrderJson()),
+      });
+    nothingToUndo();
+    const was = step(ordered);
+    vi.stubGlobal('Worker', NoLayerOrderWorker);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await applyViewToSteps(first, [first, ordered, byDepth], 'selected');
+    expect(step(ordered)).toBe(was);
+    expect((source(byDepth).render as Simulated).view).toMatchObject({ yaw: 1.1, pitch: 0.35 });
+    expect(source(byDepth).layerOrder).toBe(stepLayerOrderJson());
+    expect(undoable()).toEqual(['Apply view']);
+    expect(toasts.error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('so 1 step wasn’t changed'),
+      expect.anything()
+    );
+  });
+
+  it('shows the fold it reads that order from as one the step’s card can stop, and then writes nothing', async () => {
+    const [first, ordered] = (await simulatedSteps(LETTER, 2)) as [string, string];
+    await pose(first, { view: { yaw: 1.1, pitch: 0.35, zoom: 1.5 } });
+    shown(ordered, { foldPercent: 100, shape: await foldedTo(ordered, 100), foldedOrder: true });
+    nothingToUndo();
+    const before = diagram();
+    instead.set('foldFigure', never);
+    const next = engines.length;
+    const running = applyViewToSteps(first, [first, ordered], 'selected');
+    await vi.waitFor(() => expect(foldsSince(next)).toBe(1));
+    const [run] = Object.values(state().oristudioCpFoldRuns);
+    expect(state().diagramCaptures[ordered]).toEqual({ runId: run!.runId });
+    expect(state().stopDiagramCapture(ordered)).toBe(true);
+    await running;
+    expect(diagram()).toBe(before);
+    expect(state()).toMatchObject({
+      diagramStepsRun: null,
+      diagramCaptures: {},
+      oristudioCpFoldRuns: {},
+    });
+    expect(toasts.error).not.toHaveBeenCalled();
   });
 
   it('shows a simulated step’s paper from the side the step copied from shows it, however the model swung round as it folded', async () => {

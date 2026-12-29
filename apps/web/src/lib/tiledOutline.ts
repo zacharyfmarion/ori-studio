@@ -11,6 +11,10 @@
  * one polygon. Corners within `tolerance` of each other are one, and a corner
  * on a straight run is dropped.
  *
+ * The simulator package outlines what shows of its faces by the same rule
+ * (`packages/origami-simulator/src/tiledOutline.ts`), which it cannot import from
+ * here, as the rings of one even-odd path.
+ *
  * Pure.
  */
 import { twiceSignedArea, type Point } from './geometry';

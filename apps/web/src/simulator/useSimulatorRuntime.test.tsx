@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CameraUniforms, FoldDocument, RenderSettings } from '@treemaker/origami-simulator';
 import type { PaperScene } from '../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
+import type { SheetFoldedOrder } from './foldedOrderMatch';
 import type {
   SimulatorBackendId,
   SimulatorExportSceneOptions,
@@ -119,6 +120,10 @@ const client = {
     ): Promise<SimulatorRedraw | undefined> => undefined
   ),
   setRenderSettings: vi.fn(async (): Promise<SimulatorRedraw | undefined> => undefined),
+  setFoldedOrder: vi.fn(
+    async (_order: SheetFoldedOrder | null, _token?: number): Promise<SimulatorRedraw | null> =>
+      null
+  ),
   setFoldPercent: vi.fn(async () => undefined),
   reset: vi.fn(async () => undefined),
   // Typed for the same reason as `setCamera`: the export tests assert what view
@@ -1651,5 +1656,118 @@ describe('pin sets and restores, in one queue', () => {
       outcome = await restored;
     });
     expect(outcome).toBeNull();
+  });
+});
+
+/**
+ * The order a finished fold stacks the paper in can be asked for, or taken off, at any
+ * moment of a load. What it is owed is that the newest reaches the model on screen, once.
+ */
+describe('the layer order the paper is drawn in', () => {
+  let live: ReturnType<typeof useSimulatorRuntime> | null = null;
+  const onFrame = vi.fn();
+
+  function OrderProbe({
+    fold,
+    drawnInWorker = false,
+  }: {
+    fold: FoldDocument | null;
+    drawnInWorker?: boolean;
+  }) {
+    const runtime = useSimulatorRuntime({
+      fold,
+      solverOptions: {},
+      triangulate: false,
+      canvas: null,
+      bitmapOutput: drawnInWorker ? { width: 64, height: 64 } : null,
+      paused: true,
+      onFrame,
+    });
+    useEffect(() => {
+      live = runtime;
+    });
+    return null;
+  }
+
+  /** An order the stand-in worker reads nothing of, told from another by its width. */
+  const order = (width: number): SheetFoldedOrder => ({
+    faces: [],
+    width,
+    height: 1,
+    pairs: new Uint32Array(0),
+  });
+
+  function loadOptions(call: number): Record<string, unknown> | undefined {
+    const calls = client.load.mock.calls as unknown as Array<[unknown, Record<string, unknown>]>;
+    return calls[call]?.[1];
+  }
+
+  beforeEach(() => {
+    live = null;
+    onFrame.mockClear();
+    client.settle.mockClear();
+    client.setFoldedOrder.mockClear();
+  });
+
+  afterEach(async () => {
+    await act(async () => root?.unmount());
+  });
+
+  it('is what every model opens in from then on, until it is taken off', async () => {
+    await act(async () => root?.render(<OrderProbe fold={null} />));
+    act(() => live?.setFoldedOrder(order(1)));
+    for (const fold of [FOLD, { ...FOLD }]) {
+      await act(async () => root?.render(<OrderProbe fold={fold} />));
+      await settleLoads();
+    }
+    expect(loadOptions(0)?.foldedOrder).toEqual(order(1));
+    expect(loadOptions(1)?.foldedOrder).toEqual(order(1));
+    // Not of the worker with nothing loaded, nor again of a model that opened in it.
+    expect(client.setFoldedOrder).not.toHaveBeenCalled();
+
+    // The page draws this model; the worker still makes its captures.
+    expect(live?.gpuActive).toBe(false);
+    await act(async () => live?.setFoldedOrder(null));
+    expect(client.setFoldedOrder.mock.calls).toEqual([[null, 2]]);
+    await act(async () => root?.render(<OrderProbe fold={{ ...FOLD }} />));
+    expect(loadOptions(2)).not.toHaveProperty('foldedOrder');
+  });
+
+  it('reaches a model that was on its way when it was asked for, once', async () => {
+    await act(async () => root?.render(<OrderProbe fold={FOLD} />));
+    act(() => {
+      live?.setFoldedOrder(order(1));
+      live?.setFoldedOrder(order(2));
+    });
+    expect(client.setFoldedOrder).not.toHaveBeenCalled();
+    await settleLoads();
+    expect(client.setFoldedOrder.mock.calls).toEqual([[order(2), 1]]);
+    // Behind the settle, so what the worker redraws in it is settled paper.
+    expect(client.settle.mock.invocationCallOrder[0]).toBeLessThan(
+      client.setFoldedOrder.mock.invocationCallOrder[0]
+    );
+
+    // And not the model that one replaces, whose creases it may not be of.
+    await act(async () => root?.render(<OrderProbe fold={{ ...FOLD }} />));
+    act(() => live?.setFoldedOrder(order(3)));
+    await settleLoads();
+    expect(client.setFoldedOrder.mock.calls.slice(1)).toEqual([[order(3), 2]]);
+  });
+
+  it('is shown in the frame the worker redraws in it', async () => {
+    client.load.mockImplementationOnce(async () => ({
+      ...(await defaultLoad()),
+      backend: 'webgl2' as const,
+    }));
+    await act(async () => root?.render(<OrderProbe fold={FOLD} drawnInWorker />));
+    await settleLoads();
+    expect(live?.gpuActive).toBe(true);
+
+    const redraw = { bitmap: {} as ImageBitmap, camera: {} as CameraUniforms };
+    client.setFoldedOrder.mockResolvedValueOnce(redraw);
+    await act(async () => live?.setFoldedOrder(order(1)));
+    expect(onFrame.mock.lastCall?.[0].bitmap).toBe(redraw.bitmap);
+    // With the camera it was drawn by, as every redraw's is.
+    expect(onFrame.mock.lastCall?.[0].camera).toBe(redraw.camera);
   });
 });

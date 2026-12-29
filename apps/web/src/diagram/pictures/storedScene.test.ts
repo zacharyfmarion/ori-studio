@@ -1,8 +1,19 @@
 /**
  * A flat fold's stored picture, as it is painted: one an earlier build
  * captured a face at a time is drawn as a capture made now draws it, with no
- * Refresh (`paintedScene`).
+ * Refresh (`paintedScene`). And what tells a simulated picture drawn now, and
+ * one that shows what a capture draws.
  */
+import {
+  boundingRadius,
+  cameraUniforms,
+  centroid,
+  meshToPaperScene,
+  meshTopologyFor,
+  prepareFoldModel,
+  type MeshToPaperSceneOptions,
+} from '@treemaker/origami-simulator';
+import { makeBookFoldFixture } from '@treemaker/origami-simulator/testing';
 import { describe, expect, it } from 'vitest';
 import {
   plainBook,
@@ -12,7 +23,7 @@ import {
 } from '../../cp-workspace/folded/foldedPrecrease.fixtures';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import type { PaperItem, PaperLineItem, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
-import { face, line, sceneOf } from '../../lib/paper/paperScene.fixtures';
+import { face, line, sceneOf, SQUARE } from '../../lib/paper/paperScene.fixtures';
 import { withWholeCreases } from '../../lib/paper/wholeCreases';
 import { flatScenePicture } from '../capture/captureFolded';
 import { storableScene } from '../capture/captureGeometry';
@@ -21,7 +32,14 @@ import { storedSceneJson } from '../document/diagramFile';
 import { scenePicture } from '../document/diagramSteps.fixtures';
 import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
 import { olderCapture } from './olderCapture.fixtures';
-import { paintedAlike, paintedScene, storedScene } from './storedScene';
+import {
+  paintedAlike,
+  paintedScene,
+  paperAlike,
+  showsScene,
+  storedScene,
+  surelyDrawnNow,
+} from './storedScene';
 
 function capture(
   kernel: OristudioCpFoldedPaperScene,
@@ -93,6 +111,46 @@ describe('a flat fold an earlier build captured', () => {
     const simulated = paintedScene(older, { pattern: false, simulated: true });
     expect(simulated).not.toBe(painted(older));
     expect(edges(simulated).every(({ joined }) => joined === undefined)).toBe(true);
+  });
+});
+
+describe('two pictures of the same paper', () => {
+  const flap: ScenePoint[] = [
+    [0, 0],
+    [100, 0],
+    [100, 50],
+    [0, 50],
+  ];
+  const sides = flap.map((from, k) => line('edge', from, flap[(k + 1) % 4]!, { face: 1 }));
+  const crease = line('aux', [50, 0], [50, 50], { face: 1 });
+  const below = face([SQUARE], { outline: 'edge' });
+  const over = face([flap], { face: 1, side: 'back' });
+  const picture = (key: string, items: PaperItem[]): DiagramScenePicture => ({
+    ...scenePicture(key),
+    sceneJson: storedSceneJson(storableScene(sceneOf(items)))!,
+  });
+  const now = picture('scene-now', [below, over, crease, ...sides]);
+
+  it('have its faces in the same places and order, whatever lines are drawn on them', () => {
+    const older = picture('scene-older', [below, { ...over, outline: 'edge' }, crease]);
+    expect(paintedAlike(older, now)).toBe(false);
+    expect(paperAlike(older, now)).toBe(true);
+    expect(paperAlike(picture('scene-bare', [below, over]), now)).toBe(true);
+  });
+
+  it('have no face more, elsewhere, turned over or under another', () => {
+    const moved = flap.map(([x, y]): ScenePoint => [x, y + 25]);
+    for (const [key, items] of Object.entries({
+      more: [below, over, { ...over, face: 2 }],
+      elsewhere: [below, { ...over, rings: [moved] }],
+      'turned over': [below, { ...over, side: 'front' as const }],
+      under: [over, below],
+    }))
+      expect(paperAlike(picture(key, items), now), key).toBe(false);
+    // One that does not read is alike only to itself.
+    const unread = { ...now, sceneJson: '{', key: 'scene-unread' };
+    expect(paperAlike(unread, now)).toBe(false);
+    expect(paperAlike(unread, { ...unread })).toBe(true);
   });
 });
 
@@ -170,5 +228,71 @@ describe('two pictures painted alike', () => {
     expect(older.paperFaces).toBeDefined();
     expect(edges(painted(older))).toHaveLength(edges(storedScene(now)).length - 2);
     expect(paintedAlike(older, now)).toBe(false);
+  });
+});
+
+const stored = (scene: PaperScene): DiagramScenePicture => ({
+  ...scenePicture(),
+  sceneJson: storedSceneJson(storableScene(scene))!,
+});
+
+describe('a picture that shows a scene already', () => {
+  const crease = line('mountain', [0, 50], [100, 50]);
+  const paper = (shade: number, ...lines: PaperLineItem[]) =>
+    storableScene(sceneOf([face([SQUARE], { shade }), ...lines]));
+
+  it('shows it item for item, but for the last digits of a shade', () => {
+    const picture = stored(paper(0.7673468931177456, crease));
+    expect(showsScene(picture, paper(0.7673468931177461, crease))).toBe(true);
+    for (const other of [
+      paper(0.7674, crease),
+      paper(0.7673468931177456),
+      paper(0.7673468931177456, line('mountain', [0, 50], [99, 50])),
+    ])
+      expect(showsScene(picture, other)).toBe(false);
+  });
+});
+
+describe('a simulated picture surely drawn now', () => {
+  /** Half of a crease across the sheet, the rest of it under paper. */
+  const half = (role: 'mountain' | 'aux', joined?: [boolean, boolean]): PaperLineItem =>
+    line(role, [0, 50], [50, 50], {
+      whole: { a: [0, 50], b: [100, 50], onBoundary: [false, false] },
+      ...(joined ? { joined } : {}),
+    });
+
+  it.each<[string, boolean, PaperLineItem]>([
+    ['a line ends where paper covers it', true, half('mountain')],
+    ['one does, its other end meeting a line', true, half('mountain', [true, false])],
+    ['its line is said to go on there', false, half('mountain', [false, true])],
+    ['no line is cut short', false, line('mountain', [0, 50], [100, 50])],
+    ['only an aux line is, which states its crease however it was drawn', false, half('aux')],
+  ])('where %s: %s', (_label, drawnNow, crease) => {
+    expect(surelyDrawnNow(stored(sceneOf([face([SQUARE]), crease])))).toBe(drawnNow);
+  });
+
+  it('is what the simulator draws, except in painter’s order', () => {
+    // A square half folded over its diagonal, the raised corner in front of the rim behind it.
+    const positions = Float32Array.of(0, 0, 0, 1, 0, 0, 1, 0, -1, 0.9, 0.4, -0.1);
+    const center = centroid(positions);
+    const drawn = (options: Partial<MeshToPaperSceneOptions>) =>
+      stored(
+        meshToPaperScene(
+          positions,
+          meshTopologyFor(prepareFoldModel(makeBookFoldFixture())),
+          cameraUniforms(
+            { yaw: 0, pitch: -0.7, zoom: 1.4 },
+            center,
+            boundingRadius(positions, center),
+            512,
+            512
+          ),
+          { sheet: 1, ...options }
+        )
+      );
+    expect(surelyDrawnNow(drawn({}))).toBe(true);
+    const inPainterOrder = drawn({ order: [0, 1] });
+    expect(edges(storedScene(inPainterOrder)).some(({ whole }) => whole)).toBe(true);
+    expect(surelyDrawnNow(inPainterOrder)).toBe(false);
   });
 });

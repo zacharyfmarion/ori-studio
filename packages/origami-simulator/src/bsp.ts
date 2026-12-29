@@ -92,24 +92,19 @@ const EPS = 1e-7;
 
 export interface BuildBspOptions {
   /**
-   * Half the width of the ink an edge is drawn with, in the units of the items'
-   * first two axes. Zero, the default, orders edges as strictly as faces.
+   * How near a plane an edge may run, in the units of the items' first two axes,
+   * without being cut by it. Zero, the default, orders edges as strictly as
+   * faces.
    *
-   * An edge closer to a plane than the ink it is drawn with is not split by it,
-   * and is kept on the eye's side of it: ink that thin cannot show which side of
-   * the plane it is on, so cutting it there buys no correctness and costs a
-   * piece. A crease grazes a great many planes at that distance — it lies *in*
-   * the planes of both faces it separates, and near-parallel layers abound in a
-   * folded model — and each graze used to cut it again. Measured on a real
-   * model: 48 pieces under 2px shrank to none, pieces under 5px fell by three
-   * quarters, and the document by a tenth, with the same crease length drawn.
+   * A crease lies *in* the planes of both faces it separates, and near-parallel
+   * layers abound in a folded model, so it grazes a great many planes, and each
+   * graze would cut it again. An edge left whole is kept on the eye's side of
+   * the plane, so this allows for rounding, never for the pen: a line under the
+   * edge of a layer would show over it by as much as it is allowed.
    *
-   * Keeping the piece on the near side is the smaller half of the rule, and it
-   * only sometimes helps: a face drawn after a crease it merely touches paints
-   * over part of the stroke, and the crease then reads as a thin line. Across
-   * three views that stayed where it was, so treat this as the tie-break it is
-   * rather than a fix for that. The fix is after the tree: `lineDrawOrder.ts`
-   * moves each line past the faces that only touch it.
+   * A face drawn after a crease it merely touches still paints over part of the
+   * stroke, and the crease then reads as a thin line. `lineDrawOrder.ts` mends
+   * that after the tree.
    */
   edgeInk?: number;
   /** Which side of a plane is the near one. Defaults to the far side of `+depth`. */
@@ -148,7 +143,7 @@ const DEFAULT_EYE: Vec3 = [0, 0, Number.MAX_SAFE_INTEGER];
 /**
  * How close an item must be to a plane to count as lying in it.
  *
- * For a face, exactly on it. For an edge, within its own ink — measured on
+ * For a face, exactly on it. For an edge, within its allowance — measured on
  * screen, which is why the plane's depth component is left out: dividing by the
  * normal's screen length converts a plane distance into the screen distance to
  * the plane's trace, and it is the trace that the ink can straddle.

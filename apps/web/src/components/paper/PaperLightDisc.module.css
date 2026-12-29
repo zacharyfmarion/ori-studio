@@ -1,0 +1,68 @@
+/* The disc a light is aimed with (PaperLightDisc.tsx), and its handle where the light is. */
+.disc {
+  /* Where the light is on it, and the paper in it and out of it: the component sets them. */
+  --light-x: 50%;
+  --light-y: 50%;
+  --lit: #fbfbf7;
+  --dim: #6f7a83;
+
+  position: relative;
+  flex: 0 0 auto;
+  width: 104px;
+  height: 104px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  /*
+   * A picture of lit paper rather than a piece of chrome, so the ramp is the
+   * same in every theme — as the mountain and valley inks are. Its centre is
+   * where the light is, which is the whole point of the control.
+   */
+  background: radial-gradient(
+    circle at var(--light-x) var(--light-y),
+    #fbfbf7 0%,
+    #c9cdc8 26%,
+    #6f7a83 62%,
+    #2b343c 100%
+  );
+  cursor: grab;
+  touch-action: none;
+}
+
+.disc[data-size='lg'] {
+  width: 132px;
+  height: 132px;
+}
+
+.disc[data-paper] {
+  background: radial-gradient(83% 83% at var(--light-x) var(--light-y), var(--lit), var(--dim));
+}
+
+.disc:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.disc:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.handle {
+  position: absolute;
+  left: var(--light-x);
+  top: var(--light-y);
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid #0d1114;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 50%);
+}
+
+.disc[data-size='lg'] > .handle {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+}

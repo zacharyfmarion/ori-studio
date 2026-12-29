@@ -40,46 +40,38 @@ export function foldPaperUnderMarks(
   );
   if (covering.length === 0) return null;
   const uncovered: Uncovered = (a, b) => spansNotUnder(a, b, covering, reach);
-  const standing = standingAt(paper, progress);
-  const seen = seenIn(lies, standing.places);
-  const outlines = cutOutlines(paper, standing.stacking, seen, uncovered);
-  const marks = cutMarks(paper, standing.marks, seen, uncovered);
-  if (!outlines && !marks) return null;
-  const { ring_start, ring, edges, cuts } = outlines ?? {
-    ...paper,
-    edges: standing.stacking.edges,
-    cuts: [],
-  };
-  const left = marks ?? standing.marks;
+  const { places, stacking } = standingAt(paper, progress);
+  const seen = seenIn(lies, places);
+  const drawn = paper.marks.subarray(4 * stacking.marks[0]!, 4 * stacking.marks[1]!);
+  const outlines = cutOutlines(paper, stacking, seen, uncovered);
+  const cut = cutMarks(paper, drawn, seen, uncovered);
+  if (!outlines && !cut) return null;
+  const { ring_start, ring, edges, cuts } = outlines ?? { ...paper, ...stacking, cuts: [] };
+  const marks = cut ?? drawn;
   return {
     sheet: withCuts(paper.sheet, 2, cuts),
     ring_start,
     ring,
-    marks: left,
-    start_marks: left.length / 4,
+    marks,
     moments: Float32Array.of(1),
-    places: withCuts(standing.places, 3, cuts),
+    places: withCuts(places, 3, cuts),
     start_lean: Float32Array.of(0),
     goal_lean: Float32Array.of(0),
     start: null,
-    moving: null,
-    goal: { ...standing.stacking, edges },
+    moving: [],
+    goal: { ...stacking, edges, marks: Uint32Array.of(0, marks.length / 4) },
   };
 }
 
 /** What a paper is at one of its ends. */
 function standingAt(
-  { places, moments, marks, start_marks, start, goal }: FoldMovingPaper,
+  { places, moments, start, goal }: FoldMovingPaper,
   progress: number
-): { places: Float32Array; marks: Float32Array; stacking: FoldStacking } {
+): { places: Float32Array; stacking: FoldStacking } {
   const stride = places.length / moments.length;
-  if (!start || progress >= 1)
-    return { places: places.subarray(places.length - stride), marks, stacking: goal };
-  return {
-    places: places.subarray(0, stride),
-    marks: marks.subarray(0, 4 * start_marks),
-    stacking: start,
-  };
+  return start && progress < 1
+    ? { places: places.subarray(0, stride), stacking: start }
+    : { places: places.subarray(places.length - stride), stacking: goal };
 }
 
 const pointsOf = (list: Float32Array): Point[] =>

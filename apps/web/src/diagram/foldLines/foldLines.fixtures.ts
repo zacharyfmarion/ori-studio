@@ -4,6 +4,7 @@
  * shares of it about its middle, and pictures as a capture stores them — the
  * sheet itself, or a flat fold given face by face.
  */
+import { createAnnotation } from '../annotate/annotationModel';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import { cpDocument, cpLine } from '../capture/capture.fixtures';
 import { cpPatternText } from '../../lib/cpPatternText';
@@ -38,11 +39,12 @@ export type Drawn = readonly [
   degrees?: number,
 ];
 
-const CORNERS: Pt[] = [
-  [-0.5, -0.5],
-  [0.5, -0.5],
-  [0.5, 0.5],
-  [-0.5, 0.5],
+/** A sheet's corners in shares of its width, `high` how high it is of that. */
+const cornersOf = (high: number): Pt[] => [
+  [-0.5, -0.5 * high],
+  [0.5, -0.5 * high],
+  [0.5, 0.5 * high],
+  [-0.5, 0.5 * high],
 ];
 const COLORS = { mountain: 'Red1', valley: 'Blue2', aux: 'Cyan3', edge: 'Black0' } as const;
 
@@ -50,10 +52,12 @@ const COLORS = { mountain: 'Red1', valley: 'Blue2', aux: 'Cyan3', edge: 'Black0'
 export function patternAsset(
   id: string,
   creases: readonly Drawn[],
-  size = SHEET
+  size = SHEET,
+  high = 1
 ): DiagramCpDocumentAsset {
+  const corners = cornersOf(high);
   const lines = [
-    ...CORNERS.map((from, k) => ['edge', from, CORNERS[(k + 1) % 4]!] as const),
+    ...corners.map((from, k) => ['edge', from, corners[(k + 1) % 4]!] as const),
     ...creases,
   ].map(([letter, from, to, degrees]) =>
     cpLine(
@@ -84,16 +88,18 @@ export function patternAsset(
 export function sheetSource(
   pattern: string | undefined,
   render: DiagramCpRender,
-  size = SHEET
+  size = SHEET,
+  high = 1
 ): DiagramCpSource {
+  const [across, down] = [size / 2, (size * high) / 2];
   const source: DiagramCpSource = {
     ...cpSource(render),
     ...(pattern === undefined ? {} : { pattern }),
     scope: {
       kind: 'segment',
       region: {
-        boundary: [CORNERS.map(([x, y]) => ({ x: x * size, y: y * size }))],
-        bounds: { minX: -size / 2, minY: -size / 2, maxX: size / 2, maxY: size / 2 },
+        boundary: [cornersOf(high).map(([x, y]) => ({ x: x * size, y: y * size }))],
+        bounds: { minX: -across, minY: -down, maxX: across, maxY: down },
         segmentIdHint: 0,
       },
     },
@@ -138,13 +144,14 @@ export function patternStep(
   {
     render = {},
     size = SHEET,
-  }: { render?: { side?: 'back'; flipCreases?: true }; size?: number } = {}
+    high = 1,
+  }: { render?: { side?: 'back'; flipCreases?: true }; size?: number; high?: number } = {}
 ): DiagramStep {
-  const corners = CORNERS.map(([x, y]) => px([(x * size) / SHEET, (y * size) / SHEET]));
+  const corners = cornersOf(high).map(([x, y]) => px([(x * size) / SHEET, (y * size) / SHEET]));
   const scene = sceneOf([face([corners]), line('edge', corners[0]!, corners[1]!, { face: 0 })]);
   return {
     ...createStep(() => id),
-    source: sheetSource(pattern, { mode: 'crease-pattern', rotationDeg: 0, ...render }, size),
+    source: sheetSource(pattern, { mode: 'crease-pattern', rotationDeg: 0, ...render }, size, high),
     picture: pictureOf(scene, `scene-${id}-${pattern}`),
   };
 }
@@ -241,6 +248,20 @@ export function foldedStep(
         : undefined
     ),
   };
+}
+
+/**
+ * `step` with fold lines its author drew, each along a crease: for a picture
+ * that has the sheet's upper left corner in its own.
+ */
+export function withLines(step: DiagramStep, ...creases: readonly Drawn[]): DiagramStep {
+  const at = ([x, y]: Pt): Pt => [x + 0.5, y + 0.5];
+  const lines = creases.map(([letter, from, to], k) => {
+    const kind = letter === 'mountain' ? 'mountain-line' : 'valley-line';
+    const box = { width: 1, height: 1 };
+    return createAnnotation(kind, at(from), at(to), box, () => `${step.id} line ${k + 1}`);
+  });
+  return { ...step, annotations: [...step.annotations, ...lines] };
 }
 
 /** A diagram of `steps`, each pattern under its id. */

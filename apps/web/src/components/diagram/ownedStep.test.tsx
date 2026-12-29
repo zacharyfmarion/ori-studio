@@ -371,6 +371,9 @@ describe('a step that owns its pattern', () => {
         act(() => open(step, true, { inPose: true }));
         show(<InPose step={step} />);
         expect(host.querySelector('[data-step-light]')).not.toBeNull();
+        expect(
+          host.querySelector('[role="switch"][aria-label="Folded layer order"]') !== null
+        ).toBe(render === SIMULATED);
         return toolbar();
       }
     );

@@ -742,3 +742,26 @@ It keeps no goldens. After a change to how paper moves, run it on both builds:
 lists them in `changes.jsonl`. Output goes to `artifacts/fold-motion-corpus/`
 (gitignored); the script's header lists the columns and the other options. Only
 the summary, which is counts, goes into a PR.
+
+## Recognised folds across a corpus
+
+`scripts/recognise-corpus.mjs` asks the engine which folds lead to each step of a
+diagram that is drawn from a crease pattern, told from the step before it, as the
+Diagram's Export video window does
+(`implementation-plans/recognise-folds-between-patterns.md`). It counts what was
+done to the paper and by which folds, how many of those move it, why the rest
+jump to where they land, how often the model comes to be turned with nothing in
+the diagram that says so, and how long an answer takes. Run it on the app's own
+example and the diagrams of the external corpus, read in place:
+
+```sh
+export PATH="$HOME/.nvm/versions/node/v22.14.0/bin:$PATH"   # Node 22, as CI
+node scripts/recognise-corpus.mjs apps/web/public/examples
+node scripts/recognise-corpus.mjs <corpus>/diagrams
+```
+
+It keeps no goldens. After a change to the recogniser, run it on both builds:
+`--before` takes the first run's rows, counts the steps whose answer changed, and
+lists them in `changes.jsonl`. Output goes to `artifacts/recognise-corpus/`
+(gitignored); the script's header lists the columns and the other options. Only
+the summary, which is counts, goes into a PR.

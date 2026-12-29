@@ -3,7 +3,7 @@
 //! (`oristudio_fold::spatial::transition`). A step no motion is found for
 //! still answers: its paper jumps, with the reason.
 
-use js_sys::{Float32Array, Uint8Array, Uint32Array};
+use js_sys::{Array, Float32Array, Uint8Array, Uint32Array};
 use oristudio_fold::ActionKind;
 use oristudio_fold::reversal::StateRef;
 use oristudio_fold::spatial::transition::{
@@ -100,7 +100,7 @@ fn halfway(held: &Held, parent: StateRef<'_>) -> Option<Option<StatePoses>> {
             },
             StateRef::Flat(parent),
         ) => {
-            let folded = parent.precrease_folded(&folded.report).ok();
+            let folded = parent.precrease_folded(folded).ok();
             Some(folded.map(|folded| poses(StateRef::Flat(&folded))))
         }
         // Any other fold turns a hinge.
@@ -193,18 +193,18 @@ fn paper_object(paper: &MovingPaper) -> Result<JsValue, JsValue> {
         *end += ring.len();
         Some(*end)
     });
-    let stacking =
-        |stacking: &Option<Stacking>| stacking.as_ref().map_or(Ok(JsValue::NULL), stacking_object);
+    let start = paper.start.as_ref().map(stacking_fields).transpose()?;
+    let moving = Array::new();
+    for (from, stacking) in &paper.moving {
+        let from = u32::try_from(*from).unwrap_or(u32::MAX);
+        moving.push(&stacking_fields(stacking)?.number("from", from)?.into());
+    }
     let moments = &paper.moments;
     Ok(Fields::new()
         .set("sheet", floats(paper.sheet.iter().flatten()))?
         .set("ring_start", indices(std::iter::once(0).chain(ends)))?
         .set("ring", indices(paper.panels.iter().flatten().copied()))?
         .set("marks", floats(paper.marks.iter().flatten().flatten()))?
-        .number(
-            "start_marks",
-            u32::try_from(paper.start_marks).unwrap_or(u32::MAX),
-        )?
         .set("moments", floats(moments.iter().map(|m| &m.at)))?
         .set(
             "places",
@@ -212,21 +212,24 @@ fn paper_object(paper: &MovingPaper) -> Result<JsValue, JsValue> {
         )?
         .set("start_lean", floats(moments.iter().map(|m| &m.start_lean)))?
         .set("goal_lean", floats(moments.iter().map(|m| &m.goal_lean)))?
-        .set("start", stacking(&paper.start)?)?
-        .set("moving", stacking(&paper.moving)?)?
-        .set("goal", stacking_object(&paper.goal)?)?
+        .set("start", start.map_or(JsValue::NULL, JsValue::from))?
+        .set("moving", moving)?
+        .set("goal", stacking_fields(&paper.goal)?)?
         .into())
 }
 
-fn stacking_object(stacking: &Stacking) -> Result<JsValue, JsValue> {
+fn stacking_fields(stacking: &Stacking) -> Result<Fields, JsValue> {
     let edges: Vec<u8> = stacking.edges.iter().map(|&edge| edge as u8).collect();
-    Ok(Fields::new()
+    Fields::new()
         .set("plane", indices(stacking.plane.iter().copied()))?
         .set("layer", indices(stacking.layer.iter().copied()))?
         .set("lead", indices(stacking.lead.iter().copied()))?
         .set("orders", indices(stacking.orders.iter().flatten().copied()))?
         .set("edges", Uint8Array::from(edges.as_slice()))?
-        .into())
+        .set(
+            "marks",
+            indices([stacking.marks.start, stacking.marks.end].into_iter()),
+        )
 }
 
 fn floats<'a>(values: impl Iterator<Item = &'a f64>) -> Float32Array {

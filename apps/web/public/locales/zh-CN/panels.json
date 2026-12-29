@@ -1700,6 +1700,8 @@
       "flip": "水平翻转",
       "flipped": "已翻转",
       "foldAgain": "重新折叠",
+      "foldedLayerOrder": "折叠后的层序",
+      "foldedLayerOrderHelp": "即使模拟的纸张穿过自身，也按折叠完成后的顺序堆叠各层。",
       "foldPercent": "折叠百分比",
       "foldStep": "折叠一步",
       "front": "正面",

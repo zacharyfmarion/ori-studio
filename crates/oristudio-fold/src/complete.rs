@@ -421,6 +421,18 @@ impl Completions {
     /// These, with the listed order of each component that has the most of
     /// `wanted` first, the first of any that tie, and the rest as they came.
     pub fn nearest_first(mut self, wanted: &[FixedPair]) -> Completions {
+        let nearest = self.nearest(wanted);
+        for (component, at) in self.components.iter_mut().zip(nearest) {
+            if let Some(led) = component.orders.get_mut(..=at) {
+                led.rotate_right(1);
+            }
+        }
+        self
+    }
+
+    /// The choice of the listed order of each component that has the most of
+    /// `wanted`, the first of any that tie.
+    pub fn nearest(&self, wanted: &[FixedPair]) -> Vec<usize> {
         let wanted: BTreeMap<FacePair, bool> = wanted
             .iter()
             .filter_map(|fixed| {
@@ -428,24 +440,24 @@ impl Completions {
                 Some((pair, pair.lo() == fixed.upper))
             })
             .collect();
-        for component in &mut self.components {
+        let nearest = |component: &ComponentChoices| {
             let asked: Vec<(usize, bool)> = component
                 .pairs
                 .iter()
                 .enumerate()
                 .filter_map(|(at, pair)| Some((at, *wanted.get(pair)?)))
                 .collect();
+            let orders = &component.orders;
             let missed = |order: &[bool]| {
                 let missed = asked.iter().filter(|&&(at, above)| order[at] != above);
                 missed.count()
             };
-            let orders = &mut component.orders;
-            let nearest = (0..orders.len()).min_by_key(|&at| missed(&orders[at]));
-            if let Some(at) = nearest {
-                orders[..=at].rotate_right(1);
-            }
-        }
-        self
+            (0..orders.len()).min_by_key(|&at| missed(&orders[at]))
+        };
+        self.components
+            .iter()
+            .map(|component| nearest(component).unwrap_or(0))
+            .collect()
     }
 
     /// The choice that gives `order` on every open pair; `None` when no
@@ -472,13 +484,25 @@ fn upper_lower(pair: FacePair, lo_above: bool) -> [FaceId; 2] {
     }
 }
 
-/// The orders the letters of `view`'s folded edges fix, as seeds, one per
-/// lettered edge in edge order: a valley's front-up face lies below the other,
-/// a mountain's above (research §3.1). An edge with no letter fixes nothing.
+/// The two faces that an edge folded by `letter` joins, the upper one first,
+/// told by whether the first of them has its front up: a valley's front-up
+/// face lies below the other, a mountain's above (research §3.1).
 ///
-/// The one rule every source of letters shares: [`crate::Unordered`]'s
-/// creases and the Layer order dialog's Oriedita wireframe
-/// (`crate::steer::LayerSource`).
+/// The one rule every reader of letters shares.
+pub(crate) fn lettered<F>(letter: Letter, [f, g]: [F; 2], front_up: bool) -> [F; 2] {
+    if front_up == (letter == Letter::Mountain) {
+        [f, g]
+    } else {
+        [g, f]
+    }
+}
+
+/// The orders the letters of `view`'s folded edges fix ([`lettered`]), as
+/// seeds, one per lettered edge in edge order. An edge with no letter fixes
+/// nothing.
+///
+/// Of [`crate::Unordered`]'s creases as of the Layer order dialog's Oriedita
+/// wireframe (`crate::steer::LayerSource`).
 pub fn letter_seeds(view: &FoldedView) -> Vec<FixedPair> {
     view.edges()
         .iter()
@@ -486,12 +510,7 @@ pub fn letter_seeds(view: &FoldedView) -> Vec<FixedPair> {
             let EdgeKind::Folded(Some(letter)) = edge.kind else {
                 return None;
             };
-            let [f, g] = edge.faces;
-            let (up, other) = if view.front_up(f)? { (f, g) } else { (g, f) };
-            let (upper, lower) = match letter {
-                Letter::Valley => (other, up),
-                Letter::Mountain => (up, other),
-            };
+            let [upper, lower] = lettered(letter, edge.faces, view.front_up(edge.faces[0])?);
             Some(FixedPair {
                 upper,
                 lower,

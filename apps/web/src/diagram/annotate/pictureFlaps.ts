@@ -7,6 +7,7 @@
  */
 import { joinedLayers } from '../pictures/paperLayers';
 import { pointToPicture, ringArea, type StepFaces } from '../zoom/zoomImprint';
+import { boxed } from './faceOverlap';
 import type { PictureCover, PictureFlap, PictureLayers } from './pictureGeometry';
 
 /**
@@ -38,8 +39,7 @@ export function pictureFlaps(faces: StepFaces): PictureFlap[] {
 
 /** A face from its ring and its place in the paint order. */
 export function pictureCover(ring: PictureCover['ring'], order: number): PictureCover {
-  const [xs, ys] = [ring.map(([x]) => x), ring.map(([, y]) => y)];
-  return { ring, order, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  return { ...boxed(ring), order };
 }
 
 /** `layers` with the flaps `read` finds, read once and only when a mark asks for them. */

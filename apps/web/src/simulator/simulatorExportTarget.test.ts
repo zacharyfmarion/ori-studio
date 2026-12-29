@@ -91,6 +91,7 @@ describe('simulatorExportTarget', () => {
       exportStyle: EXPORT_STYLE,
       pins,
       buriesFaces: true,
+      exactWithoutBuried: true,
       pages: null,
     });
     expect(target.fixedPicture ?? null).toBeNull();

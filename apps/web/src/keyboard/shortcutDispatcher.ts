@@ -129,10 +129,14 @@ export function ownsPrimaryChords(target: EventTarget | null): boolean {
  * typed, or closes what it opened. An input that takes no typing — a slider,
  * a checkbox, a radio — does nothing with it, so Escape is the workspace's
  * (or the dialog's) there, as on a button: a slider keeps focus after a
- * drag, and Escape used to be dead until something else was clicked.
+ * drag, and Escape used to be dead until something else was clicked. A search
+ * field clears itself with it, so an empty one has no use for it either.
  */
 export function usesEscape(target: EventTarget | null): boolean {
-  if (target instanceof HTMLInputElement && UNTYPED_INPUT_TYPES.has(target.type)) return false;
+  if (target instanceof HTMLInputElement) {
+    if (UNTYPED_INPUT_TYPES.has(target.type)) return false;
+    if (target.type === 'search') return target.value !== '';
+  }
   return isShortcutEditingTarget(target);
 }
 

@@ -1,6 +1,7 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Toggle } from '../Toggle';
 import { FieldRow } from './FieldRow';
+import styles from './ToggleRow.module.css';
 
 export function ToggleRow({
   label,
@@ -10,9 +11,11 @@ export function ToggleRow({
   checked,
   inherited,
   disabled,
+  refused = false,
   nested,
   title,
   divider,
+  action,
   onChange,
   onReset,
 }: {
@@ -37,16 +40,25 @@ export function ToggleRow({
    */
   inherited?: boolean;
   disabled?: boolean;
+  /**
+   * Dimmed as `disabled` is, but still focusable (`aria-disabled`): for a
+   * switch a press can find it has nothing to switch, which would otherwise
+   * drop the focus that press left on it.
+   */
+  refused?: boolean;
   nested?: boolean;
   title?: string;
   /** The rule under the row (`FieldRow.divider`). */
   divider?: boolean;
+  /** A word button for what the setting works with ("Edit…"), before the switch: neither the switch nor the row moves for it. */
+  action?: ReactNode;
   onChange: (checked: boolean) => void;
   /** Passed while the value is overridden; the row says so under its label. */
   onReset?: () => void;
 }) {
   const noteId = useId();
   const change = (next: boolean) => {
+    if (refused) return;
     if (onReset && next === inherited) onReset();
     else onChange(next);
   };
@@ -59,15 +71,17 @@ export function ToggleRow({
       noteKind={noteKind}
       overridable={inherited !== undefined}
       kind="toggle"
-      disabled={disabled}
+      disabled={disabled || refused}
       nested={nested}
       title={title}
       divider={divider}
       onReset={onReset}
     >
+      {action && <span className={styles.action}>{action}</span>}
       <Toggle
         aria-label={label}
         aria-describedby={onReset || note ? noteId : undefined}
+        aria-disabled={refused || undefined}
         checked={checked}
         disabled={disabled}
         onChange={change}

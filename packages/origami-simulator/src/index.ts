@@ -44,6 +44,7 @@ export type { GlContextAttributeOverrides } from './webgl/glCore.js';
 export {
   MeshRenderer,
   meshTopologyFor,
+  perspectiveCreaseDepthBias,
   DEFAULT_CREASE_DEPTH_BIAS,
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_HIGHLIGHT_MIX,
@@ -64,6 +65,7 @@ export {
 } from './webgl/meshRenderer.js';
 export type { DrawStateGl } from './webgl/drawBatchState.js';
 export { buildBsp, traverseBsp, type BspItem, type BuildBspOptions, type Vec3 } from './bsp.js';
+export { largestTriangles, type FoldedOrder } from './foldedOrder.js';
 export { type SvgMeshTopology } from './projectedMesh.js';
 export {
   meshToPaperScene,
@@ -84,6 +86,7 @@ export {
   COVER_EPS,
   coversLine,
   distanceToSegment,
+  insideRings,
   linesAsLateAsUncovered,
   type DrawShape,
 } from './lineDrawOrder.js';

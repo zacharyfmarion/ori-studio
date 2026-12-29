@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Undo"
   },
+  "back": "Back",
   "cancel": "Cancel",
   "capability": {
     "absorbAllStrainIntoLengths": "Absorb all strain into edge lengths",

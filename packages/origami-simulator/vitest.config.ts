@@ -1,6 +1,15 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  resolve: {
+    // Its source, so the tests need no build of it and cannot run against an old one.
+    alias: {
+      '@oristudio/layer-spread': fileURLToPath(
+        new URL('../layer-spread/src/index.ts', import.meta.url)
+      ),
+    },
+  },
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],

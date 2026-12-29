@@ -95,6 +95,25 @@ describe('the programs the meshes of one context share', () => {
     expect(calls('linkProgram')).toBe(4);
   });
 
+  it('are others for simulated paper, freed with the last mesh of it', () => {
+    const { calls, core, mesh } = context();
+    const layered = mesh();
+    const [first, second] = [0, 1].map(
+      () => new MeshRenderer(core(), TOPOLOGY, { simulated: true })
+    );
+    expect(calls('linkProgram')).toBe(2 + 3);
+    for (const each of [layered, first!, second!]) each.render(CAMERA, PLAIN, null);
+    // One target to look at their frames with, whichever of them is drawn.
+    expect(calls('createFramebuffer')).toBe(1);
+    first!.dispose();
+    expect(() => second!.render(CAMERA, PLAIN, null)).not.toThrow();
+    expect(calls('deleteProgram') + calls('deleteFramebuffer')).toBe(0);
+    second!.dispose();
+    expect(calls('deleteProgram')).toBe(3);
+    expect(calls('deleteFramebuffer')).toBe(1);
+    expect(() => layered.render(CAMERA, PLAIN, null)).not.toThrow();
+  });
+
   it('links them again on a context that was lost and restored', () => {
     const { calls, core, mesh } = context();
     const lost = core();
