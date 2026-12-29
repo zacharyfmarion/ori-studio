@@ -16,6 +16,10 @@ export type Ends = Pick<FoldSceneCreaseMark, 'from' | 'to'>;
 export type Stretch = readonly [number, number];
 const TOL = 1e-6; // Fold's tolerance in sheet coordinates.
 
+/** How much of a segment some stretches of it are together, none over another. */
+export const shareOf = (stretches: readonly Stretch[]): number =>
+  stretches.reduce((sum, [start, end]) => sum + end - start, 0);
+
 /**
  * Less than a line is wide, in sheet units. A fold this close to one of the state before is that fold: an
  * imported pattern can draw a crease up to 6e-4 from where the steps before it folded it, and the nearest

@@ -62,6 +62,12 @@
 //!   still(state: number): FoldStill;
 //!   /** How the paper gets to `to` from `from`, or from what its step was made from. */
 //!   motion(from: number | undefined, to: number): FoldMotionLeg[];
+//!   /** What took the paper from `from` to a step drawn as a crease pattern, as
+//!    *  steps, each landed ([`recognise`], which says what the numbers are). */
+//!   recognise(from: number | undefined, lines: Float64Array, kinds: Uint8Array,
+//!     faces: Float64Array, painted: Float64Array, painted_ends: Uint32Array, over: Uint32Array,
+//!     before: Float64Array): Outcome<{ state: number; start: number | null; done: FoldDone;
+//!     folds: FoldFound[]; laid: number[] }>;
 //!   /** Landmarks with provenance and visibility; marks are sheet points. */
 //!   landmarks(state: number, marks: Point[]): Landmarks;
 //!   /** The face seen at a model-frame point, and the sheet point there. */
@@ -103,6 +109,7 @@ pub mod keys;
 pub mod motion;
 pub mod order_selection;
 pub mod partial;
+pub mod recognise;
 pub mod resolve;
 pub mod spatial;
 pub mod steer;

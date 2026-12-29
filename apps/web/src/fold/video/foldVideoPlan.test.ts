@@ -7,6 +7,7 @@ import {
   FOLD_VIDEO_LEAD_MS,
   FOLD_VIDEO_REST_MS,
   FOLD_VIDEO_STILL_MS,
+  FOLD_VIDEO_UNMOVED_MS,
   foldVideoFrameMs,
   foldVideoFrames,
   foldVideoLength,
@@ -192,6 +193,15 @@ describe('a step without folds', () => {
         progress: 1,
         camera: still(1),
       });
+  });
+
+  it('stands as long before what only comes up on its paper, which is nothing to follow', () => {
+    const standsWith = (folds: number[]) => {
+      const { stands } = planFoldVideo([{ number: 1, folds }], NORMAL).steps[0]!;
+      return stands.end - stands.start;
+    };
+    expect(standsWith([FOLD_VIDEO_UNMOVED_MS])).toBe(FOLD_VIDEO_STILL_MS);
+    expect(standsWith([1000, FOLD_VIDEO_UNMOVED_MS])).toBe(0);
   });
 
   it('stands longer for marks that do, and no shorter for others', () => {

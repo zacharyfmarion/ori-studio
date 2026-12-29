@@ -19,6 +19,7 @@ use crate::spatial::FoldAngle;
 use crate::spatial::pose::{Pose, Vec3, cross, distance, dot, sub, unit};
 use crate::spatial::poses::StatePoses;
 
+use super::marks::Marks;
 use super::{CutReason, MOST_PANELS};
 
 pub(super) type Point = [f64; 2];
@@ -85,6 +86,7 @@ pub(super) struct Paper {
     pub points: Vec<Point>,
     pub panels: Vec<Panel>,
     pub seams: Vec<Seam>,
+    pub marks: Marks,
     /// The panel the model is held by.
     pub root: usize,
     /// Pairs that lie on each other at the start, and at the end.
@@ -116,6 +118,7 @@ impl Paper {
         })?;
         Ok(Paper {
             seams,
+            marks: Marks::read(from, to),
             start_contacts: paper.contacts(End::Start, &before, &in_before),
             goal_contacts: paper.contacts(End::Goal, &after, &in_after),
             ..paper
@@ -156,6 +159,7 @@ impl Paper {
             points: cut.points.clone(),
             panels,
             seams: Vec::new(),
+            marks: Marks::default(),
             root: cut.root,
             start_contacts: Vec::new(),
             goal_contacts: Vec::new(),

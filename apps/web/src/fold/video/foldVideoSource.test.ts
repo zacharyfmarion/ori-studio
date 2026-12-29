@@ -87,6 +87,9 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
         const creases = steps[at]?.op.kind === 'precrease';
         return [...(rest.motion?.(at) ?? (creases ? [legOf(), legOf()] : [legOf()]))];
       },
+      motionBetween: () => {
+        throw new Error('a sequence asks for the motion of its steps only');
+      },
     };
     return engine;
   });

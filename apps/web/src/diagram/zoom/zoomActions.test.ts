@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import {
   createDiagram,
   createTurn,
   insertSteps,
+  type DiagramCpRender,
   type DiagramDocument,
   type DiagramEntry,
   type DiagramStep,
@@ -33,6 +35,11 @@ import { paperFacesOf, toPicture } from './zoomImprint';
 
 const t = i18n.getFixedT('en');
 const NO_ASSETS = {};
+const STANDING: DiagramCpRender = {
+  mode: 'folded-3d',
+  side: 'front',
+  camera: DEFAULT_FOLDED_3D_CAMERA,
+};
 
 function headArea(step: DiagramStep, id = 'area-head'): KnownDiagramAnnotation {
   const { centre, radius } = toPicture(paperFacesOf(step)!, imprintCase('C.none').frame);
@@ -450,6 +457,41 @@ describe('an enlarged step’s chip and status', () => {
     const gone = { ...refreshed, steps: refreshed.steps.filter((entry) => entry.id !== s.id) };
     expect(stepZoomStatus(gone, 'step-2')!.notices).toEqual([{ kind: 'unanchored', then: null }]);
     expect(stepZoomStatus(gone, 'step-2')!.outOfDate).toBe(false);
+  });
+
+  it('asks for nothing where the area’s own step has no faces to anchor the frame to, and never will', () => {
+    const perspective: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 157.5,
+      foldCase: 1,
+      spread: { kind: 'connected', version: 1, amount: 0.05, reveal: [1, 0] },
+      presentation: {
+        kind: 'perspective',
+        camera: DEFAULT_FOLDED_3D_CAMERA,
+        orderSide: 'front',
+      },
+    };
+    const { picture } = craneStep('S.none', { faces: false });
+    for (const render of [perspective, STANDING]) {
+      const area: KnownDiagramAnnotation = {
+        id: 'area',
+        kind: 'zoom',
+        from: [0.5, 0.5],
+        to: [0.5, 0.5],
+        radius: 0.1,
+      };
+      const document = diagramOf(
+        withArea(cpStep('step-1', render, picture), area),
+        named(craneStep('C.none'), 'step-2')
+      );
+      const enlarged = enlargeStep(document, 'step-2', NO_ASSETS).document;
+      expect(stepZoomStatus(enlarged, 'step-2'), render.mode).toMatchObject({
+        area: { kind: 'current' },
+        outOfDate: false,
+        notices: [],
+      });
+    }
   });
 
   it('says the frame holds no paper, or its anchor is off this paper', () => {

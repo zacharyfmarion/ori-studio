@@ -142,7 +142,7 @@ pub struct CrimpFolded {
 /// A crimp whose completion left more than one order (plan D4).
 #[derive(Debug, Clone)]
 pub struct CrimpChoice {
-    pending: Pending,
+    pub(crate) pending: Pending,
     context: Context,
 }
 
@@ -411,6 +411,27 @@ impl State {
         choices: &ReverseChoices,
         limits: &CompletionLimits,
     ) -> Result<CrimpOutcome, CompoundRefused> {
+        self.crimp_with_fixes(op, choices, limits, true)
+    }
+
+    /// [`State::crimp_fold_within`] for a search, which has no use for the
+    /// fixes: a refusal comes without them.
+    pub(crate) fn search_crimp_within(
+        &self,
+        op: &CrimpFold,
+        choices: &ReverseChoices,
+        limits: &CompletionLimits,
+    ) -> Result<CrimpOutcome, CompoundRefused> {
+        self.crimp_with_fixes(op, choices, limits, false)
+    }
+
+    fn crimp_with_fixes(
+        &self,
+        op: &CrimpFold,
+        choices: &ReverseChoices,
+        limits: &CompletionLimits,
+        fixes: bool,
+    ) -> Result<CrimpOutcome, CompoundRefused> {
         let refused = |r: Refused| CompoundRefused::Refused(r);
         let crimp = self.crimp(op).map_err(refused)?;
         let Some(plan) = crimp.tip.choose(self, choices)? else {
@@ -445,13 +466,12 @@ impl State {
         let completions = match prepared.complete(&[], limits) {
             Ok(completions) => completions,
             Err(refusal) => {
-                return Err(refused(self.diagnose_crimp(
-                    op,
-                    &crimp,
-                    &prepared,
-                    no_order(refusal),
-                    limits,
-                )));
+                let refusal = no_order(refusal);
+                return Err(refused(if fixes {
+                    self.diagnose_crimp(op, &crimp, &prepared, refusal, limits)
+                } else {
+                    refusal.into()
+                }));
             }
         };
         if completions.is_unique() {

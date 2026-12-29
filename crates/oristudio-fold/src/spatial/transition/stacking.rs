@@ -3,11 +3,13 @@
 //! are.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
-use crate::spatial::pose::{Vec3, dot, sub};
+use crate::spatial::pose::{Vec3, cross, distance, dot, norm, sub};
 
+use super::clearance::weighted;
 use super::linkage::find;
-use super::paper::{Contact, End, Paper, Seam, ring_normal};
+use super::paper::{Contact, End, Panel, Paper, Seam, affine_weights, mean, ring_normal};
 
 /// What a panel's edge is drawn as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +39,8 @@ pub struct Stacking {
     /// For every corner of every panel, one panel after another, what the
     /// edge to the panel's next corner is drawn as.
     pub edges: Vec<PanelEdge>,
+    /// Which of the paper's partial creases are drawn.
+    pub marks: Range<usize>,
 }
 
 impl Stacking {
@@ -58,37 +62,50 @@ impl Stacking {
             paper.contacts_at(end).iter(),
             |seam| angle(seam) == 0,
             |seam| pen(angle(seam), seam.creased[index]),
+            paper.marks.at(end),
         )
     }
 
-    /// The paper on its way through `moments`, which leave out both ends.
-    pub(super) fn moving(paper: &Paper, moments: &[Vec<Vec3>]) -> Stacking {
-        let planes = companions(paper, moments);
-        let normals: Vec<Vec3> = moments
-            .get(moments.len() / 2)
-            .map(|places| {
-                paper
-                    .panels
-                    .iter()
-                    .map(|panel| normal_at(&panel.ring, places))
-                    .collect()
-            })
-            .unwrap_or_default();
-        stacked(
-            paper,
-            &planes,
-            &normals,
-            paper.start_contacts.iter().chain(&paper.goal_contacts),
-            |seam| seam.start == 0 && seam.goal == 0,
-            |seam| {
-                let angle = if seam.goal == 0 {
-                    seam.start
-                } else {
-                    seam.goal
-                };
-                pen(angle, seam.creased[0])
-            },
-        )
+    /// The paper on its way between the ends of `path`: one order after
+    /// another, each with the first moment it is for. At those that
+    /// `lies_as_at_an_end`, that end's order draws it, and none of these.
+    pub(super) fn moving(
+        paper: &Paper,
+        path: &[Vec<Vec3>],
+        lies_as_at_an_end: impl Fn(usize) -> bool,
+    ) -> Vec<(usize, Stacking)> {
+        let seen = Seen::of(paper, path);
+        let stretches = stretches(&seen, 1..path.len() - 1, lies_as_at_an_end);
+        let together = |stretches: &[Stretch], contact: &Contact| {
+            let mut planes = stretches.iter().map(|stretch| &stretch.planes);
+            planes.all(|planes| planes[contact.lo] == planes[contact.hi])
+        };
+        let order = |k: usize| {
+            let Stretch { moments, planes } = &stretches[k];
+            // Two that parted can be on each other again, the other way.
+            let since_start = paper.start_contacts.iter();
+            let since_start = since_start.filter(|c| together(&stretches[..k], c));
+            let until_goal = paper.goal_contacts.iter();
+            let until_goal = until_goal.filter(|c| together(&stretches[k + 1..], c));
+            stacked(
+                paper,
+                planes,
+                &seen.normals((moments.start + moments.end) / 2),
+                since_start.chain(until_goal),
+                |seam| seam.start == 0 && seam.goal == 0,
+                |seam| {
+                    let angle = if seam.goal == 0 {
+                        seam.start
+                    } else {
+                        seam.goal
+                    };
+                    pen(angle, seam.creased[0])
+                },
+                paper.marks.moving.clone(),
+            )
+        };
+        let orders = (0..stretches.len()).map(|k| (stretches[k].moments.start, order(k)));
+        orders.collect()
     }
 }
 
@@ -106,34 +123,162 @@ fn normal_at(ring: &[usize], places: &[Vec3]) -> Vec3 {
     ring_normal(&corners).unwrap_or([0.0, 0.0, 1.0])
 }
 
-/// Panels that keep together all the way, by a number each group shares: so
-/// nearly in one plane that how near they are would not tell them apart.
-fn companions(paper: &Paper, moments: &[Vec<Vec3>]) -> Vec<usize> {
-    /// About 6°.
-    const LEVEL: f64 = 0.994;
-    /// As a share of the sheet.
-    const OFF: f64 = 0.015;
-    let off = OFF * extent(paper);
-    let seen: Vec<Vec<(Vec3, Vec3)>> = paper
-        .panels
-        .iter()
-        .map(|panel| {
-            moments
-                .iter()
-                .map(|places| (normal_at(&panel.ring, places), centre(&panel.ring, places)))
+/// Every panel on its way.
+struct Seen<'a> {
+    paper: &'a Paper,
+    path: &'a [Vec<Vec3>],
+    /// For each panel, which way it faces at each moment, and its middle.
+    panels: Vec<Vec<(Vec3, Vec3)>>,
+    extent: f64,
+}
+
+impl<'a> Seen<'a> {
+    fn of(paper: &'a Paper, path: &'a [Vec<Vec3>]) -> Seen<'a> {
+        let panels = paper.panels.iter().map(|Panel { ring, .. }| {
+            path.iter()
+                .map(|places| (normal_at(ring, places), centre(ring, places)))
                 .collect()
+        });
+        Seen {
+            paper,
+            path,
+            panels: panels.collect(),
+            extent: extent(paper),
+        }
+    }
+
+    /// Whether two panels are so nearly in one plane that how near they are
+    /// would not tell which hides the other.
+    fn are_level(&self, a: usize, b: usize, moment: usize) -> bool {
+        /// About 6°.
+        const LEVEL: f64 = 0.994;
+        /// As a share of the sheet.
+        const OFF: f64 = 0.015;
+        let [a, b] = [a, b].map(|panel| self.panels[panel][moment]);
+        dot(a.0, b.0).abs() >= LEVEL && dot(sub(a.1, b.1), b.0).abs() <= OFF * self.extent
+    }
+
+    /// For each moment, how far two panels have come from lying on each other as
+    /// they do at an end, in degrees or as good as.
+    fn apart(&self, contact: &Contact) -> Vec<f64> {
+        /// What the paper of the two is off each other at a degree, as a share
+        /// of the sheet.
+        const OFF: f64 = 0.003;
+        let on = [(contact.lo, &contact.on_lo), (contact.hi, &contact.on_hi)];
+        let middles = on.map(|(panel, overlap)| {
+            let weights = affine_weights(&self.paper.outline(panel), mean(overlap));
+            let ring = &self.paper.panels[panel].ring;
+            move |moment: usize| {
+                let corners: Vec<Vec3> = ring.iter().map(|&v| self.path[moment][v]).collect();
+                weighted(&corners, &weights)
+            }
+        });
+        let apart = |moment: usize| {
+            let [lo, hi] = on.map(|(panel, _)| self.panels[panel][moment].0);
+            let lean = norm(cross(lo, hi)).min(1.0).asin().to_degrees();
+            let off = distance(middles[0](moment), middles[1](moment));
+            lean.max(off / (OFF * self.extent))
+        };
+        (0..self.path.len()).map(apart).collect()
+    }
+
+    fn normals(&self, moment: usize) -> Vec<Vec3> {
+        self.panels.iter().map(|seen| seen[moment].0).collect()
+    }
+}
+
+/// A part of the way that one order can draw.
+struct Stretch {
+    moments: Range<usize>,
+    /// The plane each panel is in all through it.
+    planes: Vec<usize>,
+}
+
+/// Two planes with panels that lie on each other for a part of the way.
+struct Meeting {
+    planes: [usize; 2],
+    /// For each moment, whether the panels touch, and whether one plane could
+    /// still hold them.
+    seen: Vec<[bool; 2]>,
+}
+
+impl Meeting {
+    fn touch(&self, moments: &Range<usize>) -> bool {
+        self.seen[moments.clone()].iter().any(|&[touch, _]| touch)
+    }
+
+    /// Whether one order can draw the planes all through `moments`: as two, or
+    /// as one.
+    fn allows(&self, moments: &Range<usize>) -> bool {
+        !self.touch(moments) || self.seen[moments.clone()].iter().all(|&[_, near]| near)
+    }
+}
+
+/// The way through `moments`, in as few stretches as can be. Mostly it is one:
+/// what moves leaves all else at once, and stays away until it lands. But
+/// where many folds open together some layers still lie on each other while
+/// others are on their way, and then one plane has to become two.
+fn stretches(
+    seen: &Seen,
+    moments: Range<usize>,
+    lies_as_at_an_end: impl Fn(usize) -> bool,
+) -> Vec<Stretch> {
+    /// To here nothing but their order tells which of two panels is on top.
+    const TOUCHING: f64 = 1.0;
+    /// To here their order still tells it well.
+    const NEAR: f64 = 3.0;
+    let paper = seen.paper;
+    let together = companions(seen, moments.clone());
+    let contacts = paper.start_contacts.iter().chain(&paper.goal_contacts);
+    let meetings: Vec<Meeting> = contacts
+        .filter(|contact| together[contact.lo] != together[contact.hi])
+        .map(|contact| {
+            let apart = seen.apart(contact).into_iter().enumerate();
+            Meeting {
+                planes: [contact.lo, contact.hi].map(|panel| together[panel]),
+                seen: apart
+                    .map(|(m, apart)| {
+                        let touch = apart <= TOUCHING && !lies_as_at_an_end(m);
+                        [touch, apart <= NEAR]
+                    })
+                    .collect(),
+            }
         })
+        .filter(|meeting| meeting.touch(&moments))
         .collect();
+    let mut stretches = Vec::new();
+    let mut left = moments;
+    while !left.is_empty() {
+        let from = left.start;
+        let holds = |end: usize| meetings.iter().all(|m| m.allows(&(from..end)));
+        let mut ends = (from + 1..=left.end).rev();
+        let end = ends.find(|&end| holds(end)).unwrap_or(from + 1);
+        let mut root: Vec<usize> = (0..paper.panels.len()).collect();
+        for meeting in meetings.iter().filter(|m| m.touch(&(from..end))) {
+            let [a, b] = meeting.planes.map(|plane| find(&mut root, plane));
+            root[a.max(b)] = a.min(b);
+        }
+        let planes = together.iter().map(|&plane| find(&mut root, plane));
+        stretches.push(Stretch {
+            planes: planes.collect(),
+            moments: from..end,
+        });
+        left.start = end;
+    }
+    stretches
+}
+
+/// Panels that keep together through `moments`, by a number each group shares.
+fn companions(seen: &Seen, moments: Range<usize>) -> Vec<usize> {
+    let paper = seen.paper;
     let mut order: Vec<usize> = (0..paper.panels.len()).collect();
     order.sort_by(|&a, &b| paper.panels[b].area.total_cmp(&paper.panels[a].area));
     let mut leads: Vec<usize> = Vec::new();
     let mut plane = vec![0; paper.panels.len()];
     for k in order {
         let with = leads.iter().position(|&lead| {
-            seen[k]
-                .iter()
-                .zip(&seen[lead])
-                .all(|(a, b)| dot(a.0, b.0).abs() >= LEVEL && dot(sub(a.1, b.1), b.0).abs() <= off)
+            let mut moments = moments.clone();
+            moments.all(|m| seen.are_level(k, lead, m))
         });
         plane[k] = with.unwrap_or_else(|| {
             leads.push(k);
@@ -166,6 +311,7 @@ fn stacked<'a>(
     contacts: impl Iterator<Item = &'a Contact>,
     flat: impl Fn(&Seam) -> bool,
     pen: impl Fn(&Seam) -> PanelEdge,
+    marks: Range<usize>,
 ) -> Stacking {
     let mut numbers: BTreeMap<usize, usize> = BTreeMap::new();
     let mut lead: Vec<usize> = Vec::new();
@@ -201,6 +347,7 @@ fn stacked<'a>(
         layer,
         lead,
         orders,
+        marks,
     }
 }
 

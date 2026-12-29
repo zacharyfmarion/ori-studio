@@ -139,7 +139,7 @@ use crate::resolve::{Rejection, check_choices, finite_point};
 use crate::spatial::compound::PlacedCompound;
 use crate::wire::{
     Applied, BridgeError, BridgeRefusal, Choices, LineInput, Op, Outcome, Point, RefInput, Refusal,
-    SeedInput,
+    SeedInput, is_default,
 };
 use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
@@ -153,18 +153,18 @@ use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 /// folds over), only the flap's end on the flap point's side squashing; and
 /// for a flap whose walls are several plies, how many of its layers at the
 /// flap point lie above where it opens (absent: between its walls).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SquashOp {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
     pub flap: Point,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Point>,
     pub direction: Direction,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hinge: Option<LocatedLine>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opening: Option<usize>,
 }
 
@@ -173,13 +173,13 @@ pub struct SquashOp {
 /// its ends, that need not be on any crease (`ends`, the fold creasing what
 /// is missing) — one of the two; the petal by a sheet point on the flap's top
 /// layer below H; the direction.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PetalOp {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crease: Option<Point>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ends: Option<[Point; 2]>,
     pub petal: Point,
     pub direction: Direction,
@@ -189,9 +189,9 @@ pub struct PetalOp {
 /// ray as a model-frame direction from the incenter, the layers at the
 /// incenter (`seed`), a sheet point that stays, the direction. An older
 /// step's `ridge` is not read.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RabbitEarOp {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
     pub corners: [Point; 3],
     pub emergent: Point,
@@ -232,12 +232,28 @@ impl<'de> Deserialize<'de> for SwivelOp {
     }
 }
 
+impl Serialize for SwivelOp {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct ByEdge<'a> {
+            via: &'static str,
+            #[serde(flatten)]
+            op: &'a SwivelEdgeOp,
+        }
+        match self {
+            SwivelOp::Rays(op) => op.serialize(serializer),
+            SwivelOp::Edge(op) => ByEdge { via: "edge", op }.serialize(serializer),
+            SwivelOp::ValleyMountain(op) => op.serialize(serializer),
+        }
+    }
+}
+
 /// `FoldSwivelOp`: the vertex and the points its three given rays run
 /// toward as sheet points, the emergent ray as a model-frame direction, the
 /// layers at the vertex, a sheet point that stays, the direction.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SwivelRaysOp {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
     pub vertex: Point,
     pub toward: [Point; 3],
@@ -264,36 +280,36 @@ pub struct SwivelRaysOp {
 /// crease or edge by a sheet point on it (`via: 'crease'`) or the line
 /// through two sheet points' images (`via: 'free'`): an axiom's would need a
 /// root the step does not store, and a model line is not one it can store.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SwivelEdgeOp {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pivot: Option<Point>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fold: Option<Point>,
     pub edge: Point,
     pub target: LineInput,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<SeedInput>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ridge: Option<Point>,
     pub direction: Direction,
     /// On a folded edge, `'inside'` for the inside swivel, the strip tucked
     /// between the two layers; absent (or `'open'`) for the open one. At a
     /// free vertex the engine refuses an inside one (`swivel_inside_free`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swivel: Option<SwivelKind>,
 }
 
 /// A line as a step stores it to locate it again: an existing crease or edge
 /// by a sheet point, the line through two sheet points, or an axiom's inputs
 /// with the root taken (`FoldLocatedLine`).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocatedLine {
     pub line: LineInput,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<Line>,
 }
 
@@ -302,38 +318,42 @@ pub struct LocatedLine {
 /// the valley's layer, the one behind with `valleyOn: 'behind'`; and
 /// `otherEnd`, the second swivel made with it where a crease of each is the
 /// same crease (engine `compound::swivel_pair`), of the same kind.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SwivelValleyMountainOp {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
     pub via: String,
     pub valley: LocatedLine,
     pub mountain: LocatedLine,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swivel: Option<SwivelKind>,
-    #[serde(default, rename = "valleyOn")]
+    #[serde(default, rename = "valleyOn", skip_serializing_if = "is_default")]
     pub valley_on: SwivelValleyOn,
-    #[serde(default, rename = "otherEnd")]
+    #[serde(default, rename = "otherEnd", skip_serializing_if = "Option::is_none")]
     pub other_end: Option<SwivelOtherEndOp>,
     /// The tools' addition, which the document never writes: the sheet
     /// points the asked valley was clicked through, where its line does not
     /// keep them — a free line is stored by its ends on the paper. They name
     /// the reading the tools start from (`valley_picked`) in place of the
     /// points its line was picked by.
-    #[serde(default, rename = "valleyPicks")]
+    #[serde(
+        default,
+        rename = "valleyPicks",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub valley_picks: Option<Vec<Point>>,
 }
 
 /// `FoldSwivelOtherEnd`: the valley and the mountain of the swivel at the
 /// other end of the crease the two share, located as the first's are, and
 /// its valley's layer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SwivelOtherEndOp {
     pub valley: LocatedLine,
     pub mountain: LocatedLine,
-    #[serde(default, rename = "valleyOn")]
+    #[serde(default, rename = "valleyOn", skip_serializing_if = "is_default")]
     pub valley_on: SwivelValleyOn,
 }
 

@@ -12,7 +12,7 @@ import {
 } from '../../cp-workspace/folded/foldedPrecrease.fixtures';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import type { PaperItem, PaperLineItem, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
-import { face, line, sceneOf } from '../../lib/paper/paperScene.fixtures';
+import { face, line, sceneOf, SQUARE } from '../../lib/paper/paperScene.fixtures';
 import { withWholeCreases } from '../../lib/paper/wholeCreases';
 import { flatScenePicture } from '../capture/captureFolded';
 import { storableScene } from '../capture/captureGeometry';
@@ -21,7 +21,7 @@ import { storedSceneJson } from '../document/diagramFile';
 import { scenePicture } from '../document/diagramSteps.fixtures';
 import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
 import { olderCapture } from './olderCapture.fixtures';
-import { paintedAlike, paintedScene, storedScene } from './storedScene';
+import { paintedAlike, paintedScene, paperAlike, storedScene } from './storedScene';
 
 function capture(
   kernel: OristudioCpFoldedPaperScene,
@@ -93,6 +93,46 @@ describe('a flat fold an earlier build captured', () => {
     const simulated = paintedScene(older, { pattern: false, simulated: true });
     expect(simulated).not.toBe(painted(older));
     expect(edges(simulated).every(({ joined }) => joined === undefined)).toBe(true);
+  });
+});
+
+describe('two pictures of the same paper', () => {
+  const flap: ScenePoint[] = [
+    [0, 0],
+    [100, 0],
+    [100, 50],
+    [0, 50],
+  ];
+  const sides = flap.map((from, k) => line('edge', from, flap[(k + 1) % 4]!, { face: 1 }));
+  const crease = line('aux', [50, 0], [50, 50], { face: 1 });
+  const below = face([SQUARE], { outline: 'edge' });
+  const over = face([flap], { face: 1, side: 'back' });
+  const picture = (key: string, items: PaperItem[]): DiagramScenePicture => ({
+    ...scenePicture(key),
+    sceneJson: storedSceneJson(storableScene(sceneOf(items)))!,
+  });
+  const now = picture('scene-now', [below, over, crease, ...sides]);
+
+  it('have its faces in the same places and order, whatever lines are drawn on them', () => {
+    const older = picture('scene-older', [below, { ...over, outline: 'edge' }, crease]);
+    expect(paintedAlike(older, now)).toBe(false);
+    expect(paperAlike(older, now)).toBe(true);
+    expect(paperAlike(picture('scene-bare', [below, over]), now)).toBe(true);
+  });
+
+  it('have no face more, elsewhere, turned over or under another', () => {
+    const moved = flap.map(([x, y]): ScenePoint => [x, y + 25]);
+    for (const [key, items] of Object.entries({
+      more: [below, over, { ...over, face: 2 }],
+      elsewhere: [below, { ...over, rings: [moved] }],
+      'turned over': [below, { ...over, side: 'front' as const }],
+      under: [over, below],
+    }))
+      expect(paperAlike(picture(key, items), now), key).toBe(false);
+    // One that does not read is alike only to itself.
+    const unread = { ...now, sceneJson: '{', key: 'scene-unread' };
+    expect(paperAlike(unread, now)).toBe(false);
+    expect(paperAlike(unread, { ...unread })).toBe(true);
   });
 });
 

@@ -16,23 +16,21 @@ import { MAX_STEP_ANNOTATIONS, type PicturePoint } from '../annotate/annotationM
 import {
   drawnInPerspective,
   isLockedStep,
-  isTurn,
   ownsPattern,
   posedRenderOf,
-  stepHasPicture,
   type DiagramAsset,
   type DiagramDocument,
-  type DiagramEntry,
   type DiagramStep,
 } from '../document/diagramDocument';
+import { stepAfter } from '../document/neighbourSteps';
 import { leastLineLength } from '../fold/foldLineLength';
 import { intoBox, outlineIntoBox, stepWindow, trimmedAtFrame } from '../zoom/zoomFrames';
 import { paperFacesOnce, type StepFaces } from '../zoom/zoomImprint';
 import { stretchInside } from '../zoom/zoomModel';
-import { changedCreases, lengthOf, SPECK, type ChangedCrease } from './changedCreases';
+import { changedCreases, saysSomething, type ChangedCrease } from './changedCreases';
 import { foldedSheet } from './foldedSheet';
 import { placeFoldLines, type CreasesOnPaper, type PlacedFoldLine } from './placeFoldLines';
-import { stepPatternOf, type StepPattern } from './stepPattern';
+import { isShownAsPattern, stepPatternOf, type StepPattern } from './stepPattern';
 
 /** A line drawn on a step from the next one, in the units its marks are in. */
 export interface FoldLine {
@@ -83,30 +81,6 @@ const SHORTEST_BARED: Readonly<Record<FoldLine['kind'], number>> = {
   'valley-line': leastLineLength('valley-line', 1),
 };
 
-/** For each step, by its id, the one after it; once per order. */
-const following = new WeakMap<readonly DiagramEntry[], ReadonlyMap<string, DiagramStep>>();
-
-/**
- * The step whose creases say what a step folds: the first after it with a
- * picture, turns and steps with none yet passed over; null for the last.
- */
-export function stepAfter(document: DiagramDocument, stepId: string): DiagramStep | null {
-  const { steps } = document;
-  let after = following.get(steps);
-  if (!after) {
-    const found = new Map<string, DiagramStep>();
-    let next: DiagramStep | null = null;
-    for (let at = steps.length - 1; at >= 0; at -= 1) {
-      const entry = steps[at]!;
-      if (isTurn(entry)) continue;
-      if (next) found.set(entry.id, next);
-      if (isLockedStep(entry) || stepHasPicture(entry)) next = entry;
-    }
-    following.set(steps, (after = found));
-  }
-  return after.get(stepId) ?? null;
-}
-
 const isFold = ({ role }: StepPattern['creases'][number]) =>
   role === 'mountain' || role === 'valley';
 
@@ -149,9 +123,6 @@ function onStep(step: DiagramStep, placed: readonly PlacedFoldLine[]): FoldLine[
   });
 }
 
-const some = (creases: readonly ChangedCrease[]) =>
-  creases.some((crease) => lengthOf(crease) > SPECK);
-
 function workedOut(
   step: DiagramStep,
   next: DiagramStep | null,
@@ -169,19 +140,17 @@ function workedOut(
   const onPaper = { unit: now.unit, rounding: then.rounding };
   const drawn = (creases: readonly ChangedCrease[], by: Partial<CreasesOnPaper>) =>
     onStep(step, placeFoldLines(faces, creases, { ...onPaper, ...by }));
-  // A step its import has not folded yet shows its pattern for want of a picture.
-  const showsFolds =
-    posedRenderOf(next.source)?.mode === 'crease-pattern' && next.importStatus === undefined;
+  const showsFolds = isShownAsPattern(next);
   const folds = showsFolds ? [] : drawn(change.folds, { folded: foldedSheet(then) });
-  const folding = !showsFolds && (some(change.turned) || some(change.folds));
+  const folding = !showsFolds && (saysSomething(change.turned) || saysSomething(change.folds));
   const had = now.creases.filter(({ role }) => role === 'flat');
   const lines = folds.length > 0 || folding ? folds : drawn(change.creases, { had });
   if (lines.length > MAX_STEP_ANNOTATIONS) return { none: 'too-many' };
   if (lines.length > 0) return { lines };
-  if (showsFolds && !some(change.creases) && some(change.folds))
+  if (showsFolds && !saysSomething(change.creases) && saysSomething(change.folds))
     return { none: 'next-shows-folds' };
   return {
-    none: some(folding ? change.folds : change.creases) ? 'hidden' : 'no-new-fold',
+    none: saysSomething(folding ? change.folds : change.creases) ? 'hidden' : 'no-new-fold',
   };
 }
 

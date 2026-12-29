@@ -61,16 +61,16 @@ pub const MAX_ORDERS: usize = 8;
 /// A reverse fold as the document stores it (`FoldReverseOp` without its
 /// kind): the line, the tip side and the anchor, as a fold along a line
 /// names its line, moving side and seed.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AlongReverse {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plane: Option<crate::wire::WorkingPlane>,
     pub line: LineInput,
     /// A sheet point whose image is on the tip side, when nothing else says.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving: Option<Point>,
     /// The tools' alternative to `moving` for a model line.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<Side>,
     pub seed: SeedInput,
 }

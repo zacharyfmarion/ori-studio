@@ -85,7 +85,7 @@ import {
   type HeldLayerOrder,
 } from './captureSession';
 import { creasesThumbnail } from './captureThumbnail';
-import { linkStatus, ownedPatternStatus, type DiagramLinkStatus } from './linkStatus';
+import { stepPatternStatus, type DiagramLinkStatus } from './linkStatus';
 import { lightingChanged } from '../pictures/lighting';
 import { poseLinkedStep, type FlatSolutions, type LinkedPoseRequest } from './linkedPose';
 import { foldOfScene, poseCarryFor, type PaperMap, type PoseCarryLookup } from './poseCarry';
@@ -1946,11 +1946,10 @@ function needsRecapture(stepId: string, linked: DiagramCpSource): boolean {
 }
 
 /** How a step's picture stands against its pattern: its own, or Edit's as it is now. */
-function patternStatusNow(linked: DiagramCpSource, diagram: DiagramDocument): DiagramLinkStatus {
-  if (ownsPattern(linked)) return ownedPatternStatus(linked, diagram.assets);
-  const { document, sheets, heldSpots } = editLinkContextNow(store);
-  return linkStatus(linked, document, sheets, heldSpots);
-}
+const patternStatusNow = (
+  linked: DiagramCpSource,
+  { assets }: DiagramDocument
+): DiagramLinkStatus => stepPatternStatus(linked, { cp: editLinkContextNow(store), assets });
 
 /**
  * The step's source after a pose: the same scope — or its sheet where it moved

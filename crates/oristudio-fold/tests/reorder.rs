@@ -12,13 +12,17 @@
 //!   state stores of itself lands it again;
 //! - seeds that decide every pair land the order they say; seeds that leave
 //!   a choice, or a stored order that no longer names the faces, are refused,
-//!   never guessed.
+//!   never guessed;
+//! - where most of the order is carried from the parent, a search around the
+//!   rest finds what a search of the whole does.
 
+use oristudio_fold::random::{Rng, folded_between};
 use oristudio_fold::{
     Broken, CompletionLimits, CreasePatternInput, FaceId, FixedKind, FixedPair, ImportKind,
     ImportSegment, ImportSpace, ImportTarget, ImportedPattern, Letter, Reordering, StartSide,
     State, WitnessOrder, reorder,
 };
+use oristudio_layer_order::LayerOrder;
 
 type Point = [f64; 2];
 
@@ -179,4 +183,54 @@ fn a_stored_order_whose_witness_lies_off_the_paper_is_broken() {
         reorder(&left, &moved, &limits()),
         Err(Broken::Witness { .. })
     ));
+}
+
+/// Orders carried from a state are taken to agree with one another, and only
+/// what lies around the open ones is searched: that finds the orders a search
+/// of the whole model does.
+#[test]
+fn a_search_around_open_layers_finds_what_one_of_them_all_does() {
+    let limits = CompletionLimits {
+        per_component: usize::MAX,
+        ..limits()
+    };
+    let mut choices = 0;
+    for seed in 0..24 {
+        let mut rng = Rng::new(seed);
+        let Ok(state) = folded_between(&mut rng, 3, 5) else {
+            continue;
+        };
+        let reordering = Reordering::of(&state).unwrap_or_else(|e| panic!("{e}"));
+        let unordered = reordering.unordered();
+        let faces = state.faces().iter().map(|face| face.id);
+        let open: Vec<FaceId> = faces.filter(|_| rng.chance(0.5)).collect();
+        let orders = |kind| {
+            let carried = state.order().pairs().filter_map(|(pair, lo_above)| {
+                let [upper, lower] = if lo_above? {
+                    [pair.lo(), pair.hi()]
+                } else {
+                    [pair.hi(), pair.lo()]
+                };
+                let is_open = open.contains(&upper) || open.contains(&lower);
+                (!is_open).then_some(FixedPair { upper, lower, kind })
+            });
+            let mut fixed: Vec<FixedPair> = carried.collect();
+            let letters = unordered.letter_seeds().into_iter();
+            fixed.extend(letters.filter(|p| open.contains(&p.upper) || open.contains(&p.lower)));
+            let found = unordered
+                .complete(&fixed, &limits)
+                .unwrap_or_else(|e| panic!("{seed}: {e}"));
+            let (picks, more) = found.picks(1000);
+            let orders = picks.iter().filter_map(|pick| found.order(pick));
+            (!more).then(|| orders.collect::<Vec<LayerOrder>>())
+        };
+        let [Some(around), Some(whole)] = [FixedKind::Carried, FixedKind::Seed].map(orders) else {
+            continue;
+        };
+        assert_eq!(around.len(), whole.len(), "{seed}");
+        assert!(around.iter().all(|order| whole.contains(order)), "{seed}");
+        assert!(around.contains(state.order()), "{seed}");
+        choices += usize::from(around.len() > 1);
+    }
+    assert!(choices > 0, "every open layer had only one place");
 }

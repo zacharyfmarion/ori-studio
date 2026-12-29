@@ -511,7 +511,7 @@ export function stepZoomStatus(document: DiagramDocument, stepId: string): StepZ
   const then: ZoomRecapture = areaStep ? { update: areaStep.number } : null;
   const own = stepNumber(document, stepId);
   const onStep = areaStep ? stepById(document, areaStep.id) : null;
-  const unanchored = frameUnanchored(step);
+  const unanchored = frameUnanchored(step, onStep);
   const refreshes: { stepId: string; number: number }[] = [];
   if (lacksPaperFaces(step) && own !== null) refreshes.push({ stepId, number: own });
   if (unanchored && onStep && areaStep && lacksPaperFaces(onStep))

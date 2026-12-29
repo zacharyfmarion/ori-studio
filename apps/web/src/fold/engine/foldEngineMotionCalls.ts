@@ -26,6 +26,8 @@ export interface FoldEngineMotionCalls {
    * says why, and is drawn as a jump.
    */
   motion(state: number): FoldMotionLeg[];
+  /** How the paper gets from one state to another in one go, whatever lies between them. Answers as `motion` does. */
+  motionBetween(from: number, to: number): FoldMotionLeg;
 }
 
 export function createFoldEngineMotionCalls(
@@ -36,5 +38,9 @@ export function createFoldEngineMotionCalls(
     still: (state) => engine.still(requireHandle('state', state)) as FoldStill,
     motion: (state) =>
       foldsMade(state).flatMap(({ from, to }) => engine.motion(from, to) as FoldMotionLeg[]),
+    motionBetween: (from, to) => {
+      const legs = engine.motion(requireHandle('from', from), requireHandle('to', to));
+      return (legs as [FoldMotionLeg])[0];
+    },
   };
 }

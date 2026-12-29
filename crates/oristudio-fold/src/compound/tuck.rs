@@ -197,7 +197,7 @@ pub struct TuckFolded {
 /// A tuck whose completion left more than one order (plan D4).
 #[derive(Debug, Clone)]
 pub struct TuckChoice {
-    pending: Pending,
+    pub(crate) pending: Pending,
     context: Context,
 }
 
@@ -1387,6 +1387,32 @@ impl State {
         limits: &CompletionLimits,
     ) -> Result<TuckOutcome, CompoundRefused> {
         self.tuck_with_diagnostics(op, &TuckChoices::default(), limits, false)
+    }
+
+    /// The faces a tuck could move: what it moves is one of these, and which
+    /// one is not known until it lands ([`tuck_moving`]).
+    pub(crate) fn tuck_could_move(&self, op: &TuckFold) -> Result<Vec<Vec<FaceId>>, Refused> {
+        let tuck = self.tuck(op)?;
+        let targets = self.tuck_target_positions(op)?;
+        let moved = |reach| {
+            let moving = tuck.closure(self, &targets, reach)?;
+            let faces = self.faces().iter().zip(moving);
+            Ok(faces
+                .filter_map(|(face, moves)| moves.then_some(face.id))
+                .collect())
+        };
+        let mut readings: Vec<Vec<FaceId>> = Vec::new();
+        let mut refused = None;
+        for reach in [Reach::Piece, Reach::Face] {
+            match moved(reach) {
+                Ok(faces) => readings.push(faces),
+                Err(refusal) => refused = Some(refusal),
+            }
+        }
+        readings.dedup();
+        refused
+            .filter(|_| readings.is_empty())
+            .map_or(Ok(readings), Err)
     }
 
     fn tuck_with_diagnostics(

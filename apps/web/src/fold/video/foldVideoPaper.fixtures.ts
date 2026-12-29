@@ -15,6 +15,7 @@ const NO_STACKING = {
   lead: new Uint32Array(),
   orders: new Uint32Array(),
   edges: new Uint8Array(),
+  marks: new Uint32Array(2),
 };
 
 /** A paper whose corners go through `way`, one list of places for each moment. */
@@ -25,13 +26,12 @@ export function paperOf(way: readonly (readonly Vec3[])[]): FoldMovingPaper {
     ring_start: new Uint32Array(),
     ring: new Uint32Array(),
     marks: new Float32Array(),
-    start_marks: 0,
     moments: Float32Array.from(way, (_, k) => (last === 0 ? 1 : k / last)),
     places: Float32Array.from(way.flat(2)),
     start_lean: new Float32Array(way.length),
     goal_lean: new Float32Array(way.length),
     start: null,
-    moving: null,
+    moving: [],
     goal: NO_STACKING,
   };
 }
