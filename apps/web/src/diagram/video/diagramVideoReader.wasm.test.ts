@@ -504,6 +504,10 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
       patternStep('tells behind, turned over', 'creased', { render: { side: 'back' } }),
       MOUNTAIN
     ),
+    'tells of one side, turned over': withLines(
+      patternStep('tells of one side, turned over', 'sides', { render: { side: 'back' } }),
+      ['valley', [0.25, -0.5], [0.25, 0.5]]
+    ),
     creased: patternStep('creased', 'creased'),
     /** The same sheet drawn a quarter round, which nobody could tell. */
     'creased across': patternStep('creased across', 'across'),
@@ -523,6 +527,7 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
     blank: [],
     creased: [crease],
     across: [['aux', [-0.5, 0], [0.5, 0]]],
+    sides: [0.25, -0.25].map((x) => ['aux', [x, -0.5], [x, 0.5]]),
     book: [BOOK_CREASE],
     star: [star([0.5, -0.5]), star([0.5, 0.5]), star([-0.5, 0.5])],
   });
@@ -562,6 +567,7 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
     { cards: ['tells behind'], moves: { '1 0': -0.5, '1 1': -0.5 } },
     // The right side of the picture is the sheet's left one there.
     { cards: ['tells behind, turned over'], moves: { '0 0': -0.5, '0 1': -0.5 } },
+    { cards: ['tells of one side, turned over'], moves: { '0 0': 0.25, '0 1': 0.25 } },
   ])('make a crease along its own line, folded as that says: $cards', async ({ cards, moves }) => {
     const steps = cards.map((name) => CARDS[name]);
     const { reads } = await readSteps(await fold(middle), middle, steps, sheets);
@@ -581,6 +587,34 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
       const { start, moving, goal } = reads[1]!.legs[0]!.paper!;
       expect([start!, moving[0]!, goal].map(drawsCreases), next).toEqual([false, true, true]);
     }
+  });
+
+  it('fold on from a card that is drawn turned and tells to make a crease', async () => {
+    const quarter = ([x, y]: [number, number]): [number, number] => [-y, x];
+    const over = ([x, y]: [number, number]): [number, number] => quarter([0.5 - x, y]);
+    const side: Drawn = ['aux', [-0.2, -0.5], [-0.2, 0.5]];
+    const { assets } = diagramOf([], {
+      blank: [],
+      side: [side],
+      folded: [side, ['valley', [0.25, -0.5], [0.25, 0.5]]],
+    });
+    const cards = [
+      CARDS.blank,
+      withLines(foldedStep('tells', 'side', [{ paper: strip(-0.5, 0.5), lay: quarter }]), [
+        'valley',
+        [-0.5, -0.2],
+        [0.5, -0.2],
+      ]),
+      foldedStep('folded', 'folded', [
+        { paper: strip(-0.5, 0.25), lay: quarter },
+        { paper: strip(0.25, 0.5), lay: over, side: 'back' },
+      ]),
+    ];
+    const { reads, found } = await readSteps(await fold(middle), middle, cards, assets);
+    expect(found.map(({ folds }) => folds)).toEqual([[], FOLDED, []]);
+    // The paper ends where the next picture has it.
+    const [, tells, next] = followed(reads);
+    expect(apart(tells!.end, next!.start)).toBeLessThan(1e-4);
   });
 
   it('jump where paper cannot be shown to get there, and are the same paper', async () => {

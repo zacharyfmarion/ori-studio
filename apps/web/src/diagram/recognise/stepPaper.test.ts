@@ -220,6 +220,18 @@ describe('the paper of a step', () => {
     }
   });
 
+  it('is told of by the lines drawn where its creases are seen', () => {
+    const pair: Drawn[] = [0.25, -0.25].map((x) => ['aux', [x, -0.5], [x, 0.5]]);
+    const toMakeOn = (render: { side?: 'back'; flipCreases?: true }) =>
+      paperOf(patternStep('sheet', 'own', { render }), pair, ({ from }) =>
+        from.x > 0 ? 'valley' : null
+      )!.drawn.kinds.subarray(4);
+    // As from the front on the back's colour, each is drawn where the other's paper is.
+    expect([...toMakeOn({})]).toEqual([4, 3]);
+    expect([...toMakeOn({ side: 'back', flipCreases: true })]).toEqual([4, 3]);
+    expect([...toMakeOn({ side: 'back' })]).toEqual([3, 4]);
+  });
+
   it('is found by places its picture draws, seen from behind too', () => {
     // A quarter of the sheet's left side, so that its middle is off the sheet's.
     const [x, y] = [-0.375, 0];

@@ -7,7 +7,7 @@
  * The creases that a step tells to make are left out of the paper it starts
  * with, whatever its picture shows. The step makes them, and what else it does
  * is told from the paper that has them. Where that is all, they are seen being
- * folded; where paper moves, they come up as it does.
+ * folded; where paper moves, it starts without them and lands with them.
  */
 import type { FoldEngineStateHandle } from '../../fold/engine/foldEnginePort';
 import type { FoldMotionLeg, FoldStill } from '../../fold/engine/foldEngineMotionWire';
@@ -150,7 +150,7 @@ export function diagramVideoRecognised(
       const found = await recogniser.recognise(creased, step, lying);
       if (!found) return null;
       const how = { folded, isOne: isOne === true };
-      if (!isFoldedAsBefore(found)) return playedTo(from, step, found, how);
+      if (!isFoldedAsBefore(found)) return playedTo(own?.start ?? from, step, found, how);
       const made = own && (await making(from, last, own));
       const on = await playedTo(creased, step, found, how);
       if (!on || (own && !made)) return null;

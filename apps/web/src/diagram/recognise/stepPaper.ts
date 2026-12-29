@@ -87,10 +87,11 @@ export function stepPaperOf(
 ): StepPaper | null {
   const { render } = step.source;
   const open = render.mode === 'crease-pattern';
+  const behind = isBackUnderFrontLines(render);
   if (!open && stepLines.lines.some(isFoldedPartWay)) return null;
-  const pattern = patternTold(stepLines, open, toMake);
+  const pattern = patternTold(stepLines, { open, behind }, toMake);
   const faces = paperFacesOnce(step);
-  const seen = faces ? facesSeen(faces, isBackUnderFrontLines(render)) : [];
+  const seen = faces ? facesSeen(faces, behind) : [];
   if (!pattern || !faces || seen.length === 0) return null;
   const painted = open ? [] : outlinesPainted(faces);
   let corners = 0;
@@ -134,19 +135,26 @@ interface PatternTold extends Pick<FoldDrawnStep, 'lines' | 'kinds'> {
   creased: Uint8Array | null;
 }
 
+/**
+ * `open` is whether the step is shown as its pattern, and `behind` whether
+ * that is with each line across the sheet's middle from the paper that it
+ * creases ({@link isBackUnderFrontLines}). A crease is told of by what is
+ * drawn where its paper is seen.
+ */
 function patternTold(
   { lines, sheet }: StepLines,
-  open: boolean,
+  { open, behind }: { open: boolean; behind: boolean },
   toMake: CreasesToMake
 ): PatternTold | null {
   const box = sheetBoxOf(sheet.flat());
   if (!box) return null;
   const inShares = inSharesOf(box);
+  const seenAt = ({ x, y }: Point) => inShares({ x: behind ? 2 * box.middle.x - x : x, y });
   const fromMiddle = ({ x, y }: Point) => [x - box.middle.x, y - box.middle.y];
   const kinds = lines.map((line) => kindOf(line, open));
   const told = lines.map(({ a, b }, k) =>
     kinds[k] === FOLD_DRAWN_LINE.crease && toMake
-      ? toMake({ from: inShares(a), to: inShares(b) })
+      ? toMake({ from: seenAt(a), to: seenAt(b) })
       : null
   );
   return {
