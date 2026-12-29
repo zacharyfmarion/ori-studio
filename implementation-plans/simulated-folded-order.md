@@ -143,6 +143,27 @@ model, in the order the view shows it in, so the two are one picture.
 - Refused for creases that fold in 3D or have no order, and disabled while the view
   cannot draw and in a read-only diagram, which still draws a step in its order.
 
+### Choosing the order
+
+- A fold can have more than one order. **Edit…**, before the switch and there only
+  while it is on, opens the Layer order dialog on the one the step is drawn in, and
+  the row's note says what the step records ("Chosen order", "2 constraints").
+- Apply keeps the step Simulated: the same positions, fold, pins and view, drawn
+  again in the new order, as one undo step ("Change layer order"). Its Folded pose is
+  in that order too. An order that cannot be drawn changes nothing and says so.
+- The dialog has no Rotate and no Hold still: a Simulated step is turned by its view.
+- The live view stays as it stands, a fold or a pin not saved yet included, and is
+  given the new order. It keeps the orders it read last, so an undo or a redo of an
+  Apply shows at once.
+- What the live view saves meanwhile goes in too. A save made in the old order is
+  drawn again in the step's order now, and an Apply goes on the step as a save under
+  the open dialog left it.
+- A step it was opened on Simulated stays so, whatever its switch does meanwhile: off
+  by the time of the Apply, it keeps the order for when it is on. Pose left, the dialog
+  no longer opens, and an Apply already pressed still lands.
+- Review… on such a step works the same way in Pose. Elsewhere it brings the step back
+  Folded, as before.
+
 ### Copy view from
 
 The setting is no part of a view: a step given another's keeps its own, as it keeps
@@ -210,6 +231,7 @@ they are.
 - [x] The kernel's order read in Pose and matched in the worker
 - [x] The setting in the document and the file
 - [x] The switch, its words in every language, its event
+- [x] Edit… beside it, which keeps the step Simulated
 - [x] Copy view from, with the step's simulator up and without
 - [x] Live view against the saved picture, in the app
 - [x] Simulate, and its exports, in the app

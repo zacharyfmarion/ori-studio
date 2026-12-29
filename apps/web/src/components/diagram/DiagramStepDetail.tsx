@@ -39,6 +39,7 @@ import type { AnnotateTool } from '../../diagram/annotate/annotateTools';
 import type { DiagramDetailMode } from '../../store/workspaceStore/types';
 import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { knownCreasesOf } from '../../diagram/capture/captureCreases';
+import { finishedFoldKey } from '../../diagram/capture/poseController';
 import { storedTurnOf } from '../../diagram/capture/stepTurn';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
@@ -456,6 +457,7 @@ export function DiagramStepDetail({
               onSave={linkedPose.simulate}
               wantsSave={linkedPose.wantsSave}
               readFoldedOrder={linkedPose.foldedOrder}
+              foldKey={finishedFoldKey(step.id, linked)}
               registerLiveView={linkedPose.registerLiveView}
               turnModel={linkedPose.turnModel}
               fallback={picture}

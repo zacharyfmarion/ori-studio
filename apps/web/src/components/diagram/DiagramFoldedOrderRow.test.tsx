@@ -6,6 +6,7 @@ import {
   type SimulatedOrderSwitch,
 } from '../../diagram/capture/openLinkedPose';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import type { DiagramStepLayerOrderRow } from '../../diagram/actions/diagramStepLayerOrderActions';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramFoldedOrderRow } from './DiagramFoldedOrderRow';
 
@@ -16,11 +17,11 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let release: () => void = () => {};
 
-const show = (stored = false) =>
+const show = (stored = false, layerOrder?: DiagramStepLayerOrderRow) =>
   act(() =>
     root!.render(
       <TooltipProvider>
-        <DiagramFoldedOrderRow stepId="step-s" stored={stored} />
+        <DiagramFoldedOrderRow stepId="step-s" stored={stored} layerOrder={layerOrder} />
       </TooltipProvider>
     )
   );
@@ -93,6 +94,33 @@ describe('DiagramFoldedOrderRow', () => {
     expect(now()).toEqual({ on: true, disabled: false, note });
     act(() => toggle().click());
     expect(setOff).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('has Edit… before the switch while its layers are drawn in an order, and what the step’s own holds', () => {
+    const run = vi.fn();
+    const layerOrder: DiagramStepLayerOrderRow = {
+      edit: { label: 'Edit…', name: 'Edit Layer Order…', disabled: false, waiting: false, run },
+      note: { text: '2 constraints', kind: 'status' },
+    };
+    const buttons = () =>
+      [...host!.querySelectorAll('button')]
+        .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+        .filter((name) => name === 'Edit Layer Order…' || name === 'Folded layer order');
+    show(true, layerOrder);
+    publish({ on: true });
+    expect(buttons()).toEqual(['Edit Layer Order…', 'Folded layer order']);
+    expect(now().note).toBe('2 constraints');
+    act(() =>
+      host!.querySelector<HTMLButtonElement>('button[aria-label="Edit Layer Order…"]')!.click()
+    );
+    expect(run).toHaveBeenCalledOnce();
+    // Switched off, or with no order to draw them in, there is none to choose.
+    publish({ on: false });
+    expect(buttons()).toEqual(['Folded layer order']);
+    expect(now().note).toBe('');
+    publish({ on: true, why: 'none' });
+    expect(buttons()).toEqual(['Folded layer order']);
+    expect(now().note).toBe('This fold has no layer order');
   });
 
   it('changes nothing on a read-only diagram', () => {

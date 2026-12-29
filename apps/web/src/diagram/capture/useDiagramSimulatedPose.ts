@@ -312,6 +312,7 @@ export function useDiagramSimulatedPose({
   onSave,
   wantsSave,
   readFoldedOrder,
+  foldKey,
   turnModel = false,
 }: {
   stepId: string;
@@ -328,6 +329,8 @@ export function useDiagramSimulatedPose({
   wantsSave: (untouched: boolean) => boolean;
   /** The layers of its finished fold (`PoseController.foldedOrder`). */
   readFoldedOrder?: PoseController['foldedOrder'];
+  /** Which finished fold the step has now (`finishedFoldKey`). */
+  foldKey?: string;
   /** Turn Model is on, and the step's pose can change: its rings on the model. */
   turnModel?: boolean;
 }): DiagramSimulatedPose {
@@ -345,10 +348,16 @@ export function useDiagramSimulatedPose({
   const foldedOrder = useSimulatedFoldedOrder({
     on: render.foldedOrder === true,
     fold: drawable,
+    foldKey,
     read: readFoldedOrder,
     hostRef: orderHostRef,
   });
-  const { drawn: drawnInOrder, kept: keptOrder, follow: followOrder } = foldedOrder;
+  const {
+    drawn: drawnInOrder,
+    drawnIn: orderDrawnIn,
+    kept: keptOrder,
+    follow: followOrder,
+  } = foldedOrder;
 
   const viewportRef = useRef<SimulatorViewportHandle | null>(null);
   const playheadRef = useRef(new FoldPlayhead(render.foldPercent));
@@ -367,6 +376,8 @@ export function useDiagramSimulatedPose({
   const readyRef = useRef(false);
   /** The render the view last went to: the one it opened on, or one it followed. */
   const followedRef = useRef(render);
+  /** The finished fold the step had then: another with the same pose is a layer order applied, or its undo. */
+  const followedFoldRef = useRef(foldKey);
   /**
    * The model is in the step's own stored positions: put back, or its own
    * save landed, and nothing has moved the fold, the hands or let held ones
@@ -508,6 +519,7 @@ export function useDiagramSimulatedPose({
       // A pull in the hand is the hand's change, though not yet let go.
       const pulling = handRef.current?.pulling() ?? false;
       const inOrder = drawnInOrder();
+      const drawnIn = orderDrawnIn();
       // A light or a view given, or a switch turned, is a change of its own, whatever the paper did.
       const changesNothing =
         gives.light === undefined && gives.view === undefined && !gives.counted;
@@ -561,6 +573,7 @@ export function useDiagramSimulatedPose({
         view,
         capture: pending,
         foldedOrder: inOrder,
+        ...(drawnIn ? { drawnIn } : {}),
         ...lit,
         ...(gives.view ? { viewApplied: true } : {}),
         ...(gives.counted ? { counted: true } : {}),
@@ -568,7 +581,7 @@ export function useDiagramSimulatedPose({
         ...(turned ? { turned } : {}),
       });
     },
-    [stepId, captureRequest, send, drawnInOrder, keptOrder]
+    [stepId, captureRequest, send, drawnInOrder, orderDrawnIn, keptOrder]
   );
 
   /** Turn to look the way another step's view does, and save what is shown from there: {@link OpenSimulator.applyView}. */
@@ -626,6 +639,7 @@ export function useDiagramSimulatedPose({
     const handed = handedRef.current;
     const edits = editsRef.current;
     const inOrder = drawnInOrder();
+    const drawnIn = orderDrawnIn();
     const turned = roomRef.current?.turn.source.turned();
     retainSimulatorClient();
     void capture(request.options)
@@ -658,6 +672,7 @@ export function useDiagramSimulatedPose({
             view,
             capture: Promise.resolve(committed),
             foldedOrder: inOrder,
+            ...(drawnIn ? { drawnIn } : {}),
             ...lit,
             ...(turned ? { turned } : {}),
           }
@@ -665,7 +680,7 @@ export function useDiagramSimulatedPose({
       })
       .catch(() => undefined)
       .finally(releaseSimulatorClient);
-  }, [captureRequest, send, drawnInOrder]);
+  }, [captureRequest, send, drawnInOrder, orderDrawnIn]);
 
   const handleFrame = useCallback(
     (frame: SimulatorFrameView) => {
@@ -897,9 +912,14 @@ export function useDiagramSimulatedPose({
   // The step's pose changed from outside — an undo, Reset — so the view goes
   // to it: its positions, pins and pose put back, or for a render with none,
   // folded freely from flat to its fold %. A save it sent landing is where
-  // the view is, or a pose it has moved on from: not followed.
+  // the view is, or a pose it has moved on from: not followed. Nor is a layer
+  // order applied, or its undo, which leaves the pose as it was: the view
+  // stays where it is, and is drawn in that order.
   useEffect(() => {
-    if (followedRef.current === render) return;
+    const followed = followedRef.current;
+    const reordered = followedFoldRef.current !== foldKey;
+    followedFoldRef.current = foldKey;
+    if (followed === render) return;
     const sent = sentRef.current;
     const key = shapeKey(render.shape);
     const inOrder = render.foldedOrder === true;
@@ -922,6 +942,13 @@ export function useDiagramSimulatedPose({
       }
       return;
     }
+    if (
+      reordered &&
+      shapeKey(followed.shape) === key &&
+      (followed.foldedOrder === true) === inOrder &&
+      samePose(followed, render)
+    )
+      return;
     sentRef.current = [];
     // Whatever the hands were doing is of the pose being replaced.
     cancelCommit();
@@ -971,7 +998,7 @@ export function useDiagramSimulatedPose({
       if (followedRef.current !== render || refolded === null || refolded === 'mismatch') return;
       adoptRestored(refolded);
     })();
-  }, [render, restoreShape, hold, markOutdated, cancelCommit, adoptRestored, followOrder]);
+  }, [render, foldKey, restoreShape, hold, markOutdated, cancelCommit, adoptRestored, followOrder]);
 
   const pushCamera = useCallback(
     (orbit: SimulatorOrbitView, width: number, height: number) => {

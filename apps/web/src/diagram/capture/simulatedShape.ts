@@ -21,6 +21,7 @@ import {
   type SimulatorShape,
 } from '../../simulator/simulatorShape';
 import type {
+  DiagramCpRender,
   DiagramSavedShape,
   DiagramSimulatedRender,
   DiagramSimulatedShape,
@@ -121,6 +122,13 @@ export function redrawnShapeOf({
 }: DiagramSimulatedRender): SimulatorShape | null | 'not-kept' {
   if (shape === undefined) return foldPercent === 0 ? null : 'not-kept';
   return simulatorShapeOf(shape) ?? 'not-kept';
+}
+
+/** Whether a step is shown Simulated and set to its finished fold's layer order. */
+export function shownInFoldedOrder(
+  render: DiagramCpRender | undefined
+): render is DiagramSimulatedRender {
+  return render?.mode === 'simulated' && render.foldedOrder === true;
 }
 
 /**

@@ -79,6 +79,30 @@ describe('useSimulatedFoldedOrder', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('asks again as the step is given another order, drawn as it was until that is in', async () => {
+    const other: SheetFoldedOrder = { ...ORDER, pairs: Uint32Array.of(1, 0) };
+    mount({ on: true, foldKey: 'first' });
+    await asked[0]!.answer(FOUND);
+    expect(shown.drawnIn()).toBe(ORDER);
+    since();
+    mount({ on: true, foldKey: 'chosen' });
+    expect(asked).toHaveLength(2);
+    // The model stays up, and a save meanwhile says which order it is drawn in.
+    expect(shown.waiting).toBe(false);
+    expect(shown.control).toMatchObject({ on: true, why: null });
+    expect(shown.drawnIn()).toBe(ORDER);
+    expect(since()).toEqual([]);
+    await asked[1]!.answer({ kind: 'order', order: other });
+    expect(shown.drawnIn()).toBe(other);
+    // Drawn, and nothing pressed: neither counted nor saved.
+    expect(since()).toEqual(['in order']);
+    // Switched off, the order is not asked for however it changes.
+    press(false);
+    expect(shown.drawnIn()).toBeNull();
+    mount({ on: false, foldKey: 'another' });
+    expect(asked).toHaveLength(2);
+  });
+
   it('draws by depth with the setting kept, and says why, where such a step has no order', async () => {
     mount({ on: true });
     await asked[0]!.answer(none('none'));

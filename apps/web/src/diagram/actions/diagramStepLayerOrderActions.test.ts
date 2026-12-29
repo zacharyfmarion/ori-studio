@@ -117,6 +117,29 @@ describe('the Step pane’s Layer order row (H7)', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('offers Edit… beside Folded layer order, on a step shown Simulated in it', () => {
+    const open = vi.fn();
+    const simulated: DiagramCpRender = {
+      mode: 'simulated',
+      foldPercent: 40,
+      view: { yaw: 0, pitch: 0, zoom: 1 },
+    };
+    const row = (render: DiagramCpRender) =>
+      buildDiagramStepLayerOrderRow(
+        state({ render, record: { constraints: 2, attention: null } }),
+        {
+          t,
+          open,
+        }
+      );
+    expect(row(simulated)).toBeNull();
+    const shown = row({ ...simulated, foldedOrder: true })!;
+    expect(shown.edit).toMatchObject({ label: 'Edit…', disabled: false });
+    expect(shown.note).toEqual({ text: '2 constraints', kind: 'status' });
+    shown.edit.run();
+    expect(open).toHaveBeenCalledExactlyOnceWith('edit');
+  });
+
   it('has no row for a step shown any other way', () => {
     const deps = { t, open: vi.fn() };
     expect(

@@ -1281,6 +1281,41 @@ describe('useDiagramSimulatedPose', () => {
       expect(sim.log).toEqual(['drawn in order']);
     });
 
+    it('stays where it is as another order is applied, or undone: only its layers change', async () => {
+      const { props, read } = open({ foldedOrder: true });
+      await read();
+      push(VIEW);
+      const turned = { ...VIEW, yaw: 1.2 };
+      push(turned);
+      handChange();
+      viewport.setView.mockClear();
+      sim.log = [];
+      // The step's source is written anew, its pose the same.
+      const again = () => structuredClone(props.render);
+      const asked = vi.mocked(props.readFoldedOrder!);
+      const before = asked.mock.calls.length;
+      mount({ ...props, render: again(), foldKey: 'chosen' });
+      await read({ ...FOUND });
+      expect(asked).toHaveBeenCalledTimes(before + 1);
+      expect(sim.log).toEqual(['drawn in order']);
+      mount({ ...props, render: again(), foldKey: undefined });
+      await read();
+      expect(restoreShape).not.toHaveBeenCalled();
+      expect(viewport.setView).not.toHaveBeenCalled();
+      expect(props.onSave).not.toHaveBeenCalled();
+      // What the hands did, and the turn, are still the view's to save.
+      await rest();
+      expect(await landed(props.onSave)).toMatchObject({
+        view: turned,
+        foldedOrder: true,
+        drawnIn: FOUND.kind === 'order' ? FOUND.order : null,
+      });
+      // The same pose with the same order is an undo's, and followed.
+      mount({ ...props, render: again(), foldKey: undefined });
+      await act(async () => {});
+      expect(viewport.setView).toHaveBeenCalledWith(VIEW);
+    });
+
     it('is kept by what the hands do, and by leaving', async () => {
       const { props, read } = open({ foldedOrder: true });
       await read();

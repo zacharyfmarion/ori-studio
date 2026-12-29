@@ -1,6 +1,7 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Toggle } from '../Toggle';
 import { FieldRow } from './FieldRow';
+import styles from './ToggleRow.module.css';
 
 export function ToggleRow({
   label,
@@ -14,6 +15,7 @@ export function ToggleRow({
   nested,
   title,
   divider,
+  action,
   onChange,
   onReset,
 }: {
@@ -48,6 +50,8 @@ export function ToggleRow({
   title?: string;
   /** The rule under the row (`FieldRow.divider`). */
   divider?: boolean;
+  /** A word button for what the setting works with ("Edit…"), before the switch: neither the switch nor the row moves for it. */
+  action?: ReactNode;
   onChange: (checked: boolean) => void;
   /** Passed while the value is overridden; the row says so under its label. */
   onReset?: () => void;
@@ -73,6 +77,7 @@ export function ToggleRow({
       divider={divider}
       onReset={onReset}
     >
+      {action && <span className={styles.action}>{action}</span>}
       <Toggle
         aria-label={label}
         aria-describedby={onReset || note ? noteId : undefined}

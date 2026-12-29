@@ -1,0 +1,9 @@
+/* What goes with the switch, before it: however tall, it lies about the
+   switch's middle, so the row is no taller for having it. */
+.action {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  height: 0;
+  margin-right: var(--space-2);
+}
