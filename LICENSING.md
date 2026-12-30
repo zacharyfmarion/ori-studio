@@ -140,21 +140,22 @@ workflow installs the pinned Emscripten and builds from source.
 
 ## Fonts
 
-The Diagram workspace sets text in Noto Sans (Latin, Cyrillic, Greek) and Noto
-Sans SC, TC, JP and KR, under the **SIL Open Font License 1.1**. The OFL allows
+The Diagram workspace sets text in Noto Sans (Latin, Cyrillic, Greek), Noto Sans
+Arabic and Noto Sans SC, TC, JP and KR, under the **SIL Open Font License 1.1**. The OFL allows
 bundling and embedding with any software, GPL included, provided the fonts are
 not sold alone and each copy keeps the licence and copyright notices; a modified
 font may not use a Reserved Font Name ("Source" for the CJK families).
 
-- The bundled Latin files are in `apps/web/src/diagram/fonts/` beside
-  `OFL-NotoSans.txt`. The CJK files are built by
+- The bundled Latin and Arabic files are in `apps/web/src/diagram/fonts/` beside
+  `OFL-NotoSans.txt` and `OFL-NotoSansArabic.txt`. The CJK files are built by
   `scripts/diagram-fonts/build_fonts.py`, which writes each family's OFL.txt
   beside them; anything that serves or ships them ships those too. The web
   deploys build them (`.github/actions/build-diagram-fonts`), and the desktop
   app ships the common files with every OFL.txt, leaving only the full files
   to the site; `scripts/diagram-fonts/check_fonts.py` fails a build whose
   directory lacks a licence.
-- Our files are modified (static instances, subset, features removed) and keep
+- Our files are modified (static instances, subset, features removed: all but
+  those that join letters and place their marks from the Arabic ones) and keep
   the "Noto Sans …" names, which reserve nothing; none is named "Source".
 - Pages and PDFs the app writes embed subsets of them, which the OFL permits:
   a document embedding a font is not a redistribution of the font.
@@ -543,7 +544,7 @@ packages (`@treemaker/*`) are our own and excluded.
 
 | License | Runtime | Dev/build | Notes |
 | --- | ---: | ---: | --- |
-| MIT | 187 | 304 | Includes `harfbuzzjs`, whose subset wasm cuts the Diagram's fonts. |
+| MIT | 189 | 302 | Includes `harfbuzzjs`, whose wasm cuts the Diagram's fonts and measures its Arabic, and `bidi-js`, which puts text that reads from right to left in order. |
 | BSD-3-Clause | 11 | 5 | Runtime count is mostly `protobufjs` sub-packages under `onnxruntime-web`. |
 | Apache-2.0 | 7 | 21 | Compatible because the project is GPL v2 **or later**. |
 | ISC | 3 | 38 | |

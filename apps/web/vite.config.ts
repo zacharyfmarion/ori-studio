@@ -135,7 +135,9 @@ const UNCACHEABLE_PATTERNS: readonly RegExp[] = [
  *   visitors will ever print a diagram.
  * - The Diagram's font subsetter, HarfBuzz's (650 KB, 260 KB gzipped), fetched
  *   when a diagram's pages are first set (`diagram/fonts/browserFontSubsetter.ts`):
- *   few visitors will ever lay out a diagram.
+ *   few visitors will ever lay out a diagram. And HarfBuzz itself (430 KB, 175 KB
+ *   gzipped), which measures joined letters, fetched for the first Arabic text
+ *   (`diagram/fonts/browserFontShaper.ts`).
  * - The Fold engine: its worker and its wasm (2.7 MB, 1 MB gzipped), fetched
  *   when the Fold workspace or a linked Diagram step first needs it
  *   (`store/workspaceStore/foldSequenceRuntime.ts`). Fold works offline after
@@ -151,7 +153,7 @@ const UNCACHEABLE_PATTERNS: readonly RegExp[] = [
 const UNWARMED_PATTERNS: readonly RegExp[] = [
   /^assets\/diagramPdfWorker-[^/]+\.js$/,
   /^assets\/oristudio_pdf_wasm_bg-[^/]+\.wasm$/,
-  /^assets\/harfbuzz-subset-[^/]+\.wasm$/,
+  /^assets\/harfbuzz-[^/]+\.wasm$/,
   /^assets\/foldSequenceWorker-[^/]+\.js$/,
   /^assets\/oristudio_fold_wasm_bg-[^/]+\.wasm$/,
   /^assets\/layerOrderWorker-[^/]+\.js$/,

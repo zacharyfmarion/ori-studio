@@ -1,7 +1,9 @@
 /**
  * The composer's text setter: every width from the fonts' own advances
  * (Decision 2), so a line set here is exactly as wide in Chromium, WebKit and
- * the PDF, whose fonts are cut from the same files with no layout features.
+ * the PDF, whose fonts are cut from the same files with no layout features. In
+ * a face whose letters join, from its runs as HarfBuzz shapes them, as each of
+ * those does (`fontShaper.ts`).
  *
  * A run's `font` is its face's id (`sc-400`), which the composer turns back
  * into the family and weight it names and embeds.
@@ -69,6 +71,36 @@ export function fontTextSetter(fonts: FontLookup, hanStyle: DiagramHanStyle): Fo
     return (units * sizeMm) / metrics.unitsPerEm;
   };
 
+  /** Each grapheme's advance in mm, in the font `fonts` gives it: a run whose letters join, measured joined. */
+  const advancesOf = (
+    graphemes: readonly string[],
+    fonts: readonly DiagramFontKey[],
+    weight: DiagramFontWeight,
+    sizeMm: number
+  ) => {
+    const advances: number[] = [];
+    for (let start = 0; start < graphemes.length;) {
+      const key = fonts[start]!;
+      let end = start + 1;
+      while (end < graphemes.length && fonts[end] === key) end += 1;
+      const run = graphemes.slice(start, end);
+      const metrics = lookup(key, weight);
+      if (metrics?.joined) {
+        const units = metrics.joined(run.join(''));
+        let at = 0;
+        for (const grapheme of run) {
+          let sum = 0;
+          for (const next = at + grapheme.length; at < next; at += 1) sum += units[at]!;
+          advances.push((sum * sizeMm) / metrics.unitsPerEm);
+        }
+      } else {
+        for (const grapheme of run) advances.push(advanceOf(grapheme, key, weight, sizeMm));
+      }
+      start = end;
+    }
+    return advances;
+  };
+
   const facesFor = (text: string, weight: DiagramFontWeight, sizeMm: number): TextFaces => {
     const cjk = textCjkKey(text, hanStyle);
     const coverage = covers(weight);
@@ -78,9 +110,7 @@ export function fontTextSetter(fonts: FontLookup, hanStyle: DiagramHanStyle): Fo
         for (const grapheme of assigned.missing) missing.add(grapheme);
         return {
           fonts: assigned.fonts.map((key) => fontFaceId({ key, weight })),
-          advances: graphemes.map((grapheme, index) =>
-            advanceOf(grapheme, assigned.fonts[index]!, weight, sizeMm)
-          ),
+          advances: advancesOf(graphemes, assigned.fonts, weight, sizeMm),
         };
       },
       ellipsis(font) {

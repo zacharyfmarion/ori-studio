@@ -16,9 +16,8 @@
  * The writer is handed in: the browser's runs in a worker, a test's in node.
  */
 import type { DiagramDocument } from '../document/diagramDocument';
-import { parseFontFaceId } from '../fonts/diagramFontFaces';
 import type { DiagramFonts } from '../fonts/diagramFonts';
-import type { FontUsage } from '../fonts/fontEmbedding';
+import { usedFontSubsets, type FontUsage } from '../fonts/fontEmbedding';
 import type { FontSubsetter } from '../fonts/fontSubset';
 import { composeDiagramPage } from '../pages/composeDiagramPage';
 import { preparedPages, type PreparedDiagramPages } from '../pages/diagramPages';
@@ -110,17 +109,9 @@ export function diagramPdfInput(
   const { layout } = prepared;
   const bleedMm = mode === 'print-shop' ? PRINT_SHOP_BLEED_MM : 0;
   const { pages, usage } = composeEveryPage(document, prepared, bleedMm);
-  const subsets: Uint8Array[] = [];
-  for (const id of [...usage.keys()].sort()) {
-    const face = parseFontFaceId(id);
-    const font = face ? fonts.font(face.key, face.weight) : null;
-    const characters = usage.get(id) ?? '';
-    if (font && characters !== '')
-      subsets.push(subsetter.subset(`${id}-${font.tier}`, font.bytes, characters));
-  }
   return {
     pages,
-    fonts: subsets,
+    fonts: usedFontSubsets(usage, fonts, subsetter).map(({ bytes }) => bytes),
     missing: prepared.missing,
     options: {
       trimWidthMm: layout.paper.widthMm,

@@ -1691,7 +1691,10 @@ function setTextFonts(root: Element, report: Report): number {
     const nodes = textNodesOf(text);
     const graphemes = nodes.map((node) => graphemesOf(node.data));
     const all = graphemes.flat();
-    const keys = scriptFonts(all, textCjkKey(all.join(''), languageKey(text) ?? UPLOAD_HAN_KEY));
+    // No Arabic: the PDF writer does not read the text's own `direction`, and would print it off its place.
+    const keys = scriptFonts(all, textCjkKey(all.join(''), languageKey(text) ?? UPLOAD_HAN_KEY), {
+      arabic: false,
+    });
     let at = 0;
     nodes.forEach((node, index) => {
       const own = keys.slice(at, at + graphemes[index].length);

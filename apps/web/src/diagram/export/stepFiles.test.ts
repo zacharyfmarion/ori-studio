@@ -16,9 +16,15 @@ import {
   type DiagramStepPlace,
 } from '../document/diagramDocument';
 import { cpStep, referencesStep, scenePicture } from '../document/diagramSteps.fixtures';
-import { FIXTURE_FONTS, fixtureSubsetter } from '../fonts/diagramFonts.fixtures';
+import {
+  arabicFixtureFonts,
+  FIXTURE_FONTS,
+  fixtureShaper,
+  fixtureSubsetter,
+} from '../fonts/diagramFonts.fixtures';
 import type { FontSubsetter } from '../fonts/fontSubset';
-import { pictureExtent } from '../pages/diagramPageLayout';
+import { pictureExtent, STEP_TEXT_SIZE_MM } from '../pages/diagramPageLayout';
+import { fontTextSetter } from '../pages/fontTextSetter';
 import { cellPicture, layoutPicture, printedFrameMm } from '../pages/pagePictures';
 import {
   STEP_NUMBER_CHOICES,
@@ -32,6 +38,7 @@ import { estimateTextSetter } from '../pages/estimateTextSetter';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import {
+  CROPPED_TEXT_MIN_WIDTH_MM,
   NUMBER_BASELINE_MM,
   PAD_MM,
   pictureBoxOf,
@@ -234,6 +241,67 @@ describe('prepareStepFiles', () => {
       ...[...long.querySelectorAll('tspan')].map((span) => Number(span.getAttribute('y')))
     );
     expect(lastY).toBeLessThan(viewBox[1]! + viewBox[3]!);
+  });
+
+  /**
+   * A step's file with an instruction in Arabic, mm: its lines' ends, its sheet's, and its own. A step of twice the
+   * sheet after it, so that its drawing is narrower than a cropped file sets an instruction.
+   */
+  async function inArabic(text: string, sameSize: boolean) {
+    const fonts = arabicFixtureFonts(await fixtureShaper());
+    const larger = { ...scenePicture('scene-2'), paperScale: 50 };
+    const steps = [{ ...cpStep('step-1'), text }, cpStep('step-2', undefined, larger)];
+    const files = prepareStepFiles(
+      insertSteps(createDiagram({ title: 'كوب', hanStyle: 'sc' }), steps, 0),
+      fonts,
+      subsetter,
+      { ...SAME, sameSize }
+    );
+    expect(files.missing).toEqual([]);
+    const svg = parse(files.compose(0).svg);
+    const setter = fontTextSetter((key, weight) => fonts.font(key, weight)?.metrics ?? null, 'sc');
+    const lines = [...svg.querySelectorAll('text')].slice(1).map((line) => {
+      const words = line.textContent!.replace(/[\u202b\u202c]/g, '');
+      const left = Number(line.querySelector('tspan')!.getAttribute('x')) / PT_PER_MM;
+      return { left, right: left + setter.line(words, STEP_TEXT_SIZE_MM, 400).widthMm };
+    });
+    const sheet = svg.querySelector('polygon, path')!;
+    const xs = sheet
+      .getAttribute(sheet.tagName === 'polygon' ? 'points' : 'd')!
+      .match(/-?[\d.]+/g)!
+      .map(Number)
+      .filter((_, at) => at % 2 === 0);
+    const [left, , width] = svg.documentElement.getAttribute('viewBox')!.split(' ').map(Number);
+    return {
+      lines,
+      sheetRight: Math.max(...xs) / PT_PER_MM,
+      left: left! / PT_PER_MM,
+      right: (left! + width!) / PT_PER_MM,
+    };
+  }
+
+  it('starts an instruction in Arabic at the right of the canvas', async () => {
+    const { lines, right } = await inArabic(
+      'اطوِ الزاوية اليسرى إلى الحافة اليمنى بحيث تكون حافة اللسان العلوية أفقية.',
+      true
+    );
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) expect(line.right).toBeCloseTo(right - PAD_MM, 2);
+  });
+
+  it('starts one under the right edge of the drawing a file is cropped to, and crops to both', async () => {
+    const short = await inArabic('اقلب.', false);
+    expect(short.right - short.left - 2 * PAD_MM).toBeLessThan(CROPPED_TEXT_MIN_WIDTH_MM - 5);
+    // Less half the edge's pen.
+    expect(Math.abs(short.lines[0]!.right - short.sheetRight)).toBeLessThan(0.3);
+    expect(short.right - short.sheetRight).toBeLessThan(PAD_MM + 0.3);
+    const long = await inArabic(
+      'اطوِ الزاوية اليسرى إلى الحافة اليمنى بحيث تكون حافة اللسان العلوية أفقية.',
+      false
+    );
+    const widest = Math.min(...long.lines.map((line) => line.left));
+    expect(widest).toBeGreaterThanOrEqual(long.left + PAD_MM - 1e-3);
+    expect(Math.abs(long.lines[0]!.right - long.sheetRight)).toBeLessThan(0.3);
   });
 
   /** A step's number in its file, mm: how far left of its sheet's left edge and over its top, and where on the file. */

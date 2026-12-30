@@ -30,6 +30,12 @@ export interface FontMetrics {
    * lacks) or where the font's outlines do not read.
    */
   ink: (codePoint: number) => GlyphInk | null;
+  /**
+   * Only of a font whose letters join: what each UTF-16 unit of a run adds to
+   * its width, in font units, shaped (`FontShaper.advances`). Its `advance` is
+   * a letter's standing alone.
+   */
+  joined?: (text: string) => readonly number[];
 }
 
 /** A glyph's outline, top and bottom, in font units up from the baseline. */

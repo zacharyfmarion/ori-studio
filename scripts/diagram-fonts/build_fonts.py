@@ -123,12 +123,13 @@ def instance(path, family, style):
     return font
 
 
-def cut(font, text=None):
-    """The font with only `text` (all of it when None), no layout features and no hinting."""
+def cut(font, text=None, features=()):
+    """The font with only `text` (all of it when None), no hinting, and no layout features but `features`."""
     options = subset.Options()
-    options.layout_features = []
-    # Empty once their features are gone: drop them, so no reader can find one.
-    options.drop_tables += ['GSUB', 'GPOS', 'GDEF']
+    options.layout_features = list(features)
+    if not features:
+        # Empty once their features are gone: drop them, so no reader can find one.
+        options.drop_tables += ['GSUB', 'GPOS', 'GDEF']
     options.hinting = False
     options.notdef_outline = True
     options.name_IDs = ['*']

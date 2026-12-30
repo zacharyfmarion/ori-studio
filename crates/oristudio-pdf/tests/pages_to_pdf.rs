@@ -11,6 +11,8 @@ const CRANE_SUBSET_EMPTY_BOX: &[u8] = include_bytes!("fixtures/NotoSans-Bold.cra
 
 const SC_BOLD: &[u8] =
     include_bytes!("../../../apps/web/src/diagram/fonts/fixtures/NotoSansSC-Bold.fixture.ttf");
+const ARABIC_BOLD: &[u8] =
+    include_bytes!("../../../apps/web/src/diagram/fonts/NotoSansArabic-Bold.ttf");
 
 /// An A4 page in pt, as the composer writes one, with `extra_mm` of art past the trim.
 fn page(text: &str, family: &str, extra_mm: f32) -> String {
@@ -40,6 +42,15 @@ fn two_font_text(latin: &str, han: &str) -> String {
     format!(
         r#"<text x="40" y="80" font-size="10" font-weight="700"><tspan font-family="'Noto Sans', sans-serif">{latin}</tspan><tspan font-family="'Noto Sans SC', sans-serif">{han}</tspan></text>"#
     )
+}
+
+/// The first text in a group, or in one of its groups.
+fn text_in(group: &usvg::Group) -> Option<&usvg::Text> {
+    group.children().iter().find_map(|node| match node {
+        usvg::Node::Group(group) => text_in(group),
+        usvg::Node::Text(text) => Some(text.as_ref()),
+        _ => None,
+    })
 }
 
 fn a4(print_shop: Option<PrintShop>, art_bleed_mm: f32) -> PdfOptions {
@@ -188,6 +199,41 @@ fn prints_a_run_of_text_whose_spans_are_set_in_different_fonts() {
     .expect("both spans are set in faces that have them");
     let text = String::from_utf8_lossy(&pdf);
     assert!(text.contains("NotoSans-Bold") && text.contains("NotoSansSC"));
+}
+
+/// Arabic as the app writes it (`rightToLeftRun`, `pages/textDirection.ts`): between two marks that say it goes from
+/// right to left and draw nothing. usvg reads no `direction`, so a line stands right only while it reads these.
+#[test]
+fn prints_a_run_from_right_to_left_its_letters_joined() {
+    let page = page("\u{202b}كوب (1)\u{202c}", "Noto Sans Arabic", 0.0);
+    let pdf = pages_to_pdf(&[&page], &[ARABIC_BOLD], &a4(None, 0.0)).unwrap();
+    assert!(String::from_utf8_lossy(&pdf).contains("NotoSansArabic-Bold"));
+
+    let mut options = usvg::Options::default();
+    options.fontdb_mut().load_font_data(ARABIC_BOLD.to_vec());
+    let tree = usvg::Tree::from_str(&page, &options).unwrap();
+    let glyphs: Vec<_> = text_in(tree.root())
+        .expect("the page's text")
+        .layouted()
+        .iter()
+        .flat_map(|span| &span.positioned_glyphs)
+        .collect();
+    let at = |letter: &str| {
+        let glyph = glyphs
+            .iter()
+            .find(|glyph| glyph.text.contains(letter))
+            .unwrap_or_else(|| panic!("no glyph of {letter}"));
+        (glyph.outline_transform().tx, glyph.id.0)
+    };
+    // From the left: the bracket that closes, the digit, the one that opens, then the word's last letter to its first.
+    let order = [")", "1", "(", "ب", "و", "ك"].map(|letter| at(letter).0);
+    assert!(order.is_sorted(), "{order:?}");
+    // The word's first letter stands in the shape that joins the next, not in the one it has alone.
+    let alone = ttf_parser::Face::parse(ARABIC_BOLD, 0)
+        .unwrap()
+        .glyph_index('ك')
+        .unwrap();
+    assert_ne!(at("ك").1, alone.0);
 }
 
 #[test]

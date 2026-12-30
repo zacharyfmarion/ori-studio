@@ -168,6 +168,7 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
             id={instructionId}
             className={styles.instruction}
             data-empty={instructionEmpty || undefined}
+            dir="auto"
           >
             {instruction}
           </p>

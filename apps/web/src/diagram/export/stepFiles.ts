@@ -64,6 +64,7 @@ import { cellPicture, layoutPicture } from '../pages/pagePictures';
 import { pictureInk } from '../pages/pictureInk';
 import { captionRunIn, numbersStandApart, stepNumberChoicePatch } from '../pages/stepNumberDisplay';
 import { numberByInk, type NumberPlace, type SetNumber } from '../pages/stepNumberPlace';
+import { linesAcrossMm } from '../pages/textDirection';
 import { withCameraPaperScales } from './cameraPaperScale';
 import { stepFileNumber } from './stepFileNumber';
 import {
@@ -417,13 +418,14 @@ export function prepareStepFiles(
           : { x: drawn.x, y: drawn.y - (PICTURE_TOP_MM - NUMBER_BASELINE_MM) };
       let lines = file.lines;
       let textAt = { x: PAD_MM, y: options.heightMm - PAD_MM - textSlotMm() + TEXT_GAP_MM };
+      let textRoomMm = textWidthMm;
       if (!options.sameSize) {
         textAt = { x: drawn.x, y: drawn.y + drawn.h + TEXT_GAP_MM };
-        const width = Math.min(textWidthMm, Math.max(drawn.w, CROPPED_TEXT_MIN_WIDTH_MM));
-        if (lines.length > 0 && width < textWidthMm) {
+        textRoomMm = Math.min(textWidthMm, Math.max(drawn.w, CROPPED_TEXT_MIN_WIDTH_MM));
+        if (lines.length > 0 && textRoomMm < textWidthMm) {
           lines = setter.paragraph(
             step.text,
-            width,
+            textRoomMm,
             STEP_TEXT_SIZE_MM,
             Number.MAX_SAFE_INTEGER,
             400,
@@ -431,6 +433,8 @@ export function prepareStepFiles(
             file.runIn
           ).lines;
         }
+        // One that reads from right to left starts under the drawing's right edge.
+        if (lines[0]?.rtl) textAt.x = drawn.x + drawn.w - textRoomMm;
       }
 
       // What the file draws, for a cropped file's edges.
@@ -456,11 +460,12 @@ export function prepareStepFiles(
         );
       }
       if (lines.length > 0) {
-        body.push(stepTextElement(lines, textAt.x, textAt.y, count));
+        body.push(stepTextElement(lines, textAt.x, textAt.y, textRoomMm, count));
+        const across = linesAcrossMm(lines, textAt.x, textRoomMm);
         include(
-          textAt.x,
+          across.x,
           textAt.y - ASCENT_EM * STEP_TEXT_SIZE_MM,
-          textAt.x + Math.max(...lines.map((line) => line.widthMm)),
+          across.x + across.w,
           textAt.y + (lines.length - 1) * STEP_TEXT_LEADING_MM + DESCENT_EM * STEP_TEXT_SIZE_MM
         );
       }

@@ -7,7 +7,7 @@ import { INLINE_LABEL_FONT } from '../../lib/stepDiagram/DiagramPrimitives';
 import type { DiagramHanStyle } from '../document/diagramDocument';
 import { browserFontSource } from '../fonts/browserFontSource';
 import { browserFontSubsetter } from '../fonts/browserFontSubsetter';
-import { loadDiagramFonts } from '../fonts/diagramFonts';
+import { loadDiagramFonts, runFontText } from '../fonts/diagramFonts';
 import { embeddedFontFaces } from '../fonts/fontEmbedding';
 import { fontTextSetter } from '../pages/fontTextSetter';
 import { setUploadText, uploadTextFamily, uploadTextRuns } from '../upload/uploadText';
@@ -22,9 +22,7 @@ export async function inDiagramFonts(
     `font-family="${INLINE_LABEL_FONT}"`,
     `font-family="${uploadTextFamily('latin')}"`
   );
-  const texts = uploadTextRuns(named, hanStyle).map(({ face: { key, weight }, text }) =>
-    key === 'latin' ? { text, weight } : { text, weight, cjk: key }
-  );
+  const texts = uploadTextRuns(named, hanStyle).map(({ face, text }) => runFontText(text, face));
   if (texts.length === 0) return { markup: named, fonts: '' };
   const [fonts, subsetter] = await Promise.all([
     loadDiagramFonts(texts, hanStyle, browserFontSource),

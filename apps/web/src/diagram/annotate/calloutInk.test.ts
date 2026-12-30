@@ -14,13 +14,14 @@ import { annotationDrawing, LABEL_BASELINE, labelRuns } from './annotationPrimit
 
 /**
  * A callout's words inside its box, by the fonts a page sets them in — Noto
- * Sans, and the CJK faces' fixtures — shaped by HarfBuzz and measured by
+ * Sans, Noto Sans Arabic, and the CJK faces' fixtures — shaped by HarfBuzz and measured by
  * their glyphs' own outlines: not by the advance table the box is sized
  * from, so a box too small for its words cannot pass by the same mistake.
  */
 const FONT_DIR = resolve(process.cwd(), 'src/diagram/fonts');
 const FILES: Partial<Record<DiagramFontKey, string>> = {
   latin: 'NotoSans-Regular.ttf',
+  arabic: 'NotoSansArabic-Regular.ttf',
   jp: 'fixtures/NotoSansJP-Regular.fixture.ttf',
   sc: 'fixtures/NotoSansSC-Regular.fixture.ttf',
   tc: 'fixtures/NotoSansTC-Regular.fixture.ttf',
@@ -138,6 +139,8 @@ describe('a callout’s words', () => {
       '모서리를 접고',
       'Повторить сзади',
       'ΑΒΓΔΕΖΗΘ',
+      'كرّر على الوجه الآخر',
+      'لا إلى A (4)، لا؟',
     ];
     for (const framePx of [151, 1000]) {
       for (const text of texts) {
@@ -149,7 +152,7 @@ describe('a callout’s words', () => {
     expect(clearance('Repeat behind', 1000)).toBeLessThan(0.05 * 1000 * 0.5);
   });
 
-  it('are hugged by their box across, in every script a label sets in Noto Sans: Latin, Cyrillic, Greek (review)', () => {
+  it('are hugged by their box across, in every script a label sets in Noto Sans: Latin, Cyrillic, Greek, and Arabic (review)', () => {
     for (const text of [
       'Repeat behind',
       'Повторить сзади',
@@ -162,6 +165,8 @@ describe('a callout’s words', () => {
       'Gấp đôi lại',
       '1–2',
       'ἀρχὴ ᾶ ὦ',
+      'كرّر على الوجه الآخر',
+      'لا إلى A (4)، لا؟',
     ]) {
       const callout: KnownDiagramAnnotation = {
         id: 'c',

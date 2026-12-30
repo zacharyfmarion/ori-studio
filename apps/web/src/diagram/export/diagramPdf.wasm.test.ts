@@ -16,6 +16,7 @@ import {
   type DiagramFontWeight,
 } from '../fonts/diagramFontFaces';
 import type { DiagramFonts } from '../fonts/diagramFonts';
+import { arabicFixtureFonts, fixtureShaper } from '../fonts/diagramFonts.fixtures';
 import { readFontMetrics } from '../fonts/fontMetrics';
 import { createFontSubsetter, type FontSubsetter } from '../fonts/fontSubset';
 import {
@@ -113,6 +114,36 @@ describe.skipIf(!available)('a diagram as one PDF', () => {
       expect(text).toContain(face);
     // One embedded file per face, whatever the page count.
     expect(text.match(/\/FontFile2/g)).toHaveLength(4);
+  });
+
+  it('prints a title, an instruction and a label in Arabic, in Noto Sans Arabic', async () => {
+    const step = cpStep('step-1');
+    const label = {
+      id: 'label-1',
+      kind: 'label' as const,
+      from: [0.5, 0.5] as [number, number],
+      to: [0.5, 0.5] as [number, number],
+      text: '½ العرض (2)',
+    };
+    const document = insertSteps(
+      createDiagram({ title: 'كوب', hanStyle: 'sc' }),
+      [
+        {
+          ...step,
+          text: 'اطوِ A وB معًا (4 مرّات)، ثم ½ العرض.',
+          annotations: [label],
+          annotatedPictureKey: step.picture!.key,
+        },
+      ],
+      0
+    );
+    const fonts = arabicFixtureFonts(await fixtureShaper());
+    const input = diagramPdfInput(document, fonts, subsetter, 'home');
+    expect(input.missing).toEqual([]);
+    const pdf = await write(input.pages, input.fonts, input.options);
+    const text = new TextDecoder('latin1').decode(pdf);
+    for (const face of ['NotoSansArabic-Regular', 'NotoSansArabic-Bold'])
+      expect(text).toContain(face);
   });
 
   it('prints a custom paper size at its sides, turned as Orientation turns it, a one-column grid on it (diagram-custom-paper-and-one-column.md)', async () => {

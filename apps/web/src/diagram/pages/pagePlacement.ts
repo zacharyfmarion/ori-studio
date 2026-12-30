@@ -7,6 +7,7 @@ import {
   STEP_TEXT_SIZE_MM,
   TEXT_DESCENT_MM,
 } from './stepType';
+import { linesAcrossMm } from './textDirection';
 
 /** A step number's width where it was never set (`placeCell` measures it): two figures' room, mm. */
 const UNMEASURED_NUMBER_MM = 10;
@@ -185,17 +186,19 @@ export function partBox(cell: LayoutCell, part: PagePart): PageBox {
     }
     case 'picture':
       return cell.inkMm ?? cell.drawMm;
-    case 'text':
+    case 'text': {
+      const { x, w } = linesAcrossMm(cell.text.lines, cell.text.x, cell.text.widthMm);
       // From the first line's cap height to the last line's descenders.
       return {
-        x: cell.text.x,
+        x,
         y: cell.text.firstBaseline - STEP_TEXT_SIZE_MM,
-        w: Math.max(0, ...cell.text.lines.map((line) => line.widthMm)),
+        w,
         h: cell.text.lines.length
           ? (cell.text.lines.length - 1) * STEP_TEXT_LEADING_MM +
             (STEP_TEXT_SIZE_MM + TEXT_DESCENT_MM)
           : 0,
       };
+    }
   }
 }
 

@@ -53,6 +53,7 @@ import type { PagePart } from './pagePlacement';
 import { diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { whiteEdgeMarkup, whiteHaloMarkup } from '../pictures/whiteEdge';
+import { goesRightToLeft, lineLeftMm, rightToLeftRun } from './textDirection';
 import { titleBlockInks, type LayoutTitleBlock } from './titleBlockColumn';
 import { modelRoom, type ResolvedTitleBlock } from './titleBlockContent';
 import type { TitleBlockGeometry } from './titleBlockGeometry';
@@ -175,8 +176,10 @@ export function composeDiagramPage(input: ComposeDiagramPageInput): ComposedPage
       const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
       parts.push(stepNumberElement(number, cell.numberAt.x, cell.numberAt.y, use));
     }
-    if (draw('text') && cell.text.lines.length > 0)
-      parts.push(stepTextElement(cell.text.lines, cell.text.x, cell.text.firstBaseline, use));
+    if (draw('text') && cell.text.lines.length > 0) {
+      const { lines, x, firstBaseline, widthMm } = cell.text;
+      parts.push(stepTextElement(lines, x, firstBaseline, widthMm, use));
+    }
     body.push(`<g>\n${parts.join('\n')}\n</g>`);
   });
 
@@ -289,7 +292,8 @@ function titleBlockElements(
         700,
         TEXT_INK,
         count,
-        subtitle.trackingMm
+        subtitle.trackingMm,
+        subtitle.w
       )
     );
   if (title)
@@ -302,7 +306,9 @@ function titleBlockElements(
         title.leadingMm,
         700,
         inks.title,
-        count
+        count,
+        0,
+        title.w
       )
     );
   for (const column of credits?.columns ?? []) {
@@ -316,7 +322,8 @@ function titleBlockElements(
         700,
         TEXT_INK,
         count,
-        column.trackingMm
+        column.trackingMm,
+        column.w
       ),
       textElement(
         [column.value],
@@ -326,7 +333,9 @@ function titleBlockElements(
         0,
         400,
         TEXT_INK,
-        count
+        count,
+        0,
+        column.w
       )
     );
   }
@@ -340,7 +349,9 @@ function titleBlockElements(
         note.leadingMm,
         400,
         TEXT_INK,
-        count
+        count,
+        0,
+        note.w
       )
     );
   // A narrow block whose words leave its art no room draws none (`artAt`).
@@ -461,11 +472,12 @@ export function stepNumberElement(
   return textElement([line], xMm, baselineMm, STEP_NUMBER_SIZE_MM, 0, 700, INK, use);
 }
 
-/** A step's instruction as a page and a step's file print it. */
+/** A step's instruction as a page and a step's file print it, in the measure its lines were set at, `roomMm`. */
 export function stepTextElement(
   lines: readonly SetLine[],
   xMm: number,
   firstBaselineMm: number,
+  roomMm: number,
   use: FontUse
 ): string {
   return textElement(
@@ -476,7 +488,9 @@ export function stepTextElement(
     STEP_TEXT_LEADING_MM,
     400,
     TEXT_INK,
-    use
+    use,
+    0,
+    roomMm
   );
 }
 
@@ -487,6 +501,12 @@ export function stepTextElement(
  * a caption's run-in, its step's number in bold — says its own. A tracked
  * line (`trackingMm`) was set with the room after each letter
  * (`trackedLine`), which `letter-spacing` prints.
+ *
+ * A line with something that goes from right to left (`goesRightToLeft`) has a
+ * `<text>` for each of its runs: a renderer that puts a whole `<text>` in order
+ * would take two runs side by side, or two lines, for one. One that reads that
+ * way itself starts at the right of its room, `roomMm` wide; where none is said,
+ * it is all the room. It is never tracked: its letters join.
  */
 function textElement(
   lines: readonly SetLine[],
@@ -497,28 +517,39 @@ function textElement(
   weight: 400 | 700,
   fill: string,
   use: FontUse,
-  trackingMm = 0
+  trackingMm = 0,
+  roomMm?: number
 ): string {
-  const spans: string[] = [];
+  const spacing = trackingMm > 0 ? ` letter-spacing="${pt(trackingMm)}"` : '';
+  const element = (spans: readonly string[], spaced = spacing) =>
+    `<text xml:space="preserve" font-size="${pt(sizeMm)}" font-weight="${weight}" fill="${escapeXml(fill)}"${spaced}>` +
+    `${spans.join('')}</text>`;
+  const elements: string[] = [];
+  let spans: string[] = [];
   lines.forEach((line, index) => {
     const y = pt(firstBaselineMm + index * leadingMm);
+    const left = lineLeftMm(line, xMm, roomMm ?? line.widthMm);
+    const apart = goesRightToLeft(line);
+    if (apart && spans.length > 0) {
+      elements.push(element(spans));
+      spans = [];
+    }
     for (const run of line.runs) {
       const face = parseFontFaceId(run.font);
       const family = DIAGRAM_FONT_FAMILY[face?.key ?? 'latin'];
       if (face) use(run.font, run.text);
       const ownWeight =
         run.weight !== undefined && run.weight !== weight ? ` font-weight="${run.weight}"` : '';
-      spans.push(
-        `<tspan x="${pt(xMm + run.xMm)}" y="${y}" font-family="'${family}', sans-serif"${ownWeight}>` +
-          `${escapeXml(xmlText(run.text))}</tspan>`
-      );
+      const text = xmlText(run.text);
+      const span =
+        `<tspan x="${pt(left + run.xMm)}" y="${y}" font-family="'${family}', sans-serif"${ownWeight}>` +
+        `${escapeXml(run.rtl ? rightToLeftRun(text) : text)}</tspan>`;
+      if (apart) elements.push(element([span], ''));
+      else spans.push(span);
     }
   });
-  const spacing = trackingMm > 0 ? ` letter-spacing="${pt(trackingMm)}"` : '';
-  return (
-    `<text xml:space="preserve" font-size="${pt(sizeMm)}" font-weight="${weight}" fill="${escapeXml(fill)}"${spacing}>` +
-    `${spans.join('')}</text>`
-  );
+  if (spans.length > 0 || elements.length === 0) elements.push(element(spans));
+  return elements.join('');
 }
 
 /** The lane as the layout made it (`flowLane`): its cubic Béziers, end to end, in pt. */

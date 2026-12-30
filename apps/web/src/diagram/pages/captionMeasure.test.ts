@@ -114,7 +114,10 @@ describe('captionWidthForLines', () => {
 
 describe('resizedCaption', () => {
   /** A flow step's caption, automatic, in a box `boxWidth` wide, set at its box's measure. */
-  function caption(boxWidth: number): {
+  function caption(
+    boxWidth: number,
+    words = LONG
+  ): {
     start: CaptionStart;
     cell: Parameters<typeof resizedCaption>[1];
   } {
@@ -123,12 +126,17 @@ describe('resizedCaption', () => {
     const cell = {
       band: 0,
       cellMm: { x: 100, y: 50, w: boxWidth, h: 80 },
-      text: { x, firstBaseline: 120, widthMm, lines: setCaption(LONG, widthMm, setter) },
+      text: { x, firstBaseline: 120, widthMm, lines: setCaption(words, widthMm, setter) },
     };
     const ink = Math.max(...cell.text.lines.map((line) => line.widthMm));
-    const least = narrowestCaptionWidth(LONG, setter);
+    const least = narrowestCaptionWidth(words, setter);
     const start: CaptionStart = {
-      box: { x, y: 120 - STEP_TEXT_SIZE_MM, w: ink, h: captionHeightMm(cell.text.lines.length) },
+      box: {
+        x: cell.text.lines[0]!.rtl ? x + widthMm - ink : x,
+        y: 120 - STEP_TEXT_SIZE_MM,
+        w: ink,
+        h: captionHeightMm(cell.text.lines.length),
+      },
       x,
       width: widthMm,
       pinned: undefined,
@@ -137,8 +145,8 @@ describe('resizedCaption', () => {
       least,
       most: 200,
       lines: cell.text.lines.length,
-      fewest: setCaption(LONG, 200, setter).length,
-      longest: setCaption(LONG, least, setter).length,
+      fewest: setCaption(words, 200, setter).length,
+      longest: setCaption(words, least, setter).length,
     };
     return { start, cell };
   }
@@ -173,6 +181,18 @@ describe('resizedCaption', () => {
           9
         );
       }
+    }
+  });
+
+  it('keeps the right edge of one that reads from right to left with the left grip too, its lines starting there', () => {
+    const words = 'اطوِ الزاوية اليسرى إلى الحافة اليمنى بحيث تكون حافة اللسان العلوية أفقية.';
+    const { start, cell } = caption(40, words);
+    const right = start.box.x + start.box.w;
+    expect(right).toBeCloseTo(start.x + start.width, 9);
+    for (const dx of [-30, -6, 5]) {
+      const { text } = resizedCaption(start, cell, 'left', { ...free, dx }, words, setter);
+      expect(text.lines.every((line) => line.rtl)).toBe(true);
+      expect(text.x + text.widthMm, `${dx}`).toBeCloseTo(right, 9);
     }
   });
 

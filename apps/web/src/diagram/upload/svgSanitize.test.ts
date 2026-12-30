@@ -514,6 +514,12 @@ describe('text, set in the diagram’s fonts', () => {
     );
   });
 
+  it('leaves Arabic to the run before it, in no font that has it: the PDF writer does not read its `direction`', () => {
+    expect(ok(load(svgOf('<text direction="rtl" text-anchor="start">طيّة A</text>'))).svg).toContain(
+      `<text direction="rtl" text-anchor="start" ${NOTO} font-weight="400">طيّة A</text>`
+    );
+  });
+
   it('says nothing for text already in the diagram’s font', () => {
     const result = ok(
       load(svgOf(`<text font-family="Noto Sans" font-weight="bold" font-size="4">Fold</text>`))
