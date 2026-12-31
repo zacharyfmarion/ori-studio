@@ -29,9 +29,14 @@ No page of a diagram without Arabic letters may change, by a byte.
 Noto Sans Arabic, Regular and Bold, from the commit of google/fonts the other
 faces are pinned to. It is **beside** the frozen v1 set, not in it: v1's lock,
 sources, charsets, manifest and files are untouched, and this face has a source
-list (`arabic-sources.json`) and a build (`build_arabic.py`) of its own. Its two
-files are bundled as Noto Sans's are, 117 KB each, and fetched for the first
-Arabic text.
+list (`arabic-sources.json`), a build (`build_arabic.py`) and a lock
+(`arabic-lock.json`) of its own. Its two files are bundled as Noto Sans's are,
+117 KB each, and fetched for the first Arabic text.
+
+They are frozen from the start, as v1 is. An Arabic line is as wide as this
+build of the font makes it, so another build could break the lines of a saved
+diagram elsewhere. `check_fonts.py` checks the lock wherever it checks v1's: at
+every build of the fonts, and in the bundle before a deploy.
 
 Two things differ from every other face:
 
@@ -99,14 +104,13 @@ in the list of steps a number can follow, which are cut at their own end.
 
 ### Left to the maintainer
 
-- Whether these two files get a lock, as v1 has, once a release ships them:
-  Arabic lines are as wide as this build of the font makes them.
 - The site's line on the scripts the Diagram sets.
 
 ## Affected Areas
 
-- `scripts/diagram-fonts/`: `build_arabic.py`, `arabic-sources.json`; `cut` in
-  `build_fonts.py` may keep features.
+- `scripts/diagram-fonts/`: `build_arabic.py`, `arabic-sources.json`,
+  `arabic-lock.json`, which `check_fonts.py` checks; `cut` in `build_fonts.py`
+  may keep features.
 - `apps/web/src/diagram/fonts/`: the face and its files, `fontShaper.ts`, which
   text it sets (`fontScripts.ts`), its loading and its subsets.
 - `apps/web/src/diagram/pages/`: `textDirection.ts`; setting, composing and
@@ -115,12 +119,12 @@ in the list of steps a number can follow, which are cut at their own end.
 - `apps/web/src/diagram/export/`: the PDF's fonts, step files.
 - `apps/web/src/components/`: `TextFieldBox`, `StepCard`, `DiagramLayerList`,
   `DiagramStepLinkList`.
-- `apps/web/vite.config.ts`, `NOTICE`, `LICENSING.md`.
+- `apps/web/vite.config.ts`, `NOTICE`, `LICENSING.md`, `RELEASE.md`.
 - `crates/oristudio-pdf`: a test alone.
 
 ## Checklist
 
-- [x] Build the Arabic face, twice, to the same bytes
+- [x] Build the Arabic face, twice, to the same bytes, and lock its two files
 - [x] Load it and its shaper for an Arabic text alone, and report either missing
 - [x] Measure joined runs; keep the joining rules in the page's and the PDF's subsets
 - [x] Order the runs of a line; start it at the right of its room

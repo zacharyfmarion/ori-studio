@@ -6,7 +6,9 @@ Needs the toolchain of build_fonts.py (requirements.txt), whose steps it uses.
 Regular and Bold go to apps/web/src/diagram/fonts/, committed like the Latin
 bundle, with their OFL. They are no part of the frozen v1 set (v1-lock.json):
 its files, its manifest and its sources.json stay as they are, and this face
-has a source list of its own, arabic-sources.json.
+has a source list and a lock of its own, arabic-sources.json and
+arabic-lock.json. A rebuild gives the bytes in that lock, or `check_fonts.py`
+fails.
 
 - **The joining rules are kept, and nothing else.** Arabic letters change shape
   with their neighbours, which only a font's GSUB says, and GPOS puts the marks

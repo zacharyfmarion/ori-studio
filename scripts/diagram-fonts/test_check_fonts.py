@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check_fonts import v1_problems
+from check_fonts import input_problems, read_lock, v1_problems
 
 
 class FontRetentionTests(unittest.TestCase):
@@ -51,6 +51,19 @@ class FontRetentionTests(unittest.TestCase):
     def test_missing_input_fails(self):
         Path(self.repo, 'latin.ttf').unlink()
         self.assertIn('latin.ttf: frozen v1 input changed or missing', self.problems())
+
+    def test_a_lock_beside_v1_names_its_own_set(self):
+        self.assertEqual(input_problems(self.lock, 'Arabic', self.repo), [])
+        Path(self.repo, 'latin.ttf').write_bytes(b'different metrics')
+        self.assertEqual(input_problems(self.lock, 'Arabic', self.repo), ['latin.ttf: frozen Arabic input changed or missing'])
+
+
+class ArabicLockTests(unittest.TestCase):
+    def test_the_bundled_arabic_fonts_are_the_frozen_ones(self):
+        lock = read_lock('arabic-lock.json')
+        for style in ('Regular', 'Bold'):
+            self.assertIn(f'apps/web/src/diagram/fonts/NotoSansArabic-{style}.ttf', lock['inputs'])
+        self.assertEqual(input_problems(lock, 'Arabic'), [])
 
 
 if __name__ == '__main__':

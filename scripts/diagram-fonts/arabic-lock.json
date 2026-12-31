@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "inputs": {
+    "scripts/diagram-fonts/arabic-sources.json": "17f7e1d19466e9d0134b18969af0ca6c1771868748f5116f5eae979059418a19",
+    "apps/web/src/diagram/fonts/NotoSansArabic-Bold.ttf": "0d61dea488e73a6b90c50b6dab705d49d538893a563e2a8f7d63378b4495b093",
+    "apps/web/src/diagram/fonts/NotoSansArabic-Regular.ttf": "843b18034f1811a25c5d37552bb81c996b4870e7ad928823ee36459355260f1d"
+  },
+  "buildPlatform": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "python": "3.12"
+  }
+}

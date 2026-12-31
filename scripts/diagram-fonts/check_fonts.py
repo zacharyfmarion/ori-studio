@@ -13,6 +13,10 @@ v1-lock.json freezes the launch font set, including the bundled Latin fonts,
 coverage metadata, source pins and toolchain. Every build must retain those
 exact files: a rename or change fails before deployment, even when the live
 site cannot be reached. A new font set needs a new id and must keep v1 served.
+
+arabic-lock.json freezes the bundled Noto Sans Arabic and its source pin, which
+came after v1 and are no part of it: a saved diagram's Arabic lines break by
+that font's metrics.
 """
 import argparse
 import hashlib
@@ -40,6 +44,25 @@ def head_modified(data):
     return None
 
 
+def read_lock(name):
+    with open(os.path.join(REPO, 'scripts', 'diagram-fonts', name), encoding='utf-8') as source:
+        return json.load(source)
+
+
+def input_problems(lock, name, repo=REPO):
+    """The committed files a lock freezes: bundled fonts, and what a build is made from."""
+    problems = []
+    for relative, expected in lock['inputs'].items():
+        try:
+            with open(os.path.join(repo, relative), 'rb') as source:
+                actual = hashlib.sha256(source.read()).hexdigest()
+        except OSError:
+            actual = None
+        if actual != expected:
+            problems.append(f'{relative}: frozen {name} input changed or missing')
+    return problems
+
+
 def v1_problems(manifest, lock, repo=REPO):
     """The implicit v1 font set is file format: never replace its files or metrics."""
     problems = []
@@ -51,15 +74,7 @@ def v1_problems(manifest, lock, repo=REPO):
     encoded = json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode()
     if hashlib.sha256(encoded).hexdigest() != lock['manifestSha256']:
         problems.append('manifest: frozen v1 font set or coverage changed; a new font set needs its own id')
-    for relative, expected in lock['inputs'].items():
-        try:
-            with open(os.path.join(repo, relative), 'rb') as source:
-                actual = hashlib.sha256(source.read()).hexdigest()
-        except OSError:
-            actual = None
-        if actual != expected:
-            problems.append(f'{relative}: frozen v1 input changed or missing')
-    return problems
+    return problems + input_problems(lock, 'v1', repo)
 
 
 def main():
@@ -72,9 +87,8 @@ def main():
         manifest = json.load(open(os.path.join(folder, 'manifest.json'), encoding='utf-8'))
     except (OSError, ValueError) as error:
         sys.exit(f'{folder}: no manifest that reads ({error})')
-    with open(os.path.join(REPO, 'scripts', 'diagram-fonts', 'v1-lock.json'), encoding='utf-8') as source:
-        lock = json.load(source)
-    problems.extend(v1_problems(manifest, lock))
+    problems.extend(v1_problems(manifest, read_lock('v1-lock.json')))
+    problems.extend(input_problems(read_lock('arabic-lock.json'), 'Arabic'))
     seen = set()
     for entry in manifest.get('files', []):
         name = entry.get('file', '')
