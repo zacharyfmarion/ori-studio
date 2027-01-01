@@ -182,7 +182,10 @@ export class DiagramPlayer {
   /** Null where nothing is known of them, or there is no paper. */
   get layers(): PlayerLayers | null {
     const asked = this.drawn ? this.film.layersIn(this.state) : null;
-    return asked && { way: asked.way, apart: asked.apart, canOpen: isStacked(asked.layers) };
+    if (!asked) return null;
+    // A picture can have them further apart than a reader can take them.
+    const apart = Math.min(1, asked.apart);
+    return { way: asked.way, apart, canOpen: isStacked(asked.layers) };
   }
 
   /** Whether the reader has the layers some way of their own. */

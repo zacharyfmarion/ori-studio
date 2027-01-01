@@ -6,6 +6,7 @@ import { atRest, flapOver } from '../../fold/video/foldMovingPaper.testSupport';
 import { FRONT, legOf, poseOf } from '../../fold/video/foldVideoPaper.fixtures';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { Mat3 } from '@treemaker/origami-simulator';
+import { AUTHORS_VIEW } from './playerView';
 import type {
   RecordedDiagram,
   RecordedDrawing,
@@ -14,6 +15,7 @@ import type {
   RecordedSpread,
   RecordedStep,
 } from './recordedDiagram';
+import type { StageState } from './stageFilm';
 
 /** Seen from behind: turned about what is up. */
 export const FROM_BEHIND: Mat3 = [-1, 0, 0, 0, 1, 0, 0, 0, -1];
@@ -23,8 +25,8 @@ const perLine = (values: readonly number[]) => Float32Array.from(values.flatMap(
 
 /** What the strip's two layers open with once its end, from 0.6 on, is over the rest: the front of the rest is up. */
 export const flapLayers = (): RecordedLayers => ({
+  up: 1,
   lift: {
-    up: 1,
     heights: perLine([0, 0.5, 1]),
     above: [perLine([-1, -0.5, 0]), perLine([0, 0.5, 1])],
     shifts: [new Float32Array(12), new Float32Array(12)],
@@ -35,6 +37,7 @@ export const flapLayers = (): RecordedLayers => ({
 
 /** The strip as it lies flat: one layer, with nothing to open. */
 export const sheetLayers = (): RecordedLayers => ({
+  up: 1,
   lift: null,
   holds: { top: 0, bottom: 0 },
   deep: [new Float32Array(6), new Float32Array(6)],
@@ -102,6 +105,20 @@ export const recordedOf = (steps: readonly RecordedStep[]): RecordedDiagram => {
     steps,
   };
 };
+
+/** The stage as somebody has it who has done nothing yet. */
+export const stageStateOf = (state: Partial<StageState> = {}): StageState => ({
+  step: 0,
+  folded: 0,
+  pass: null,
+  view: AUTHORS_VIEW,
+  way: null,
+  apart: null,
+  style: DEFAULT_PAPER_STYLE,
+  background: '#ffffff',
+  covered: 0,
+  ...state,
+});
 
 /** The steps of {@link recordedStrip}, by what there is to do with them. */
 export const STRIP = { folds: 0, turns: 1, stands: 2, jumps: 3, picture: 4 };

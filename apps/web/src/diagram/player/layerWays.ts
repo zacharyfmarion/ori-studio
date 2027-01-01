@@ -29,7 +29,7 @@ import {
 } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import type { Point } from '../../lib/geometry';
-import type { PlanePoint, RecordedLayers, SheetPlace } from './recordedDiagram';
+import type { PlanePoint, RecordedLayers, RecordedSpread, SheetPlace } from './recordedDiagram';
 
 /**
  * How layers open. `pad` is a place on a pad as wide as 1 from its middle, x
@@ -76,12 +76,27 @@ export const thicknessAt = (apart: number) =>
 export const isStacked = ({ deep }: RecordedLayers) =>
   deep.some((side) => side.some((level) => level > 0));
 
-/** Whether the reader sees the front of the paper. */
-export const showsFront = ({ layers, rotation }: Pick<RestingPaper, 'layers' | 'rotation'>) =>
-  rotation[8] * (layers.lift?.up ?? 1) > 0;
+/** Whether the reader sees the front of the model. */
+export const showsFront = ({
+  layers: { up },
+  rotation,
+}: {
+  layers: Pick<RecordedLayers, 'up'>;
+  rotation: Mat3;
+}) => rotation[8] * up > 0;
 
 /** The panel that holds still, for Affine to keep what is asked; null where none is known to. */
 export type HeldBy = (keep: SpreadKeep) => number | null;
+
+/** What keeps still on a paper: in the way of its author's picture, `held`, what that does. */
+export function heldOn(resting: RestingPaper, held: RecordedSpread['held']): HeldBy {
+  // On top is what the reader sees on top: from behind, the bottom of the paper's own front.
+  const isFront = showsFront(resting);
+  return (keep) => {
+    const theirs = held?.keep === keep ? panelAt(resting.paper, held.at) : null;
+    return theirs ?? resting.layers.holds[isFront === (keep === 'top') ? 'top' : 'bottom'];
+  };
+}
 
 /** A spread of the app's, as a pad shows it on a paper. */
 export function wayOf(spread: LayerSpreadOptions, resting: RestingPaper, heldBy: HeldBy): LayerWay {
@@ -125,9 +140,9 @@ const onPattern = ({ sheet }: FoldMovingPaper, v: number): Point => ({
 
 /** From the crease pattern to where a panel lies. */
 function liesOnSheet({ paper, atEnd }: RestingPaper, panel: number): Affine | null {
-  const { ring, ring_start, places } = paper;
+  const { places } = paper;
   const first = firstPlace(paper, atEnd);
-  const corners = [...ring.subarray(ring_start[panel], ring_start[panel + 1])];
+  const corners = cornersOf(paper, panel);
   return fitAffine(
     corners.map((v) => onPattern(paper, v)),
     corners.map((v) => ({ x: places[first + 3 * v]!, y: places[first + 3 * v + 1]! }))
@@ -147,11 +162,8 @@ function patternAxis({ linear }: Affine, [a, b, , d, e]: Mat3, seen: number): nu
   return Math.atan2(y, x);
 }
 
-/** The panel at a place of the sheet. */
-export function panelAt(
-  { sheet, ring, ring_start }: FoldMovingPaper,
-  [across, down]: SheetPlace
-): number | null {
+/** The sides of the sheet: where its shares are of. */
+function sheetSides({ sheet }: FoldMovingPaper) {
   const [low, high] = [
     [Infinity, Infinity],
     [-Infinity, -Infinity],
@@ -160,8 +172,21 @@ export function panelAt(
     low[k % 2] = Math.min(low[k % 2]!, value);
     high[k % 2] = Math.max(high[k % 2]!, value);
   });
-  const x = low[0]! + across * (high[0]! - low[0]!);
-  const y = high[1]! - down * (high[1]! - low[1]!);
+  return { left: low[0]!, right: high[0]!, bottom: low[1]!, top: high[1]! };
+}
+
+/** A point of the unfolded sheet, as a share of it. */
+export function sheetPlaceOf(paper: FoldMovingPaper, [x, y]: PlanePoint): SheetPlace {
+  const { left, right, bottom, top } = sheetSides(paper);
+  return [(x - left) / (right - left), (top - y) / (top - bottom)];
+}
+
+/** The panel at a place of the sheet. */
+export function panelAt(paper: FoldMovingPaper, [across, down]: SheetPlace): number | null {
+  const { sheet, ring, ring_start } = paper;
+  const { left, right, bottom, top } = sheetSides(paper);
+  const x = left + across * (right - left);
+  const y = top - down * (top - bottom);
   for (let panel = 0; panel + 1 < ring_start.length; panel += 1) {
     let isInside = false;
     const [from, to] = [ring_start[panel]!, ring_start[panel + 1]!];
@@ -174,6 +199,11 @@ export function panelAt(
   }
   return null;
 }
+
+/** A panel's corners, as vertices. */
+export const cornersOf = ({ ring, ring_start }: FoldMovingPaper, panel: number): number[] => [
+  ...ring.subarray(ring_start[panel], ring_start[panel + 1]),
+];
 
 /**
  * How far each vertex goes from where it lies, in the plane it lies in: `x, y,

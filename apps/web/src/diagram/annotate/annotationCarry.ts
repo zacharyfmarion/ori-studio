@@ -61,6 +61,7 @@ import {
   type PictureMove,
   type PicturePoint,
 } from './annotationModel';
+import { hasCornerAt, insideRing, pieceUnder } from './pieceUnder';
 
 interface Pose {
   rotationQuarterTurns: QuarterTurns;
@@ -527,14 +528,7 @@ function spreadMove(
     x: from.minX + u * longerFrom,
     y: from.minY + v * longerFrom,
   });
-  // Front to back, the first drawn piece that holds.
-  const topmost = (holds: (piece: readonly ScenePoint[]) => boolean) => {
-    for (let i = drawn.length - 1; i >= 0; i -= 1)
-      if (holds(drawn[i]!.rings[0]!)) return drawn[i]!.face;
-    return null;
-  };
-  const cornerAt = (at: { x: number; y: number }) => (piece: readonly ScenePoint[]) =>
-    piece.some(([x, y]) => Math.hypot(x - at.x, y - at.y) <= epsilon);
+  const pieces = drawn.map(({ face, rings }) => ({ face, ring: rings[0]! })).reverse();
   /** `at`'s place on `face`. */
   const placeOn = (face: number, at: { x: number; y: number }): PlaceOnFace | null => {
     const ring = source.get(face)!;
@@ -589,17 +583,8 @@ function spreadMove(
       const remembered = places.from?.points.get(pointKey(point));
       if (remembered) return carry('points', point, remembered);
       const at = scenePoint(point);
-      // A mark on a face's corner was put on it, as a snap puts it, and is
-      // that face's though one drawn over it since — a turn under a depth
-      // spread slides the layers apart on the screen — covers it there, or
-      // has an edge through it. Any other is the face's it lies on, its edge
-      // counted as on it (the even-odd test counts a point on its far edges
-      // outside it): never a deeper face's, whose edge runs under the face it
-      // shows on.
-      const under =
-        topmost(cornerAt(at)) ??
-        topmost((piece) => insideRing(piece, at) || onRing(piece, at, epsilon));
-      return carry('points', point, under === null ? null : placeOn(under, at));
+      const under = pieceUnder(pieces, at, epsilon);
+      return carry('points', point, under && placeOn(under.face, at));
     },
     // The face it is a corner of and opens into, though one without a corner
     // there has come over the angle since.
@@ -607,9 +592,10 @@ function spreadMove(
       const remembered = places.from?.corners.get(pointKey(corner));
       if (remembered) return carry('corners', corner, remembered);
       const [at, nudged] = [scenePoint(corner), scenePoint(inside)];
-      const isCorner = cornerAt(at);
-      const owner = topmost((piece) => isCorner(piece) && insideRing(piece, nudged));
-      const place = owner === null ? null : placeOn(owner, at);
+      const owner = pieces.find(
+        ({ ring }) => hasCornerAt(ring, at, epsilon) && insideRing(ring, nudged)
+      );
+      const place = owner ? placeOn(owner.face, at) : null;
       return place && carry('corners', corner, place);
     },
   };
@@ -630,41 +616,6 @@ function wholeFaces(scene: PaperScene): Map<number, ScenePoint[]> {
     if (item.rings.length === 1) rings.set(item.face, item.rings[0]!);
   }
   return rings;
-}
-
-/**
- * Whether `point` lies on the closed `ring`'s outline, within `epsilon`: the
- * even-odd test counts a point on a face's far edges as outside it.
- */
-function onRing(
-  ring: readonly ScenePoint[],
-  point: { x: number; y: number },
-  epsilon: number
-): boolean {
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-    const [ax, ay] = ring[j]!;
-    const [bx, by] = ring[i]!;
-    const [dx, dy] = [bx - ax, by - ay];
-    const length = dx * dx + dy * dy;
-    const t =
-      length > 0
-        ? Math.max(0, Math.min(1, ((point.x - ax) * dx + (point.y - ay) * dy) / length))
-        : 0;
-    if (Math.hypot(point.x - (ax + t * dx), point.y - (ay + t * dy)) <= epsilon) return true;
-  }
-  return false;
-}
-
-/** Even-odd: whether `point` is inside the closed `ring`. */
-function insideRing(ring: readonly ScenePoint[], point: { x: number; y: number }): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-    const [xi, yi] = ring[i]!;
-    const [xj, yj] = ring[j]!;
-    if (yi > point.y !== yj > point.y && point.x < ((xj - xi) * (point.y - yi)) / (yj - yi) + xi)
-      inside = !inside;
-  }
-  return inside;
 }
 
 /**

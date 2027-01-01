@@ -51,14 +51,26 @@ export function useStepPictureUrl(
   style: DiagramStyle
 ): string | null {
   const covering = useLinesUnderMarks(step, assets, style);
-  return useMemo(() => {
-    const drawing = stepDrawing(step, assets, style, covering);
-    if (!drawing) return null;
-    const { source, zoomed, layers, xRays } = drawing;
-    return zoomed
-      ? zoomedStepUrl(zoomed, step.annotations, style, true, layers, xRays)
-      : annotatedStepUrl(source, step.annotations, style, 1, true, layers, xRays);
-  }, [step, assets, style, covering]);
+  return useMemo(
+    () => stepCardUrl(step, assets, style, covering, true),
+    [step, assets, style, covering]
+  );
+}
+
+/** A step's picture as its card shows it, marks and all; through the cache when it is to be `kept`. */
+export function stepCardUrl(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>,
+  style: DiagramStyle,
+  covering: CoveringMarks | null,
+  kept: boolean
+): string | null {
+  const drawing = stepDrawing(step, assets, style, covering);
+  if (!drawing) return null;
+  const { source, zoomed, layers, xRays } = drawing;
+  return zoomed
+    ? zoomedStepUrl(zoomed, step.annotations, style, kept, layers, xRays)
+    : annotatedStepUrl(source, step.annotations, style, 1, kept, layers, xRays);
 }
 
 /** What a step's card draws, but for the marks themselves. */

@@ -26,12 +26,10 @@ import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { CarriedMarks } from './carriedMarks';
 import {
   apartOf,
+  heldOn,
   isStacked,
-  panelAt,
-  showsFront,
   STARTS,
   wayOf,
-  type HeldBy,
   type LayerWay,
   type RestingPaper,
 } from './layerWays';
@@ -263,12 +261,7 @@ export class StageFilm {
     if (!rest || !layers) return null;
     const { own, held } = this.steps[this.picturedIn(step, atEnd)]!.spread;
     const resting = { ...rest, layers };
-    // On top is what the reader sees on top: from behind, the bottom of the paper's own front.
-    const isFront = showsFront(resting);
-    const heldBy: HeldBy = (keep) => {
-      const theirs = held?.keep === keep ? panelAt(rest.paper, held.at) : null;
-      return theirs ?? layers.holds[isFront === (keep === 'top') ? 'top' : 'bottom'];
-    };
+    const heldBy = heldOn(resting, held);
     return {
       ...resting,
       way: reader.way ?? wayOf(own ?? STARTS.connected, resting, heldBy),
@@ -310,7 +303,9 @@ export class StageFilm {
     const { step, open, progress } = moment;
     const asked = open > 0 ? this.askedOf(step, this.isOver(moment), state) : null;
     if (!asked) return null;
-    const opening = { asked, open, turned: turnedShare(state.view) };
+    // A picture in perspective shows how high its layers are from where its author sees it.
+    const isSeenDeep = this.steps[step]!.read.pose?.radius != null;
+    const opening = { asked, open, turned: isSeenDeep ? 1 : turnedShare(state.view) };
     const { pass } = state;
     const goingTo = (other: number, atEnd: boolean, share: number): Opening => {
       const next = this.askedOf(other, atEnd, state);

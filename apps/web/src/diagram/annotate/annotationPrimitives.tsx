@@ -952,6 +952,9 @@ function cutLine(
  * filled with the face it stands on, and across the sheet's edge with the
  * face on it and the page's white off it (rf6); without, with the page's
  * white.
+ * With the id of one in `only`, no other is drawn, and that one is as it is
+ * among them: where it goes under the paper and how far it runs on are the
+ * others' doing too.
  */
 export function annotationDrawing(
   annotations: readonly DiagramAnnotation[],
@@ -959,7 +962,8 @@ export function annotationDrawing(
   framePx: number,
   style: DiagramStyle,
   layers: PictureLayers | null = null,
-  paper: AnnotationPaper | null = null
+  paper: AnnotationPaper | null = null,
+  only: string | null = null
 ): AnnotationDrawing {
   const seen = seenStyle(style);
   // What a halo is filled with, by where the label lies on the paper, in the drawing's px (17b, rf6).
@@ -1018,7 +1022,7 @@ export function annotationDrawing(
   let heads: readonly DrawnArrowhead[] | null = null;
   const headsDrawn = () => (heads ??= drawnHeads(annotations, framePx, ink));
   for (const annotation of annotations) {
-    if (!isKnownAnnotation(annotation)) continue;
+    if (!isKnownAnnotation(annotation) || (only !== null && annotation.id !== only)) continue;
     const compiled = compiledAnnotation(annotation);
     if (!compiled) continue;
     // Under the paper, on a picture that knows its layers.
@@ -1752,6 +1756,30 @@ function svgMarkup(shapes: ReactNode): string {
   const open = '<svg>';
   const close = '</svg>';
   return renderToStaticMarkup(<svg>{shapes}</svg>).slice(open.length, -close.length);
+}
+
+/** What {@link annotationScene} paints over what, by what each mark compiles to. What a close-up shows is under them all. */
+const PAINT_ORDER: readonly CompiledAnnotation['kind'][] = [
+  'x-ray',
+  'close-up',
+  'shade',
+  'area',
+  'line',
+  'mark',
+  'zoom',
+  'callout',
+  'label',
+];
+
+/** The annotations this build draws, each after those it is painted over: for when they are painted one by one. */
+export function annotationsAsPainted(
+  annotations: readonly DiagramAnnotation[]
+): KnownDiagramAnnotation[] {
+  const painted = annotations.flatMap((annotation) => {
+    const kind = isKnownAnnotation(annotation) && compiledAnnotation(annotation)?.kind;
+    return kind ? [{ annotation, at: PAINT_ORDER.indexOf(kind) }] : [];
+  });
+  return painted.sort((a, b) => a.at - b.at).map(({ annotation }) => annotation);
 }
 
 /**

@@ -1,32 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
-import { DEFAULT_PAPER_STYLE as style } from '../../lib/paper/paperStyle';
 import { AUTHORS_VIEW, turnedBy } from './playerView';
 import type { RecordedDiagram } from './recordedDiagram';
-import { drawingOf, lineAt, recordedStrip, STRIP } from './recordedDiagram.testSupport';
+import {
+  drawingOf,
+  lineAt,
+  recordedStrip,
+  stageStateOf,
+  STRIP,
+} from './recordedDiagram.testSupport';
 import { StageFilm, type StageLayer, type StageState } from './stageFilm';
 import { boxOf } from './stageRoom';
 
 const size = { width: 600, height: 400 };
 const TURNED = turnedBy(AUTHORS_VIEW, 0.6, 0.2);
 
-const stateOf = (state: Partial<StageState> = {}): StageState => ({
-  step: STRIP.folds,
-  folded: 0,
-  pass: null,
-  view: AUTHORS_VIEW,
-  way: null,
-  apart: null,
-  style,
-  background: '#ffffff',
-  covered: 0,
-  ...state,
-});
-
 function shownBy(diagram: RecordedDiagram, hasPictures = true) {
   const film = new StageFilm(diagram);
   return (state: Partial<StageState> = {}) =>
-    film.layersAt(stateOf(state), size, () => hasPictures);
+    film.layersAt(stageStateOf(state), size, () => hasPictures);
 }
 
 /** The strip's steps, the first with its author's own picture of the paper. */
@@ -142,17 +134,17 @@ describe('layers that a reader opens', () => {
 
   it('are known for the end that a fold is nearer to', () => {
     const film = new StageFilm(recordedStrip());
-    const inkind = (folded: number) => film.layersIn(stateOf({ folded }))!.layers;
+    const inkind = (folded: number) => film.layersIn(stageStateOf({ folded }))!.layers;
     const { spread } = film.steps[STRIP.folds]!;
     expect([inkind(0.3), inkind(0.7)]).toEqual([spread.before, spread.after]);
-    expect(film.layersIn(stateOf({ step: STRIP.picture }))).toBeNull();
+    expect(film.layersIn(stageStateOf({ step: STRIP.picture }))).toBeNull();
   });
 
   it('are as the next step’s picture has them where a step leaves them for it', () => {
     const film = new StageFilm(recordedStrip());
     // The fold is followed by a turn and a picture of the same paper, whose author spread it to the right.
-    expect(film.layersIn(stateOf({ folded: 1 }))!.way.kind).toBe('depth');
-    expect(film.layersIn(stateOf({ folded: 0 }))!.way.kind).toBe('connected');
+    expect(film.layersIn(stageStateOf({ folded: 1 }))!.way.kind).toBe('depth');
+    expect(film.layersIn(stageStateOf({ folded: 0 }))!.way.kind).toBe('connected');
   });
 });
 
@@ -192,7 +184,7 @@ describe('the stage', () => {
   it('keeps the papers of the steps that are near, and what it made of them', () => {
     const diagram = recordedStrip();
     const film = new StageFilm(diagram);
-    film.layersAt(stateOf({ folded: 1, apart: 1 }), size, () => true);
+    film.layersAt(stageStateOf({ folded: 1, apart: 1 }), size, () => true);
     const fold = diagram.steps[STRIP.folds]!.read.legs[0]!.paper!;
     const near = film.papersFor(new Set([STRIP.folds, STRIP.turns]));
     expect(near).toContain(fold);

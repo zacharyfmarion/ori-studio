@@ -108,12 +108,6 @@ async function readOpen(
     studio: {
       open: async () => true,
       addStep: async (_step, read) => void reads.push(read),
-      spans: async () => [],
-      addDrawing: async () => undefined,
-      canRecord: async () => true,
-      draw: async () => null,
-      record: async () => null,
-      stop: async () => undefined,
     },
     signal: new AbortController().signal,
     onOpen: (opened) => {

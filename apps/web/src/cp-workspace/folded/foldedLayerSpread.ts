@@ -312,8 +312,38 @@ function anchorFace(
   kernel: OristudioCpFoldedPaperScene,
   keep: SpreadKeep,
   onSheet: readonly boolean[],
-  { layerOf, layers }: FoldedDisplayLayers
+  display: FoldedDisplayLayers
 ): number | null {
+  const { area, layerArea } = areasOnTop(kernel, keep, onSheet, display);
+  const layer = mostCovering(layerArea, layerArea.keys());
+  return layer === null ? null : mostCovering(area, display.layers[layer]!);
+}
+
+/** Of layers that cover the same area, one can come out larger than the other by this much, as a share of it. */
+const SAME_AREA = 1e-6;
+
+/**
+ * The faces an affine spread of this fold may have held still: the one it
+ * would now, and those of the layers that cover as much as its own. Which of
+ * them is the larger by a hair is not the same every time a fold is worked out.
+ */
+export function facesToHold(kernel: OristudioCpFoldedPaperScene, keep: SpreadKeep): number[] {
+  const display = foldedDisplayLayers(kernel);
+  const { area, layerArea } = areasOnTop(kernel, keep, sheetNamedFaces(kernel), display);
+  const most = Math.max(0, ...layerArea);
+  return display.layers.flatMap((faces, layer) => {
+    const isLargest = most > 0 && layerArea[layer]! >= most * (1 - SAME_AREA);
+    return isLargest ? (mostCovering(area, faces) ?? []) : [];
+  });
+}
+
+/** How much of the picture each face, and each display layer, is on top of: or at the bottom of, as the front sees it. */
+function areasOnTop(
+  kernel: OristudioCpFoldedPaperScene,
+  keep: SpreadKeep,
+  onSheet: readonly boolean[],
+  { layerOf, layers }: FoldedDisplayLayers
+): { area: Float64Array; layerArea: Float64Array } {
   // A back pass reads its stacks bottom-up: its top is the front's bottom.
   const top = (keep === 'top') !== kernel.flipped;
   const area = new Float64Array(kernel.faces.length);
@@ -326,17 +356,17 @@ function anchorFace(
   area.forEach((covered, face) => {
     layerArea[layerOf[face]!] += covered;
   });
-  // Symmetric layers cover the same area to the last few bits: the lower index, every time.
-  const most = (covered: ArrayLike<number>, among: Iterable<number>): number | null => {
-    let best: number | null = null;
-    for (const at of among) {
-      if (covered[at]! > 0 && (best === null || covered[at]! > covered[best]! * (1 + 1e-9)))
-        best = at;
-    }
-    return best;
-  };
-  const layer = most(layerArea, layers.keys());
-  return layer === null ? null : most(area, layers[layer]!);
+  return { area, layerArea };
+}
+
+/** Symmetric layers cover the same area to the last few bits: the lower index, every time. */
+function mostCovering(covered: ArrayLike<number>, among: Iterable<number>): number | null {
+  let best: number | null = null;
+  for (const at of among) {
+    if (covered[at]! > 0 && (best === null || covered[at]! > covered[best]! * (1 + 1e-9)))
+      best = at;
+  }
+  return best;
 }
 
 /**

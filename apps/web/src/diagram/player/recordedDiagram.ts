@@ -83,6 +83,8 @@ export interface RecordedSpread {
  * front and from its back.
  */
 export interface RecordedLayers {
+  /** 1 where the front of the model faces up in the paper's frame, -1 where it faces down. */
+  up: 1 | -1;
   /** What Default's solver found; null where it found nothing. */
   lift: RecordedLift | null;
   /** The panel that Affine holds still. */
@@ -92,8 +94,7 @@ export interface RecordedLayers {
 }
 
 export interface RecordedLift {
-  /** 1 where the front of the paper faces up, -1 where it faces down. */
-  up: 1 | -1;
+  /** Toward whoever sees the front. */
   heights: Float32Array;
   /** How far each vertex is from the surface that holds still. */
   above: readonly [Float32Array, Float32Array];

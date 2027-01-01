@@ -4,6 +4,7 @@
  * done from one to the next is known, and any folds will do.
  */
 import type { FoldScene, FoldStateSummary } from '../../fold/engine/foldEngineWire';
+import type { PreparedConnectedSpread } from '../../layer-spread/connectedScene';
 import type {
   DiagramCpDocumentAsset,
   DiagramFlatRender,
@@ -28,10 +29,11 @@ export interface FoldedState {
 /** The picture of a state of a square sheet, folded flat. */
 export function pictureOfState(
   { scene, summary: { step, sheet } }: FoldedState,
-  render: DiagramFlatRender = FLAT
+  render: DiagramFlatRender = FLAT,
+  connected?: PreparedConnectedSpread
 ): DiagramScenePicture {
   const input = { shown: scene, own: { scene, step, sheet }, moment: 'after' } as const;
-  const captured = foldStepCapturedPicture(input, render);
+  const captured = foldStepCapturedPicture(input, render, connected);
   if (captured.kind !== 'picture' || captured.picture.kind !== 'scene')
     throw new Error('a picture that is not kept as a scene');
   return captured.picture;

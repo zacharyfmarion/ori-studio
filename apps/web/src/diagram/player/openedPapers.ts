@@ -81,12 +81,12 @@ export class OpenedPapers {
     for (let k = 0; k < places.length; k += 1)
       copy.paper.places[k] = places[k]! + open * (from[k]! + share * (to[k]! - from[k]!));
     // Apart in depth too, but only for a model that is turned: seen as its author has it, it stays as they drew it.
-    const { lift } = asked.layers;
+    const { lift, up } = asked.layers;
     const ours = thicknessAt(asked.apart);
     const settled = ours + share * (thicknessAt((next?.asked ?? asked).apart) - ours);
     const thick = open * (LEAST_THICKNESS + turned * (settled - LEAST_THICKNESS));
     lift?.heights.forEach((height, v) => {
-      copy.paper.places[3 * v + 2]! += lift.up * thick * height;
+      copy.paper.places[3 * v + 2]! += up * thick * height;
     });
     return copy.paper;
   }

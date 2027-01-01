@@ -6,40 +6,24 @@
  * fold to, and nothing says how. Skipped when the bridge has not been built; CI
  * builds it first.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyMat3, type Vec3 } from '../../fold/canvas/placed/foldPlacedCamera';
 import { foldFrameMotionOf } from '../../fold/canvas/placed/foldPlacedViews';
-import { initialFoldReaderState } from '../../fold/document/foldReaderState';
 import { precreaseAt, sequenceOf, step, valleyAt } from '../../fold/document/foldSequence.fixtures';
 import type { FoldPlainOp, FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
-import { readFoldSequences } from '../../fold/document/foldSequenceFile';
-import { foldStepTree, pathTo } from '../../fold/document/foldStepTree';
-import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls } from '../../fold/engine/foldEngineCompoundCalls';
-import { createFoldEngineMotionCalls } from '../../fold/engine/foldEngineMotionCalls';
 import {
   FOLD_PANEL_EDGE,
   type FoldMovingPaper,
   type FoldStacking,
 } from '../../fold/engine/foldEngineMotionWire';
-import { createFoldEngineRecogniseCalls } from '../../fold/engine/foldEngineRecogniseCalls';
-import { flatSceneOf } from '../../fold/engine/foldEngineWire';
-import { foldCursorReady } from '../../fold/io/foldSessionWaits';
-import { createFoldSession, type FoldSession } from '../../fold/session/foldSession';
-import {
-  inProcessFoldRuntime,
-  memoryFoldDocument,
-  type InProcessFoldRuntime,
-} from '../../fold/session/foldSession.fixtures';
+import type { FoldSession } from '../../fold/session/foldSession';
+import type { InProcessFoldRuntime } from '../../fold/session/foldSession.fixtures';
 import type {
   FoldVideoPose,
   FoldVideoStepFound,
   FoldVideoStepRead,
 } from '../../fold/video/foldVideo';
 import i18n from '../../i18n';
-import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import {
   createDiagram,
   createTurn,
@@ -73,17 +57,15 @@ import {
   pictureOfState,
   QUARTER_TURNED,
   stepOfState,
-  type FoldedState,
 } from '../recognise/foldedStates.fixtures';
 import { captured } from '../recognise/patternSteps.fixtures';
+import {
+  flatStatesOf,
+  foldedByEngine,
+  foldExample,
+  hasFoldEngine,
+} from '../recognise/realFolds.testSupport';
 import { diagramVideoReaders } from './diagramVideoReader';
-
-const WASM = resolve('src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
-
-function opened(example: string): FoldSequenceDocument {
-  const text = readFileSync(resolve('../../tests/fixtures/fold-examples', example), 'utf8');
-  return readFoldSequences(parseNativeProjectFile(text).workspace.foldSequences)[0]!.document;
-}
 
 type Moments = (step: number) => readonly DiagramFoldStepSource['moment'][];
 const BEFORE_AND_AFTER: Moments = () => ['before', 'after'];
@@ -107,25 +89,7 @@ afterEach(() => session?.dispose());
 
 /** Folds a sequence, for the video and for the checks, which ask about the same states. */
 async function fold(sequence: FoldSequenceDocument): Promise<FoldSession> {
-  const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
-  wasm.initSync({ module: readFileSync(WASM) });
-  runtime = inProcessFoldRuntime(() => {
-    const engine = new wasm.FoldEngine();
-    const calls = createFoldEngineCalls(engine);
-    return {
-      ...calls,
-      ...createFoldEngineCompoundCalls(engine),
-      ...createFoldEngineMotionCalls(engine, calls.foldsMade),
-      ...createFoldEngineRecogniseCalls(engine),
-    };
-  }, wasm.fold_engine_version());
-  const document = memoryFoldDocument({
-    held: { document: sequence, readOnlyRaw: null },
-    reader: initialFoldReaderState(sequence.id),
-  });
-  session = createFoldSession({ document, runtime });
-  session.retain();
-  for (const { id } of sequence.steps) await foldCursorReady(session, id, 'read');
+  ({ session, runtime } = await foldedByEngine(sequence));
   return session;
 }
 
@@ -161,12 +125,6 @@ async function readSteps(
     studio: {
       open: async () => true,
       addStep: async (_step, taken) => void reads.push(taken),
-      spans: async () => [],
-      addDrawing: async () => undefined,
-      canRecord: async () => true,
-      draw: async () => null,
-      record: async () => null,
-      stop: async () => undefined,
     },
     signal: new AbortController().signal,
     onOpen: () => undefined,
@@ -255,7 +213,7 @@ function followed(reads: readonly FoldVideoStepRead[]): FollowedStep[] {
   });
 }
 
-describe.skipIf(!existsSync(WASM))('a diagram read for a video over the real engine', () => {
+describe.skipIf(!hasFoldEngine)('a diagram read for a video over the real engine', () => {
   /** `lands`: how many of the folds leave the paper in another frame, the one that lies on the table by then. */
   it.each<{ name: string; example: string; moments: Moments; lands: number }>([
     {
@@ -277,7 +235,7 @@ describe.skipIf(!existsSync(WASM))('a diagram read for a video over the real eng
       lands: 0,
     },
   ])('shows $name on its paper, and turns it from there', async ({ example, moments, lands }) => {
-    const sequence = opened(example);
+    const sequence = foldExample(example);
     const entries = picturesOf(sequence, moments);
     const folded = await fold(sequence);
     const { reads } = await readSteps(folded, sequence, entries);
@@ -305,29 +263,6 @@ describe.skipIf(!existsSync(WASM))('a diagram read for a video over the real eng
     expect(legs.filter(({ landing }) => landing)).toHaveLength(lands);
   });
 });
-
-/** A state of a sequence, by the step that folds to it. */
-interface NamedState extends FoldedState {
-  id: string | null;
-}
-
-/** The sheet and what each fold on the way to a sequence's last one leaves, all of it flat. */
-async function flatStatesOf(
-  folded: FoldSession,
-  { steps }: FoldSequenceDocument
-): Promise<NamedState[]> {
-  const states: NamedState[] = [];
-  const way = pathTo(foldStepTree(steps), steps.at(-1)!.id)!;
-  for (const id of [null, ...way.map((step) => step.id)]) {
-    const read = await folded.withNode(id, (engine, state) =>
-      Promise.all([engine.scene(state), engine.summary(state)])
-    );
-    if (read.status !== 'answered') throw new Error(`no scene for ${id}`);
-    const [shown, summary] = read.value;
-    states.push({ id, scene: flatSceneOf(shown)!, summary });
-  }
-  return states;
-}
 
 /** How a picture of a state is made: from its crease pattern, or from a turned copy of that, or in Fold, before a step or after it. */
 type Made = 'drawn' | 'turned' | 'before' | 'after';
@@ -435,7 +370,7 @@ function liesOn(paper: FoldMovingPaper, place: Vec3, other: Vec3): boolean {
   return onLead === (isFrontUp(goal.lead[goal.plane[middle]!]!) === isFrontUp(middle));
 }
 
-describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
+describe.skipIf(!hasFoldEngine)('steps drawn from crease patterns', () => {
   it.each<{ name: string; made: (at: number) => Made }>([
     { name: 'by themselves', made: () => 'drawn' },
     { name: 'between pictures from Fold', made: (at) => (at % 2 ? 'after' : 'drawn') },
@@ -448,7 +383,7 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
       'squash-precreased-flap.osf',
       'swivel-on-edge.osf',
     ]) {
-      const { pictures, read } = await picturesOfStates(opened(example), made);
+      const { pictures, read } = await picturesOfStates(foldExample(example), made);
       const { reads, found } = await read();
       expectOnePaper(example, pictures, reads);
       expect(
@@ -464,7 +399,7 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
   it('are folded on where somebody goes on with a turned copy of the pattern', async () => {
     // From where the paper has folds enough to tell that by.
     const made = (at: number) => (at < 7 ? 'drawn' : 'turned');
-    const example = opened('chain-fish-base-outside-reverse.osf');
+    const example = foldExample('chain-fish-base-outside-reverse.osf');
     const { pictures, read } = await picturesOfStates(example, made);
     const { reads, found } = await read();
     expectOnePaper('turned', pictures, reads);
@@ -618,7 +553,7 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
   });
 
   it('jump where paper cannot be shown to get there, and are the same paper', async () => {
-    const { pictures, read } = await picturesOfStates(opened('crimp.osf'), () => 'drawn');
+    const { pictures, read } = await picturesOfStates(foldExample('crimp.osf'), () => 'drawn');
     const { reads, found } = await read();
     expectOnePaper('crimp.osf', pictures, reads);
     expect(found.map(({ cut }) => cut)).toEqual([null, 'no_path', null]);

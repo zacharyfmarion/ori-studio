@@ -5,11 +5,13 @@ import { flapOver } from '../../fold/video/foldMovingPaper.testSupport';
 import {
   amountAt,
   apartOf,
+  heldOn,
   isStacked,
   layerMoves,
   panelAt,
   pointedTo,
   restingAt,
+  sheetPlaceOf,
   showsFront,
   wayOf,
   type LayerWay,
@@ -69,6 +71,27 @@ describe('a place on the sheet', () => {
     expect(panelAt(paper, [0.2, 0.5])).toBe(0);
     expect(panelAt(paper, [0.9, 0.1])).toBe(1);
     expect(panelAt(paper, [1.2, 0.5])).toBeNull();
+  });
+
+  it('is told from the top left corner, wherever the sheet is', () => {
+    expect(sheetPlaceOf(paper, [0.25, 1])).toEqual([0.25, 0]);
+    const elsewhere = { ...paper, sheet: paper.sheet.map((at, k) => 4 * at + (k % 2 ? 7 : -3)) };
+    expect(sheetPlaceOf(elsewhere, [-2, 8])).toEqual([0.25, 0.75]);
+  });
+});
+
+describe('what Affine holds still', () => {
+  it('is on top as the reader sees it', () => {
+    expect(heldOn(front, null)('top')).toBe(1);
+    expect(heldOn(front, null)('bottom')).toBe(0);
+    expect(heldOn(behind, null)('top')).toBe(0);
+  });
+
+  it('is what the author’s picture keeps, for as long as the same is asked', () => {
+    const held = heldOn(front, { keep: 'top', at: [0.2, 0.5] });
+    expect(held('top')).toBe(0);
+    expect(held('bottom')).toBe(0);
+    expect(heldOn(front, { keep: 'top', at: [1.2, 0.5] })('top')).toBe(1);
   });
 });
 

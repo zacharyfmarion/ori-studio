@@ -17,15 +17,16 @@ import {
 } from '../../fold/canvas/placed/foldPlacedViews';
 import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import type { FoldMotionLeg } from '../../fold/engine/foldEngineMotionWire';
+import type { FoldStateScene } from '../../fold/engine/foldEngineWire';
 import type { FoldSession, FoldSessionRuntime } from '../../fold/session/foldSession';
 import { foldStatePatternThumbnail } from '../../fold/sequence/foldStateFrame';
 import { foldStepSentence } from '../../fold/stepSentence';
 import type {
+  FoldVideoReadRequest,
   FoldVideoDrawing,
   FoldVideoPose,
   FoldVideoStepFound,
   FoldVideoStepRead,
-  FoldVideoStudio,
   ReadFoldVideo,
   ReadFoldVideoDrawings,
 } from '../../fold/video/foldVideo';
@@ -90,12 +91,23 @@ export interface DiagramVideoReaderOptions {
   t: TFunction;
   /** Hears why a step stands still, or has no paper, that the engine had no answer for. */
   onUnanswered: (cause: unknown) => void;
+  /** Hears what a step was read from, before the studio is given it. */
+  onSource?: (step: number, source: DiagramVideoStepSource) => void;
+}
+
+export interface DiagramVideoStepSource {
+  /** The diagram's own, its picture with the faces of its paper where those could be had. */
+  entry: DiagramEntry;
+  /** The states that its paper starts in and is left in; null for one that has none. */
+  states: { start: FoldStateScene; end: FoldStateScene } | null;
 }
 
 /** A step as it was read, and the paper it leaves; null for one without. */
 interface ReadStep {
   read: FoldVideoStepRead & { pose: FoldVideoPose };
   found: FoldVideoStepFound;
+  /** The state it starts in. */
+  start: DiagramVideoState | null;
   left: LyingPaper | null;
 }
 
@@ -128,9 +140,10 @@ export function diagramVideoReaders({
   paperFaces,
   t,
   onUnanswered,
+  onSource,
 }: DiagramVideoReaderOptions): Pick<FoldVideoServices, 'read' | 'readDrawings'> {
   const { assets, hanStyle } = document;
-  const given = new WeakMap<FoldVideoStudio, GivenStep[]>();
+  const given = new WeakMap<FoldVideoReadRequest['studio'], GivenStep[]>();
 
   const read: ReadFoldVideo = async ({ studio, signal, onOpen, onStep }) => {
     if (signal.aborted) return;
@@ -174,7 +187,9 @@ export function diagramVideoReaders({
                 turns: turnsAfter(steps, k),
                 engine,
               }),
-        take: async ({ read, found, left }, { entry, paper, untold }, k) => {
+        take: async ({ read, found, start, left }, { entry, paper, untold }, k) => {
+          const states = start && left && { start: start.scene, end: left.state.scene };
+          onSource?.(k, { entry, states });
           await wait(studio.addStep(k, read));
           taken.push({ entry, pose: read.pose, alone: read.opening === null });
           const apart = k > 0 && read.opening !== undefined;
@@ -250,6 +265,7 @@ export function diagramVideoReaders({
           : foldVideoPatternOf(state, moved.state, moved.collapsed),
       },
       found: { folds, cut: legs.find(({ cut }) => cut)?.cut ?? null },
+      start: state,
       left: { state: moved.left, camera: cameraAfter(pose, legs), light },
     };
   };
@@ -279,6 +295,7 @@ export function diagramVideoReaders({
         pattern: isDrawnState(state) ? pattern : foldVideoPatternOf(state, state),
       },
       found: { folds: [FOLD_VIDEO_TURN_MS], cut: null },
+      start: state,
       left: { ...lying, camera: { ...camera, rotation: turned } },
     };
   };
@@ -355,6 +372,7 @@ const alone = (
 ): ReadStep => ({
   read: { opening: null, legs: [FOLD_VIDEO_NO_MOTION], ...read },
   found: { folds: [], cut: null },
+  start: null,
   left: null,
 });
 

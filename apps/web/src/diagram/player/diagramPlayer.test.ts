@@ -4,6 +4,7 @@ import { foldVideoGl, type FoldVideoGl } from '../../fold/video/foldVideoGl.test
 import { DiagramPlayer } from './diagramPlayer';
 import { framesByHand, type HandFrames } from './handFrames.testSupport';
 import { picturesByHand, type HandPictures } from './handPictures.testSupport';
+import type { RecordedDiagram } from './recordedDiagram';
 import { recordedStrip, STRIP } from './recordedDiagram.testSupport';
 
 const SIZE = { width: 600, height: 400 };
@@ -28,9 +29,10 @@ afterEach(() => {
 interface Opened {
   isStill?: boolean;
   hasGl?: boolean;
+  diagram?: RecordedDiagram;
 }
 
-async function open({ isStill = false, hasGl = true }: Opened = {}) {
+async function open({ isStill = false, hasGl = true, diagram = recordedStrip() }: Opened = {}) {
   const listeners = new Map<string, () => void>();
   const canvas = {
     width: 0,
@@ -40,7 +42,7 @@ async function open({ isStill = false, hasGl = true }: Opened = {}) {
     removeEventListener: (kind: string) => listeners.delete(kind),
   } as unknown as HTMLCanvasElement;
   const onChange = vi.fn();
-  const player = new DiagramPlayer(canvas, recordedStrip(), {
+  const player = new DiagramPlayer(canvas, diagram, {
     background: '#ffffff',
     isStill: () => isStill,
     onChange,
@@ -252,6 +254,18 @@ describe('opening the layers', () => {
     expect(player.hasOwnLayers).toBe(false);
     expect(player.layers!.way.kind).toBe('depth');
     expect(player.layers!.apart).toBeLessThan(0.8);
+  });
+
+  it('has them no further apart than a reader can take them, whatever the picture has', async () => {
+    const diagram = recordedStrip();
+    const stands = diagram.steps[STRIP.stands]!;
+    const wide = { kind: 'depth', amount: 3, toward: 'right' } as const;
+    const steps = diagram.steps.map((step) =>
+      step === stands ? { ...step, spread: { ...step.spread, own: wide } } : step
+    );
+    const { player } = await open({ diagram: { ...diagram, steps } });
+    player.showAt(STRIP.stands, 0);
+    expect(player.layers!.apart).toBe(1);
   });
 
   it('tells where there are none to open', async () => {

@@ -10,6 +10,7 @@ import {
   annotationMarks,
   annotationScene,
   annotationShades,
+  annotationsAsPainted,
   type AnnotationDrawing,
 } from './annotationPrimitives';
 import { BEHIND_CASES, BEHIND_LAYERS } from './behindMarks.cases';
@@ -53,8 +54,16 @@ const UNCLIPPED: KnownDiagramAnnotation[] = [
   ]),
 ];
 
-const drawingOf = (annotations: readonly KnownDiagramAnnotation[]) =>
-  annotationDrawing(annotations, FRAME, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE, BEHIND_LAYERS);
+const drawingOf = (annotations: readonly KnownDiagramAnnotation[], only?: string) =>
+  annotationDrawing(
+    annotations,
+    FRAME,
+    CARD_FRAME_PX,
+    DEFAULT_DIAGRAM_STYLE,
+    BEHIND_LAYERS,
+    null,
+    only
+  );
 
 /** The scene's markup items, in order. */
 const markupOf = (drawing: AnnotationDrawing) =>
@@ -108,5 +117,15 @@ describe('a drawing as a paper scene', () => {
       1, 1, 1,
     ]);
     expect(markupOf(drawing)).toHaveLength(3);
+  });
+
+  it('can be made one mark at a time, each after those it is over', () => {
+    const marks = [...UNCLIPPED, ...TUCKED];
+    const inOrder = annotationsAsPainted(marks);
+    expect(new Set(inOrder)).toEqual(new Set(marks));
+    const alone = inOrder.flatMap(({ id }) => markupOf(drawingOf(marks, id)));
+    const shapes = (markup: readonly string[]) =>
+      markup.join('').replaceAll(/step-diagram-tuck-[^")]+/g, 'tuck');
+    expect(shapes(alone)).toBe(shapes(markupOf(drawingOf(marks))));
   });
 });

@@ -9,7 +9,12 @@ import type { PictureBox } from '../pictures/paintDiagramStep';
 import { xrayAt } from '../xray/xray.cases';
 import { ZOOM_CASES } from '../zoom/zoom.cases';
 import { craneStep } from '../zoom/zoom.fixtures';
-import { diagramVideoStepLayers, holding, scaled } from './diagramVideoPictureLayers';
+import {
+  diagramVideoStepLayers,
+  diagramVideoStepParts,
+  holding,
+  scaled,
+} from './diagramVideoPictureLayers';
 
 /** The pens of a picture as wide as the video's. */
 const PX = { paper: 540, marks: 252 };
@@ -56,6 +61,24 @@ describe('a step’s picture taken apart for a video', () => {
     expect(facesIn(marks!.markup)).toBe(facesIn(withMarks().paper!.markup));
     const xray = xrayAt('x', [0.45, 0.6], 0.08, 2);
     expect(facesIn(withMarks(closeUp, xray).marks!.markup)).toBeGreaterThan(facesIn(marks!.markup));
+  });
+
+  it('can have each mark apart, as it is among the others', () => {
+    const label = markOfKind('label');
+    const arrow = markOfKind('push-arrow');
+    const annotations = [label, markOfKind('shade'), arrow];
+    const { paper, marks } = diagramVideoStepParts(
+      { ...crane, annotations },
+      {},
+      DEFAULT_DIAGRAM_STYLE,
+      PX
+    );
+    const whole = withMarks(...annotations);
+    expect(paper).toEqual(whole.paper);
+    // Words are painted over arrows.
+    expect(marks.map(({ mark }) => mark)).toEqual([arrow, label]);
+    expect(holding(marks.map(({ layer }) => layer.box))).toEqual(whole.marks!.box);
+    expect(marks[0]!.layer).toEqual(withMarks(arrow).marks);
   });
 
   it('has the paper round an enlarged step’s outline, cut nowhere', () => {

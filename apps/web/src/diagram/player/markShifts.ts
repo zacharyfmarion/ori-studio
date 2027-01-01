@@ -10,7 +10,7 @@ import { multiplyMat3, type Mat3 } from '@treemaker/origami-simulator';
 import { meanValueWeights } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import type { FoldVideoShot } from '../../fold/video/foldVideo';
-import { panelAt } from './layerWays';
+import { cornersOf, panelAt } from './layerWays';
 import type { PlanePoint, RecordedMark } from './recordedDiagram';
 
 /**
@@ -71,7 +71,7 @@ export function footingsOf(
   return on.map((foot) => {
     const panel = foot && panelAt(paper, foot.sheet);
     if (!foot || panel === null) return null;
-    const corners = [...paper.ring.subarray(paper.ring_start[panel], paper.ring_start[panel + 1])];
+    const corners = cornersOf(paper, panel);
     const outline = corners.map((v) => ({ x: seen[3 * v]!, y: seen[3 * v + 1]! }));
     const weights = meanValueWeights(outline, { x: foot.at[0], y: foot.at[1] }, near);
     return weights && { at: foot.at, corners, weights };

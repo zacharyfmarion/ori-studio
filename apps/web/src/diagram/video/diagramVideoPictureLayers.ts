@@ -5,6 +5,7 @@
  *
  * Pure: no DOM, no store.
  */
+import { annotationsAsPainted } from '../annotate/annotationPrimitives';
 import { linesUnderMarks } from '../annotate/linesUnderMarks';
 import { CARD_FRAME_PX, placeAnnotations } from '../annotate/paintAnnotations';
 import { paintTurnGlyph } from '../annotate/turnGlyph';
@@ -15,6 +16,7 @@ import {
   type DiagramStep,
   type DiagramStyle,
   type DiagramTurn,
+  type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { paintSource, type PictureBox } from '../pictures/paintDiagramStep';
 import { paintedFrameLongerPx, stepPictureFrame } from '../pictures/pictureFrame';
@@ -40,6 +42,12 @@ export interface DiagramVideoLayers {
   marks: DiagramVideoLayer | null;
 }
 
+/** One of a step's marks, and the picture of it alone. */
+export interface DiagramVideoMark {
+  mark: KnownDiagramAnnotation;
+  layer: DiagramVideoLayer;
+}
+
 /** An enlarged step's paper is what lies near its outline, which nothing here cuts. */
 export function diagramVideoStepLayers(
   entry: DiagramStep,
@@ -47,11 +55,48 @@ export function diagramVideoStepLayers(
   style: DiagramStyle,
   px: { paper: number; marks: number }
 ): DiagramVideoLayers {
+  const painting = paintingOf(entry, assets, style, px);
+  return painting
+    ? { paper: painting.paper, marks: painting.marks(null) }
+    : { paper: null, marks: null };
+}
+
+/** The same with a picture for each of its marks, as it is among the others, from the one under them all to the one over them. */
+export function diagramVideoStepParts(
+  entry: DiagramStep,
+  assets: DiagramDocument['assets'],
+  style: DiagramStyle,
+  px: { paper: number; marks: number }
+): { paper: DiagramVideoLayer | null; marks: DiagramVideoMark[] } {
+  const painting = paintingOf(entry, assets, style, px);
+  if (!painting) return { paper: null, marks: [] };
+  const marks = annotationsAsPainted(painting.over).flatMap((mark) => {
+    const layer = painting.marks(mark.id);
+    return layer ? [{ mark, layer }] : [];
+  });
+  return { paper: painting.paper, marks };
+}
+
+interface StepPainting {
+  paper: DiagramVideoLayer;
+  /** The marks that are drawn over the paper. */
+  over: readonly DiagramAnnotation[];
+  /** Those, or the one of them with this id. */
+  marks: (only: string | null) => DiagramVideoLayer | null;
+}
+
+/** Null for a step with no picture to paint. */
+function paintingOf(
+  entry: DiagramStep,
+  assets: DiagramDocument['assets'],
+  style: DiagramStyle,
+  px: { paper: number; marks: number }
+): StepPainting | null {
   const step = stepAsDrawn(entry);
   const drawing = stepDrawing(step, assets, style, linesUnderMarks(step, assets, style));
   const frame = stepPictureFrame(step, assets);
   const atOne = drawing && paintedFrameLongerPx(drawing.source);
-  if (!drawing || !frame || !atOne) return { paper: null, marks: null };
+  if (!drawing || !frame || !atOne) return null;
   const { source, zoomed, layers, xRays } = drawing;
   const picture = { x: 0, y: 0, ...frame };
   /** What the marks are drawn on. */
@@ -63,7 +108,7 @@ export function diagramVideoStepLayers(
 
   const cull = zoomed && zoomCull(zoomed.view, (longer(window) * px.paper) / mmToCssPx(1));
   const painted = paintSource(source, style, undefined, px.paper / atOne, cull);
-  if (!painted) return { paper: null, marks: null };
+  if (!painted) return null;
   const onPaper = placeAnnotations(
     inPaper,
     scaled(window, px.paper),
@@ -97,20 +142,20 @@ export function diagramVideoStepLayers(
     const shown = placeAnnotations(inPaper, on, acrossPx, style, layers, windows);
     return `${(larger && nestedOn(larger, on, idPrefix)) ?? ''}${prefixIds(shown?.markup() ?? '', idPrefix)}`;
   };
-  const placed = placeAnnotations(
-    over,
-    scaled(window, px.marks),
-    longer(window) * px.marks,
-    style,
-    layers,
-    sheet
-  );
-  const marks = placed?.inkBounds && {
-    markup: placed.markup({ closeUpPicture }),
-    px: px.marks,
-    box: placed.inkBounds,
+  const marks = (only: string | null): DiagramVideoLayer | null => {
+    const placed = placeAnnotations(
+      over,
+      scaled(window, px.marks),
+      longer(window) * px.marks,
+      style,
+      layers,
+      { ...sheet, only }
+    );
+    return placed?.inkBounds
+      ? { markup: placed.markup({ closeUpPicture }), px: px.marks, box: placed.inkBounds }
+      : null;
   };
-  return { paper, marks: marks ?? null };
+  return { paper, over, marks };
 }
 
 /** A turn's symbol, on the square its pose has for it as on its card. */

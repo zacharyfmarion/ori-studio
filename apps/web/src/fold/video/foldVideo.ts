@@ -268,7 +268,8 @@ export interface FoldVideoReading {
 }
 
 export interface FoldVideoReadRequest {
-  studio: FoldVideoStudio;
+  /** What takes the steps. */
+  studio: Pick<FoldVideoStudio, 'open' | 'addStep'>;
   signal: AbortSignal;
   /** Whether the browser can draw it is known. Some of the steps may be in by then. */
   onOpen: (reading: FoldVideoReading) => void;
