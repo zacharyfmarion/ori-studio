@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { FINDING_COLORS, withPaperMarked } from '../../player/paperFills';
-import { svgDataUrl } from '../../player/stagePictures';
+import { svgDataUrl } from '../../player/svgBitmap';
 import { stepPictures } from './stepPictures';
 
 it('has a step’s paper in the reader’s color, and a photo as it was taken', () => {

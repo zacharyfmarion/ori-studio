@@ -94,6 +94,7 @@ function square() {
   const canvas = {
     getContext: () => machine.gl,
     addEventListener: () => undefined,
+    removeEventListener: () => undefined,
   } as unknown as OffscreenCanvas;
   const solver = new WebglSolver(canvas, new OrigamiModel(SQUARE));
   const drawsOf = (frame = () => solver.render(CAMERA, SETTINGS)): GlDraw[] => {

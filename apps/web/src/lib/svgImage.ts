@@ -272,7 +272,7 @@ const EMBEDDED_IMAGE_WAIT_MS = 3000;
  * the rest arrive. An engine that has them at `load` passes both at once, and
  * one that never draws them costs the wait and no more.
  */
-async function embeddedImagesDrawn(
+export async function embeddedImagesDrawn(
   image: HTMLImageElement,
   bare: HTMLImageElement,
   size: SvgSize

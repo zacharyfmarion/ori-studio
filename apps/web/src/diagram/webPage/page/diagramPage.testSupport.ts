@@ -6,7 +6,7 @@ import { sheetWithCrease } from '../../../lib/paper/paperScene.fixtures';
 import { framesByHand, type HandFrames } from '../../player/handFrames.testSupport';
 import { recordedStrip } from '../../player/recordedDiagram.testSupport';
 import type { RecordedDiagram } from '../../player/recordedDiagram';
-import { svgDataUrl } from '../../player/stagePictures';
+import { svgDataUrl } from '../../player/svgBitmap';
 import { stubDevice } from '../../../test/device';
 import { pageWordsIn } from '../pageWordsIn';
 import { DiagramPage } from './diagramPage';

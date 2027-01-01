@@ -6,6 +6,8 @@ export interface HandPictures {
   readonly opened: readonly string[];
   /** The size of each that was made. */
   readonly sizes: readonly (readonly [number, number])[];
+  /** Where on its canvas each was drawn: from the left, from the top, how wide and how tall. */
+  readonly drawn: readonly (readonly number[])[];
   /** How many of those were let go. */
   readonly closed: number;
   /** From now on none can be opened. */
@@ -17,6 +19,7 @@ export interface HandPictures {
 export function picturesByHand(): HandPictures {
   const opened: string[] = [];
   const sizes: (readonly [number, number])[] = [];
+  const drawn: number[][] = [];
   let closed = 0;
   let fails = false;
   vi.stubGlobal(
@@ -32,7 +35,13 @@ export function picturesByHand(): HandPictures {
   const { createElement } = document;
   vi.spyOn(document, 'createElement').mockImplementation((tag: string) =>
     tag === 'canvas'
-      ? ({ width: 0, height: 0, getContext: () => ({ drawImage: () => undefined }) } as never)
+      ? ({
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            drawImage: (_: unknown, ...where: number[]) => void drawn.push(where),
+          }),
+        } as never)
       : createElement.call(document, tag)
   );
   vi.stubGlobal('createImageBitmap', async ({ width, height }: HTMLCanvasElement) => {
@@ -42,6 +51,7 @@ export function picturesByHand(): HandPictures {
   return {
     opened,
     sizes,
+    drawn,
     get closed() {
       return closed;
     },

@@ -10,9 +10,9 @@ import {
   shotOf,
   thickFlapOpens,
 } from './foldMovingPaper.testSupport';
-import { FoldPaperTooDeepError, FoldVideoPainter } from './foldVideoPainter';
+import { FoldPaperTooDeepError, FoldVideoPainter, type FoldVideoInk } from './foldVideoPainter';
 
-const white = { style, background: '#ffffff' };
+const white: FoldVideoInk = { style, background: '#ffffff' };
 
 const square: FoldVideoSize = { width: 540, height: 540 };
 
@@ -23,6 +23,7 @@ function easel(size = square) {
     ...size,
     getContext: () => machine.gl,
     addEventListener: () => undefined,
+    removeEventListener: () => undefined,
   } as unknown as OffscreenCanvas;
   const painter = FoldVideoPainter.on(canvas)!;
   const made = (what: string) => machine.calls.get(what) ?? 0;
@@ -119,18 +120,25 @@ describe('drawing a moving paper', () => {
     expect(uniforms.get('u_depthRange')![0]).toBeCloseTo(2 * shot.radius);
   });
 
-  it('draws lines as thick for the picture’s size in the preview as in the file', () => {
-    const thickness = (size: FoldVideoSize) => {
+  describe('the thickness of its lines', () => {
+    const thickness = (size: FoldVideoSize, closer?: number) => {
       const lines = easel(size)
-        .picture(flapOver(), 0.5)
+        .picture(flapOver(), 0.5, undefined, { ...white, closer })
         .draws.find((draw) => draw.uniforms.has('u_halfWidthPx'))!;
       return (
         (lines.uniforms.get('u_halfWidthPx') as number[])[0]! / Math.min(size.width, size.height)
       );
     };
-    const inFile = thickness({ width: 1080, height: 1920 });
-    expect(inFile).toBeGreaterThan(0);
-    expect(thickness({ width: 360, height: 640 })).toBeCloseTo(inFile);
+
+    it('is for the picture’s size the same in the preview as in the file', () => {
+      const inFile = thickness({ width: 1080, height: 1920 });
+      expect(inFile).toBeGreaterThan(0);
+      expect(thickness({ width: 360, height: 640 })).toBeCloseTo(inFile);
+    });
+
+    it('grows with a model that is brought closer, as what is drawn over it does', () => {
+      expect(thickness(square, 3)).toBeCloseTo(3 * thickness(square));
+    });
   });
 
   it('draws paper at rest', () => {

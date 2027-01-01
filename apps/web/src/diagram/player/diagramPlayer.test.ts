@@ -263,6 +263,45 @@ describe('turning the model', () => {
     }
   });
 
+  it('has the paper’s lines grow with it, as those of the author’s picture do', async () => {
+    const { player } = await open();
+    player.setFolded(0.6);
+    await frames.pass(600);
+    const thickness = () =>
+      [...gl.draws('paper')]
+        .reverse()
+        .find(({ uniforms }) => uniforms.has('u_halfWidthPx'))!
+        .uniforms.get('u_halfWidthPx')![0] as number;
+    const closer = async (by: number) => {
+      player.zoomBy(by, 300, 200);
+      await frames.pass(16);
+      return thickness();
+    };
+    const before = await closer(2);
+    expect(await closer(3)).toBeCloseTo(3 * before);
+  });
+
+  it('has the author’s picture as fine as it shows once nothing moves', async () => {
+    const { player } = await open();
+    player.showAt(STRIP.picture, 0);
+    await pictures.settle();
+    await frames.pass(400);
+    const { sizes } = pictures;
+    const made = sizes.length;
+    for (let k = 0; k < 20; k += 1) {
+      player.zoomBy(1.1, 300, 200);
+      await frames.pass(16);
+    }
+    expect(sizes).toHaveLength(made);
+    await frames.pass(200);
+    await pictures.settle();
+    expect(sizes.slice(made)).toEqual([[SIZE.width, SIZE.height]]);
+    await frames.pass(400);
+    // It is drawn with that, and lacks no more.
+    expect(sizes).toHaveLength(made + 1);
+    expect(frames.isAsked).toBe(false);
+  });
+
   it('turns it over and back', async () => {
     const { player } = await open();
     player.turnOver();

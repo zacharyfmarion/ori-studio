@@ -63,6 +63,8 @@ const UNFOLD_MS = 520;
 const TURN_MS = 520;
 /** How long a fold half made takes to its nearer end, for its layers to be opened there. */
 const SETTLE_MS = 350;
+/** For how long nothing may change before the author's pictures are made as fine as they show. */
+const REST_MS = 150;
 
 const WAIT_MS = {
   /** Before a turn of the model is made, as it comes up. */
@@ -85,6 +87,7 @@ export class DiagramPlayer {
   private readonly clock: PlayerClock;
   private readonly folding: ClockTrack;
   private readonly turning: ClockTrack;
+  private readonly resting: ClockTrack;
   private readonly side: PaperSide;
   /** The step it is on its way to. */
   private heading: number | null = null;
@@ -117,6 +120,7 @@ export class DiagramPlayer {
     this.clock = new PlayerClock(this.drawFrame);
     this.folding = this.clock.track();
     this.turning = this.clock.track();
+    this.resting = this.clock.track();
     this.film = new StageFilm(diagram);
     this.pictures = new StagePictures(
       diagram.steps,
@@ -552,12 +556,18 @@ export class DiagramPlayer {
 
   private readonly drawFrame = (): void => {
     this.drawn = false;
+    this.resting.stop();
     try {
       this.drawn = this.stage.draw(this.state);
+      if (this.stage.isCoarse) void this.sharpenAtRest();
     } finally {
       this.options.onChange();
     }
   };
+
+  private async sharpenAtRest(): Promise<void> {
+    if (await this.resting.run(REST_MS, () => undefined)) this.stage.sharpen();
+  }
 }
 
 const joinsAt =

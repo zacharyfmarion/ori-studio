@@ -38,7 +38,7 @@ describe('the pictures of a step', () => {
     expect(pictures.has(1)).toBe(true);
     await hand.settle();
     expect(pictures.has(0)).toBe(true);
-    expect(pictures.of(0)).toMatchObject({ paper: expect.anything(), marks: [expect.anything()] });
+    expect(pictures.of(0)).toMatchObject({ paper: { fine: 150 }, marks: [{ fine: 150 }] });
     expect(onMade).toHaveBeenCalledTimes(1);
   });
 

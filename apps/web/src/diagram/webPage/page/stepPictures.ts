@@ -4,7 +4,7 @@
  */
 import type { Hex } from '../../../lib/paper/paperStyle';
 import { withPaperColor, type PaperSide } from '../../player/paperFills';
-import { svgDataUrl } from '../../player/stagePictures';
+import { svgDataUrl } from '../../player/svgBitmap';
 
 const SVG_URL = 'data:image/svg+xml;charset=utf-8,';
 

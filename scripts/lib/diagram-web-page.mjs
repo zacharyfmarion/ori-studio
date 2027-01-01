@@ -77,7 +77,7 @@ function driveFrames({ frameMs, look: { width, height } }) {
   let count = 0;
   let time = 0;
   let isPosted = false;
-  let pictures = 0;
+  let waits = 0;
   const post = () => {
     if (isPosted || asked.size === 0) return;
     isPosted = true;
@@ -99,17 +99,25 @@ function driveFrames({ frameMs, look: { width, height } }) {
   };
   window.cancelAnimationFrame = (id) => void asked.delete(id);
 
-  // Pictures are all else that the page waits for.
+  // Pictures are all else that the page waits for, and by the clock for the photos in them.
   const counted = (make) =>
     function (...given) {
-      pictures += 1;
+      waits += 1;
       const made = make.apply(this, given);
-      const done = () => void (pictures -= 1);
+      const done = () => void (waits -= 1);
       made.then(done, done);
       return made;
     };
   HTMLImageElement.prototype.decode = counted(HTMLImageElement.prototype.decode);
   window.createImageBitmap = counted(window.createImageBitmap);
+  const wait = window.setTimeout.bind(window);
+  window.setTimeout = (done, ms) => {
+    waits += 1;
+    return wait(() => {
+      waits -= 1;
+      done();
+    }, ms);
+  };
 
   // A canvas that WebGL draws on is emptied once it has been shown, unless it is asked to keep it.
   let drawn = null;
@@ -161,7 +169,7 @@ function driveFrames({ frameMs, look: { width, height } }) {
   const seen = new Map();
   window.__check = {
     isDrawn: () => drawn !== null,
-    isAtRest: () => asked.size === 0 && !isPosted && pictures === 0,
+    isAtRest: () => asked.size === 0 && !isPosted && waits === 0,
     /** The model's picture, as the bytes of a PNG in base64. */
     picture() {
       pixels();

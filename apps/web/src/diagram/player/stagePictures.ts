@@ -7,12 +7,13 @@ import type { FoldVideoSides } from '../../fold/video/foldVideo';
 import type { Hex } from '../../lib/paper/paperStyle';
 import { withPaperColor, type PaperSide } from './paperFills';
 import type { RecordedStep } from './recordedDiagram';
+import { svgBitmap, type SvgBitmap } from './svgBitmap';
 
 export interface StepPictures {
   /** The paper as its author drew it; null where the paper itself shows. */
-  paper: ImageBitmap | null;
+  paper: SvgBitmap | null;
   /** In the order of the step's marks. */
-  marks: readonly ImageBitmap[];
+  marks: readonly SvgBitmap[];
 }
 
 /** One side of the paper in a color of the reader's. */
@@ -32,9 +33,6 @@ const SPARE = 1.5;
 const MOST_PIXELS = 2400;
 /** How far off what is asked a picture may be before it is made again. */
 const NEAR_ENOUGH = 0.2;
-
-export const svgDataUrl = (svg: string) =>
-  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
 export class StagePictures {
   private readonly made = new Map<number, Made>();
@@ -67,9 +65,7 @@ export class StagePictures {
   }
 
   all(): ImageBitmap[] {
-    return [...this.made.values()].flatMap(({ paper, marks }) =>
-      paper ? [paper, ...marks] : marks
-    );
+    return [...this.made.values()].flatMap(picturesIn).map(({ bitmap }) => bitmap);
   }
 
   /** Has the pictures of these steps made, and lets go of the others. */
@@ -96,13 +92,14 @@ export class StagePictures {
     if (has && isPaint(has.paint, paint) && Math.abs(has.fine / fine - 1) < NEAR_ENOUGH) return;
     this.making.add(step);
     try {
-      const inColor = (svg: string) => withPaperColor(svg, paint.side, paint.color);
-      const [paper, ...marks] = await Promise.all([
-        drawing.paper && bitmapOf(inColor(drawing.paper), drawing, fine),
-        ...drawing.marks.map((mark) => bitmapOf(inColor(mark.svg), mark, fine)),
+      const inColor = (svg: string, sides: FoldVideoSides) =>
+        svgBitmap(withPaperColor(svg, paint.side, paint.color), sides, fine);
+      const [paper, marks] = await Promise.all([
+        drawing.paper ? inColor(drawing.paper, drawing) : null,
+        Promise.all(drawing.marks.map((mark) => inColor(mark.svg, mark))),
       ]);
       this.letGo(step);
-      this.made.set(step, { paper: paper || null, marks: marks as ImageBitmap[], fine, paint });
+      this.made.set(step, { paper, marks, fine, paint });
     } catch {
       this.broken.add(step);
     } finally {
@@ -115,21 +112,12 @@ export class StagePictures {
   }
 
   private letGo(step: number): void {
-    const { paper = null, marks = [] } = this.made.get(step) ?? {};
-    for (const picture of [paper, ...marks]) picture?.close();
+    const made = this.made.get(step);
+    if (made) for (const { bitmap } of picturesIn(made)) bitmap.close();
     this.made.delete(step);
   }
 }
 
-const isPaint = (a: PaperPaint, b: PaperPaint) => a.side === b.side && a.color === b.color;
+const picturesIn = ({ paper, marks }: StepPictures) => (paper ? [paper, ...marks] : marks);
 
-async function bitmapOf(svg: string, sides: FoldVideoSides, fine: number): Promise<ImageBitmap> {
-  const image = new Image();
-  image.src = svgDataUrl(svg);
-  await image.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round((sides.right - sides.left) * fine));
-  canvas.height = Math.max(1, Math.round((sides.top - sides.bottom) * fine));
-  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return createImageBitmap(canvas);
-}
+const isPaint = (a: PaperPaint, b: PaperPaint) => a.side === b.side && a.color === b.color;
