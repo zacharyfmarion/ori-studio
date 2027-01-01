@@ -105,6 +105,23 @@ describe('WorkspaceTabStrip', () => {
     });
     expect(strip.classList.contains('placed')).toBe(true);
   });
+
+  it('has the active tab in sight where they share the width of a phone, and may not all fit', () => {
+    const shown: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.textContent);
+    };
+    try {
+      render();
+      expect(shown).toEqual([]);
+      render({ fill: true });
+      expect(shown).toEqual(['Alpha']);
+      render({ fill: true, value: 'b' });
+      expect(shown).toEqual(['Alpha', 'Beta']);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
 });
 
 /**

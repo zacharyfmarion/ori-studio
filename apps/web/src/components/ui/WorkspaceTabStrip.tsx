@@ -2,6 +2,8 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { Plus, X } from 'lucide-react';
 import {
   forwardRef,
+  useEffect,
+  useRef,
   type ButtonHTMLAttributes,
   type HTMLAttributes,
   type InputHTMLAttributes,
@@ -45,7 +47,10 @@ export interface WorkspaceTabStripProps {
   tone?: 'documents' | 'peers';
   /** `md` in a dialog's title bar, which is taller than a workspace's header. */
   size?: 'sm' | 'md';
-  /** The tabs share the strip's width, each a touch target tall (a phone). */
+  /**
+   * The tabs share the strip's width, each a touch target tall (a phone). Where
+   * they are too many for it the row scrolls, with the active one in sight.
+   */
   fill?: boolean;
   /** Offers a "new tab" button after the tabs. */
   onAdd?: () => void;
@@ -71,6 +76,12 @@ export function WorkspaceTabStrip({
   'data-testid': testId,
   children,
 }: WorkspaceTabStripProps) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!fill) return;
+    const active = list.current?.querySelector('[role="tab"][data-state="active"]');
+    active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [fill, value]);
   return (
     <div
       className={className ? `${styles.strip} ${className}` : styles.strip}
@@ -87,7 +98,7 @@ export function WorkspaceTabStrip({
         activationMode={activationMode}
         orientation="horizontal"
       >
-        <Tabs.List className={styles.list} aria-label={label}>
+        <Tabs.List ref={list} className={styles.list} aria-label={label}>
           {children}
         </Tabs.List>
       </Tabs.Root>
