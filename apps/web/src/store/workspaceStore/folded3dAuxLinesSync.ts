@@ -13,6 +13,8 @@ import {
   foldedFigureHandleEpoch,
   foldedFigureHandleRefCount,
 } from '../../cp-workspace/folded/foldedFigureHandles';
+import { errorCodeOf } from '../../engines/cpEngineCrash';
+import { CP_ENGINE_RESTARTED } from '../../engines/engineHost';
 import { getOristudioCpFolded3dAuxLines } from './oristudioCpRuntime';
 import type { WorkspaceState } from './types';
 
@@ -27,6 +29,28 @@ interface AuxRequest {
 
 /** The latest ask per handle; a newer one replaces it, and the older lands nothing. */
 const latest = new Map<number, AuxRequest>();
+
+/**
+ * How many asks in a row the engine crashed under, and the key they were for. A
+ * figure folded again after a crash asks again by itself, so aux lines that crash
+ * the engine would do so for ever. The second ask settles that it is them, not
+ * something else the engine was running.
+ */
+let crashes = { auxKey: '', count: 0 };
+const CRASHES_TO_GIVE_UP = 2;
+
+async function auxLinesOf(handle: number, documentHandle: number, auxKey: string) {
+  try {
+    const lines = await getOristudioCpFolded3dAuxLines(handle, documentHandle);
+    crashes = { auxKey: '', count: 0 };
+    return lines;
+  } catch (error) {
+    if (errorCodeOf(error) === CP_ENGINE_RESTARTED) {
+      crashes = { auxKey, count: crashes.auxKey === auxKey ? crashes.count + 1 : 1 };
+    }
+    throw error;
+  }
+}
 
 /**
  * Keep every 3D figure's aux lines the document's own.
@@ -55,6 +79,7 @@ export function installFolded3dAuxLinesSync(store: StoreApi<WorkspaceState>): ()
       // Handle 0 is a valid wasm slot; only null/undefined means "no kernel".
       if (!figure.folded3d || figure.handle == null) continue;
       if (folded3dAuxKeyOf(figure.handle) === auxKey) continue;
+      if (crashes.auxKey === auxKey && crashes.count >= CRASHES_TO_GIVE_UP) continue;
       void fetchFolded3dAuxLines(store, figure.handle, document.handle, auxKey);
     }
   };
@@ -100,7 +125,7 @@ export function fetchFolded3dAuxLines(
       auxKey === NO_AUX_LINES_KEY
         ? NO_LINES
         : await askForAuxLines(
-            () => getOristudioCpFolded3dAuxLines(handle, documentHandle),
+            () => auxLinesOf(handle, documentHandle, auxKey),
             wanted,
             'folded-3d-aux'
           );
@@ -136,4 +161,5 @@ export async function folded3dAuxLinesSettled(
 /** Forget every ask in flight. For test isolation. */
 export function resetFolded3dAuxLinesSync(): void {
   latest.clear();
+  crashes = { auxKey: '', count: 0 };
 }

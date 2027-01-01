@@ -283,6 +283,7 @@ import {
   oristudioCpError,
   previewOristudioCpCommand as previewRuntimeOristudioCpCommand,
   releaseOristudioCpDocument,
+  returnToShownOristudioCpDocument,
   restoreOristudioCpDocument,
   setOristudioCpDocumentSource,
 } from '../oristudioCpRuntime';
@@ -668,6 +669,19 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     await releaseOristudioCpDocument();
   };
 
+  /** Keep the open pattern after all: the file opened in its place could not be read. */
+  const returnToShownCreasePattern = async () => {
+    try {
+      const open = await returnToShownOristudioCpDocument();
+      const shown = get().oristudioCpDocument;
+      if (open && shown?.loadSerial === open.loadSerial && shown.handle !== open.handle)
+        set({ oristudioCpDocument: { ...shown, handle: open.handle } });
+    } catch (error) {
+      // What is wrong with the file is what the user is told.
+      console.error('[ori-studio] the open crease pattern did not reopen', error);
+    }
+  };
+
   /**
    * The simulator's current folded geometry, or null with a message when the
    * simulator has not produced any. Read from the shared worker client -- the same
@@ -939,7 +953,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     let oristudioCpRuntimeError: string | null = null;
 
     if (format === 'ori' || format === 'orh') {
-      await releaseEditableCreasePattern();
+      // Only the kernel reads these, so the open pattern stays until it has.
       try {
         oristudioCpDocument = await loadOristudioCpDocumentFromText(text, {
           format,
@@ -970,9 +984,10 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           },
         };
       } catch (error) {
-        await releaseEditableCreasePattern();
+        await returnToShownCreasePattern();
         throw error;
       }
+      await get().clearOristudioCpFoldedFigures();
     } else {
       parsed = parseImportedCreasePattern(text, {
         format,

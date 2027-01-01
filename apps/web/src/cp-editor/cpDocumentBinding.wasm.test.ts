@@ -251,6 +251,58 @@ describe.skipIf(!wasmAvailable)('createCpDocumentBinding', () => {
       expect((await binding.refresh())?.document).toEqual(shown!.document);
     });
 
+    it.each(changes.slice(0, 3))(
+      'does not take the pattern from before %s for the one after it',
+      async (_, call) => {
+        // The kernel makes the change, and crashes before it is read.
+        const { client } = editor;
+        const lost = () => Promise.reject(new Error('The engine was lost'));
+        const makes =
+          <A extends unknown[]>(change: (...args: A) => Promise<unknown>) =>
+          async (...args: A) => {
+            const answer = await change(...args);
+            crash();
+            return answer;
+          };
+        editor.connect.mockImplementation(
+          async () =>
+            ({
+              executeCommand: makes(client.executeCommand),
+              insertLineSegments: makes(client.insertLineSegments),
+              replaceLineSegments: makes(client.replaceLineSegments),
+              loadDocument: client.loadDocument,
+              documentGeometry: lost,
+              summary: lost,
+              operationDescriptors: lost,
+            }) as unknown as CpClient
+        );
+        await expect(call(binding, shown!)).rejects.toThrow('The engine was lost');
+        expect((await binding.refresh())?.document).toEqual(shown!.document);
+      }
+    );
+
+    it('has the one just opened when that is not shown yet', async () => {
+      const opened = await load('another');
+      crash();
+      expect((await binding.refresh())?.document).toEqual(opened.document);
+      expect(binding.loadSerial).toBe(opened.loadSerial);
+    });
+
+    it('goes back to the one shown, when the one opened in its place is no use', async () => {
+      await load('another');
+      crash();
+      await binding.returnToShown();
+      const state = await binding.execute('CreaseMakeValley', { line_ids: [2] });
+      expect(state).toMatchObject({ loadSerial: shown!.loadSerial, source: shown!.source });
+      expect(colors(state.document).slice(0, 2)).toEqual(['Blue2', 'Blue2']);
+    });
+
+    it('closes the one opened when nothing is shown', async () => {
+      shown = null;
+      await binding.returnToShown();
+      expect(binding.handle).toBeNull();
+    });
+
     it('tries again after a pattern that would not open', async () => {
       const refuses = {
         ...inProcessClient(replacement.wasm),

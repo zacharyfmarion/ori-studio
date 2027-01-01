@@ -36,6 +36,7 @@ vi.mock('../../engines/engineHost', async (importOriginal) => ({
   },
 }));
 
+const RESTARTED = { code: 'cp_engine_restarted', message: 'unreachable' };
 const PARALLEL_CP = '2 0 0 1 0\n2 0 1 1 1\n2 0 2 1 2\n2 0 3 1 3\n';
 
 const SOLVED: OristudioCpFoldedFigureSnapshot = {
@@ -72,6 +73,7 @@ describe.skipIf(!wasmAvailable)('a crash of the engine Edit works in', () => {
   let store: typeof import('./store').useWorkspaceStore;
   let runtime: typeof import('./oristudioCpRuntime');
   let handles: typeof import('../../cp-workspace/folded/foldedFigureHandles');
+  let gesture: typeof import('../../cp-workspace/folded/foldedFigureGesture').foldedFigureGesture;
   let next: CpWasm;
 
   const state = () => store.getState();
@@ -110,6 +112,7 @@ describe.skipIf(!wasmAvailable)('a crash of the engine Edit works in', () => {
     store = (await import('./store')).useWorkspaceStore;
     runtime = await import('./oristudioCpRuntime');
     handles = await import('../../cp-workspace/folded/foldedFigureHandles');
+    gesture = (await import('../../cp-workspace/folded/foldedFigureGesture')).foldedFigureGesture;
     const source = { format: 'cp' as const, filename: 'parallel.cp' };
     // A second load, so that the pattern's handle is not the one the next engine gives it.
     await runtime.loadOristudioCpDocumentFromText(PARALLEL_CP, source);
@@ -172,23 +175,115 @@ describe.skipIf(!wasmAvailable)('a crash of the engine Edit works in', () => {
     expect([0, 3].map(handles.foldedFigureHandleRefCount)).toEqual([0, 0]);
   });
 
-  it('does not leave the figure it crashed on waiting', async () => {
-    store.setState({
-      oristudioCpFoldedFigures: [figure({ snapshot: SOLVED })],
-      oristudioCpActiveFoldedFigureId: 'figure',
-    });
-    const restarted = { code: 'cp_engine_restarted', message: 'unreachable' };
+  /** The engine the next call finds crashes under it, and answers as `engineHost` has it answer. */
+  const crashesIn = (method: string) => {
     engine.client = {
       ...(engine.client as object),
-      foldFigureAnother: async () => {
+      [method]: async () => {
         crash();
-        throw restarted;
+        throw RESTARTED;
       },
     };
-    await expect(state().foldAnotherOristudioCpFigure('figure')).resolves.toBe(false);
-    expect(state().oristudioCpFoldedFigures[0].status).not.toBe('loading');
-    expect(state().oristudioCpFoldedFigures[0].handle).toBeNull();
-    expect(state().error).toEqual(restarted);
+  };
+
+  it.each([
+    ['Another solution', 'foldFigureAnother', () => state().foldAnotherOristudioCpFigure('figure')],
+    ['a copy', 'duplicateFoldedFigure', () => state().duplicateOristudioCpFoldedFigure('figure')],
+  ])(
+    'leaves a figure as it was before %s that crashed, and nothing to undo',
+    async (_, method, press) => {
+      const before = figure({ snapshot: SOLVED });
+      store.setState({
+        oristudioCpFoldedFigures: [before],
+        oristudioCpActiveFoldedFigureId: 'figure',
+      });
+      handles.retainFoldedFigureHandles([before]);
+      const { oristudioCpHistoryPast: past } = state();
+      crashesIn(method);
+      await gesture.run('verb', 'Change a folded model', press);
+      expect(state().error).toEqual(RESTARTED);
+      expect(state().oristudioCpFoldedFigures).toEqual([{ ...before, handle: null }]);
+      expect(state().oristudioCpActiveFoldedFigureId).toBe('figure');
+      expect(state().oristudioCpHistoryPast).toHaveLength(past.length);
+    }
+  );
+
+  it('lets a drag go on, and its undo put back no fold the engine took with it', async () => {
+    const before = figure({ snapshot: SOLVED });
+    store.setState({ oristudioCpFoldedFigures: [before] });
+    handles.retainFoldedFigureHandles([before]);
+    const drag = gesture.begin('canvas')!;
+    const moveTo = (rotation: number) =>
+      store.setState({
+        oristudioCpFoldedFigures: state().oristudioCpFoldedFigures.map((held) => ({
+          ...held,
+          placement: { ...held.placement, rotation },
+        })),
+      });
+    moveTo(1);
+    crash();
+    moveTo(2);
+    await gesture.commit(drag, 'Move folded model');
+    expect(state().oristudioCpHistoryPast.at(-1)?.foldedFigures).toEqual([
+      { ...before, handle: null },
+    ]);
+  });
+
+  describe('as a file is opened', () => {
+    const TEXT = 'not read by this kernel';
+    const openOri = () => state().loadCreasePatternText(TEXT, { filename: 'next.ori' });
+    /** An engine that reads any .ori as a pattern of its own. */
+    const readsOri = (over: object = {}) => {
+      const client = engine.client as Record<string, (...args: unknown[]) => unknown>;
+      engine.client = {
+        ...client,
+        loadOri: () => client.loadCp(PARALLEL_CP.replaceAll('2 0', '3 0'), 'next'),
+        ...over,
+      };
+    };
+    const stillEditable = async () => {
+      await expect(
+        state().executeOristudioCpCommand('CreaseMakeValley', { line_ids: [2] })
+      ).resolves.toBe(true);
+      expect(colors()).toEqual(['Blue2', 'Blue2', 'Red1', 'Red1']);
+    };
+
+    it.each([
+      ['refused', () => readsOri({ loadOri: () => Promise.reject(new Error('Not an .ori')) })],
+      ['read, and of no use', () => readsOri({ exportFoldFile: async () => 'not a FOLD file' })],
+      ['one that crashes the engine', () => crashesIn('loadOri')],
+      [
+        'one that crashes it once read',
+        () => {
+          readsOri();
+          crashesIn('exportFoldFile');
+        },
+      ],
+    ])(
+      'keeps the open pattern, its figures and its history when the file is %s',
+      async (_, arrange) => {
+        store.setState({ oristudioCpFoldedFigures: [figure({ handle: null })] });
+        const { oristudioCpHistoryPast: past } = state();
+        arrange();
+        await openOri();
+        expect(state().status).toBe('error');
+        expect(state().oristudioCpFoldedFigures).toHaveLength(1);
+        expect(state().oristudioCpHistoryPast).toHaveLength(past.length);
+        await stillEditable();
+      }
+    );
+
+    it('opens it all the same when only its foldability check crashes', async () => {
+      readsOri();
+      crashesIn('executeCommand');
+      await openOri();
+      expect(state().error).toBeNull();
+      expect(colors()).toEqual(['Blue2', 'Blue2', 'Blue2', 'Blue2']);
+      await expect(
+        state().executeOristudioCpCommand('CreaseMakeMountain', { line_ids: [1] })
+      ).resolves.toBe(true);
+      expect(colors()).toEqual(['Red1', 'Blue2', 'Blue2', 'Blue2']);
+    });
   });
 
   it('tries a pattern that crashes the next engine too only when asked again', async () => {

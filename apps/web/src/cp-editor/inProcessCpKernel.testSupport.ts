@@ -89,6 +89,8 @@ export function inProcessClient(wasm: CpWasm) {
     summary: (handle: number) => answerLater(() => wasm.document_summary(handle)),
     sheetIndex: (handle: number) => answerLater(() => wasm.sheet_index(handle)),
     exportCp: (handle: number) => answerLater(() => wasm.export_cp(handle)),
+    exportFoldFile: (handle: number) =>
+      answerLater(() => wasm.export_fold_file(handle, new Uint32Array(0))),
     exportFoldLines: (handle: number, lineIds: readonly number[]) =>
       answerLater(() => wasm.export_fold_lines(handle, [...lineIds])),
     executeCommand: (

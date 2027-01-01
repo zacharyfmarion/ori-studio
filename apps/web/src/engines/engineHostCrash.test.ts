@@ -44,6 +44,9 @@ function madeUpKernel() {
       change();
       throw uncoded('refused without a code');
     },
+    async exportFold() {
+      throw { code: 'worker_oristudio_cp', message: 'its kernel could not be fetched' };
+    },
     async loadCp() {
       change();
       return 0;
@@ -141,6 +144,7 @@ describe('a call that crashes the engine', () => {
     const engine = await connectEngine('oristudio-cp');
     await expect(engine.exportCp(0)).rejects.toMatchObject({ message: 'refused without a code' });
     await expect(engine.freeDocument(4)).rejects.toMatchObject({ code: 'invalid_handle' });
+    await expect(engine.exportFold(0)).rejects.toMatchObject({ code: 'worker_oristudio_cp' });
     expect(losses).toEqual([]);
     expect(await connectEngine('oristudio-cp')).toBe(engine);
   });

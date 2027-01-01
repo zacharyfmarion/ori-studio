@@ -8,6 +8,7 @@ import {
   resetFolded3dAuxLines,
 } from '../../cp-workspace/folded/folded3dAuxLines';
 import {
+  forgetFoldedFigureHandles,
   resetFoldedFigureHandles,
   retainFoldedFigureHandle,
 } from '../../cp-workspace/folded/foldedFigureHandles';
@@ -20,11 +21,13 @@ import type { WorkspaceState } from './types';
 
 const asks = vi.hoisted(() => ({
   calls: [] as Array<[number, number]>,
+  fail: null as unknown,
   answer: { faces: [0], points: [0, 0, 0, 1, 0, 0] },
 }));
 vi.mock('./oristudioCpRuntime', () => ({
   getOristudioCpFolded3dAuxLines: async (handle: number, documentHandle: number) => {
     asks.calls.push([handle, documentHandle]);
+    if (asks.fail) throw asks.fail;
     return asks.answer;
   },
 }));
@@ -68,6 +71,7 @@ async function settle(): Promise<void> {
 
 beforeEach(async () => {
   asks.calls = [];
+  asks.fail = null;
   refresh.mockClear();
   resetFolded3dAuxLines();
   resetFolded3dAuxLinesSync();
@@ -89,6 +93,31 @@ afterEach(() => {
 });
 
 describe('installFolded3dAuxLinesSync', () => {
+  it('gives up on aux lines the engine crashes under each time a figure is folded again', async () => {
+    asks.fail = { code: 'cp_engine_restarted', message: 'unreachable' };
+    store.setState({ oristudioCpDocument: withAux([0, 0.5, 1, 0.5]) });
+    /** The crash takes the figure's fold, and a rehydrate gives it another. */
+    const foldedAgain = async (handle: number) => {
+      await settle();
+      forgetFoldedFigureHandles();
+      retainFoldedFigureHandle(handle);
+      store.setState({
+        oristudioCpFoldedFigures: [
+          { id: 'spatial', handle, folded3d: {} },
+        ] as unknown as Slice['oristudioCpFoldedFigures'],
+      });
+    };
+    for (const handle of [10, 11, 12, 13]) await foldedAgain(handle);
+    await settle();
+    expect(asks.calls.map(([handle]) => handle)).toEqual([7, 10]);
+
+    // Other aux lines are another question.
+    asks.fail = null;
+    store.setState({ oristudioCpDocument: withAux([0, 0.25, 1, 0.25]) });
+    await settle();
+    expect(folded3dAuxLinesOf(13)).toBe(asks.answer);
+  });
+
   it('asks nothing of a document with no aux lines, and redraws nothing', async () => {
     await settle();
     expect(asks.calls).toEqual([]);

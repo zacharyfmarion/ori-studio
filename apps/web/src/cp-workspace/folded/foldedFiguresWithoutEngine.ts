@@ -4,6 +4,11 @@ import { foldedFiguresAtRest } from './foldedFiguresAtRest';
 import { foldedFlatScenes } from './foldedFlatScenes';
 import { foldedFigureSpreadScene } from './foldedFlatSpreadScene';
 
+/** A list of folded figures, as the crash left each of them. */
+export type WithoutFolds = (
+  figures: readonly OristudioCpFoldedFigureEntry[]
+) => OristudioCpFoldedFigureEntry[];
+
 /**
  * What the folded figures are once the engine that folded them has crashed: as a
  * file reopens them, drawn as they were and holding no fold. A figure whose
@@ -17,14 +22,11 @@ import { foldedFigureSpreadScene } from './foldedFlatSpreadScene';
  * every list that holds them: a figure two lists share stays one object, and one
  * with no fold to lose is itself, which tells a rehydrate it has been tried.
  */
-export function foldedFiguresWithoutEngine(): (
-  figures: readonly OristudioCpFoldedFigureEntry[]
-) => OristudioCpFoldedFigureEntry[] {
+export function foldedFiguresWithoutEngine(): WithoutFolds {
   const scenes = foldedFlatScenes();
   const known = new Map<OristudioCpFoldedFigureEntry, OristudioCpFoldedFigureEntry>();
 
-  const withoutFold = (figure: OristudioCpFoldedFigureEntry): OristudioCpFoldedFigureEntry => {
-    const [rested = figure] = foldedFiguresAtRest([figure]);
+  const withoutFold = (rested: OristudioCpFoldedFigureEntry): OristudioCpFoldedFigureEntry => {
     if (rested.handle === null) return rested;
     const scene = foldedFigureSavesLiveSpreadScene(rested)
       ? foldedFigureSpreadScene(rested, scenes)
@@ -34,8 +36,21 @@ export function foldedFiguresWithoutEngine(): (
 
   return (figures) =>
     figures.map((figure) => {
-      const left = known.get(figure) ?? withoutFold(figure);
-      known.set(figure, left);
+      // By what it was at rest, which is how a list kept from before the press has it.
+      const [rested = figure] = foldedFiguresAtRest([figure]);
+      const left = known.get(rested) ?? withoutFold(rested);
+      known.set(rested, left);
       return left;
     });
+}
+
+const keepers = new Set<(without: WithoutFolds) => void>();
+
+/** Whoever keeps folded figures outside the store is given each crash's, to let go of theirs. */
+export function onFoldedFiguresLost(keeper: (without: WithoutFolds) => void): void {
+  keepers.add(keeper);
+}
+
+export function announceFoldedFiguresLost(without: WithoutFolds): void {
+  for (const keeper of keepers) keeper(without);
 }
