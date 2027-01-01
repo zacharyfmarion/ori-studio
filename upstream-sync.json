@@ -58,7 +58,13 @@
       "last_checked_date": "2026-10-01",
       "open_port_candidates": [
         "roughContour.ts stale-contour clear (v0.7.15). May not apply: our layout/contours.rs computes into a fresh result map rather than mutating persistent node state. See implementation-plans/bp-studio-sync-2026-08-10.md.",
-        "a6c559b5 edge-case contour bug (contour start-point shift for in-node flaps; v0.7.16). See implementation-plans/box-pleating-studio-sync-2026-10-01.md."
+        "a6c559b5 edge-case contour bug (contour start-point shift for in-node flaps; v0.7.16). See implementation-plans/box-pleating-studio-sync-2026-10-01.md.",
+        "eae23366 .bps format 0.8 (StrategyMigration: partition strategy moves to JOverlap.gadget/join; v0.8.0). Files saved by v0.8.0+ are refused until ported. See implementation-plans/box-pleating-studio-sync-2027-01-01.md.",
+        "5bbab74d GeneralUnion tolerance handling for very short edges (v0.8.0). See implementation-plans/box-pleating-studio-sync-2027-01-01.md.",
+        "5d489967 + f2519aa9 reject stretches with crossing junctions (v0.8.8). See implementation-plans/box-pleating-studio-sync-2027-01-01.md.",
+        "1f27490e reject non-integral values on load (v0.8.8; outside the watch paths). See implementation-plans/box-pleating-studio-sync-2027-01-01.md.",
+        "2045692e direct universal GPS scale (v0.9.0; speed only). See implementation-plans/box-pleating-studio-sync-2027-01-01.md.",
+        "Untriaged: 37 src/core/ commits in 5029782a..b54ead23 (v0.9.0). last_checked_commit is held back until they are triaged. See implementation-plans/box-pleating-studio-sync-2027-01-01.md."
       ],
       "oracle": "tools/bp-studio-oracle/oracle.mjs",
       "watch_paths": [
