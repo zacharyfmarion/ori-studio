@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SPREAD_AMOUNT_RANGE } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import { atRest, flapOver, foldedStrip } from '../../fold/video/foldMovingPaper.testSupport';
 import { FRONT, legOf, poseOf, windowOf } from '../../fold/video/foldVideoPaper.fixtures';
@@ -44,7 +45,7 @@ const drawnStrip = (right = 1) =>
 
 /** The reader has the layers of these steps, and of no other, this far apart: the deep ones show on the right. */
 const opened = (apart: number, ...steps: readonly number[]): OpenedSteps =>
-  new Map(steps.map((step) => [step, { way: { kind: 'depth', pad: [1, 0], keep: 'top' }, apart }]));
+  new Map(steps.map((step) => [step, { way: { kind: 'depth', pad: [1, 0] }, apart }]));
 
 const only = (layers: readonly StageLayer[]) => {
   expect(layers).toHaveLength(1);
@@ -282,6 +283,23 @@ describe('layers that a reader opens', () => {
     // The fold is followed by a turn and a picture of the same paper, whose author spread it to the right.
     expect(film.layersIn(stageStateOf({ folded: 1 }))!.way.kind).toBe('depth');
     expect(film.layersIn(stageStateOf({ folded: 0 }))!.way.kind).toBe('connected');
+  });
+
+  it('start each kind as the nearest picture before has it, or else as the app does', () => {
+    const own = { kind: 'affine', amount: 0.1, keep: 'bottom', skew: 0.5, axisDeg: 25 } as const;
+    const film = new StageFilm(
+      stripWith({ [STRIP.stands]: ({ spread }) => ({ spread: { ...spread, own } }) })
+    );
+    const { amount, ...way } = own;
+    const apart = amount / SPREAD_AMOUNT_RANGE.affine.max;
+    for (const step of [STRIP.stands, STRIP.jumps])
+      expect(film.startOf('affine', step)).toEqual({ way, apart });
+    const first = film.startOf('affine', STRIP.turns);
+    expect(first).toEqual({
+      way: { kind: 'affine', keep: 'top', skew: 1, axisDeg: 81 },
+      apart: expect.closeTo(0.03 / SPREAD_AMOUNT_RANGE.affine.max),
+    });
+    expect(film.startOf('depth', STRIP.jumps).way.kind).toBe('depth');
   });
 });
 

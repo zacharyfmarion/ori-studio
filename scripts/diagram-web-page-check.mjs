@@ -228,13 +228,18 @@ async function choose(reader, count, check) {
     const left = await differs(what);
     if (left > SAME) unlike.push(`${what} at ${k} by ${(100 * left).toFixed(1)}%`);
   };
-  const apart = page.getByRole('slider', { name: 'How far apart the layers are' });
-  const slideApart = async () => {
-    await apart.fill('900');
+  const slider = (name) => page.getByRole('slider', { name });
+  const slideToEnd = async (name) => {
+    await slider(name).fill(await slider(name).getAttribute('max'));
     await reader.toRest();
   };
-  const ways = ['Affine', 'Depth', 'Default'].map((way) => () => press(button(way)));
-  const canOpen = () => apart.evaluate((slider) => !slider.closest('[inert]'));
+  const slideApart = () => slideToEnd('Amount');
+  const ways = [
+    ...['Affine', 'Top', 'Bottom'].map((name) => () => press(button(name))),
+    ...['Skew', 'Axis'].map((name) => () => slideToEnd(name)),
+    ...['Depth', 'Default'].map((name) => () => press(button(name))),
+  ];
+  const canOpen = () => slider('Amount').evaluate((one) => !one.closest('[inert]'));
   const asDrawn = () => press(button('As drawn'));
   const choices = {
     'another color': { changes: [() => press(button('Blue'))], restore: asDrawn },

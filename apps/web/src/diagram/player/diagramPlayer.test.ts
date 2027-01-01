@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SPREAD_AMOUNT_RANGE } from '../../cp-workspace/folded/layerSpreadSettings';
 import { foldVideoGl, type FoldVideoGl } from '../../fold/video/foldVideoGl.testSupport';
 import { FoldPaperTooDeepError, FoldVideoPainter } from '../../fold/video/foldVideoPainter';
 import { FOLD_VIDEO_PASS_MS } from '../../fold/video/foldVideoPlan';
@@ -492,26 +493,57 @@ describe('opening the layers', () => {
 
   it('opens them a little for it to be seen which way they go, where they are flat', async () => {
     const { player } = await open();
-    player.showAt(STRIP.folds, 1);
-    player.setApart(0);
+    player.showAt(STRIP.jumps, 0);
+    expect(player.layers).toMatchObject({ way: { kind: 'connected' }, apart: 0 });
     player.pointLayers([0, 1]);
-    expect(player.layers!.apart).toBeGreaterThan(0.2);
+    // 7%, where the app starts that kind.
+    expect(player.layers!.apart).toBeCloseTo(0.07);
     player.setApart(0.9);
     player.pointLayers([1, 0]);
     expect(player.layers!.apart).toBe(0.9);
   });
 
-  it('remembers how the reader had each kind of spread', async () => {
+  it('starts each kind of spread as the app does, and has it again as the reader left it', async () => {
     const { player } = await open();
     player.showAt(STRIP.stands, 0);
     player.pointLayers([0, 1]);
+    const depth = player.layers;
     player.setLayerKind('affine');
-    expect(player.layers!.way.kind).toBe('affine');
-    player.setKeep('bottom');
+    expect(player.layers).toMatchObject({
+      way: { kind: 'affine', keep: 'top', skew: 1, axisDeg: 81 },
+      apart: expect.closeTo(0.03 / SPREAD_AMOUNT_RANGE.affine.max),
+    });
+    player.setAffine({ keep: 'bottom' });
+    player.setAffine({ axisDeg: 30 });
+    player.setApart(0.4);
     player.setLayerKind('depth');
-    expect(player.layers!.way).toMatchObject({ kind: 'depth', pad: [0, 1] });
+    expect(player.layers).toEqual(depth);
     player.setLayerKind('affine');
-    expect(player.layers!.way.keep).toBe('bottom');
+    expect(player.layers).toMatchObject({
+      way: { kind: 'affine', keep: 'bottom', skew: 1, axisDeg: 30 },
+      apart: 0.4,
+    });
+  });
+
+  it('starts a kind afresh that was flat when the reader left it', async () => {
+    const { player } = await open();
+    player.showAt(STRIP.jumps, 0);
+    expect(player.layers).toMatchObject({ way: { kind: 'connected' }, apart: 0 });
+    player.setLayerKind('affine');
+    player.setLayerKind('connected');
+    expect(player.layers!.apart).toBeCloseTo(0.07);
+  });
+
+  it('has a pad for the two kinds that are pointed, and Affine’s values for Affine', async () => {
+    const { player } = await open();
+    player.showAt(STRIP.stands, 0);
+    const depth = player.layers;
+    player.setAffine({ skew: 0.5 });
+    expect(player.layers).toEqual(depth);
+    player.setLayerKind('affine');
+    const affine = player.layers;
+    player.pointLayers([0, 1]);
+    expect(player.layers).toEqual(affine);
   });
 
   it('opens those of the step that shows, and of no other', async () => {

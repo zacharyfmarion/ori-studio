@@ -78,6 +78,8 @@ export interface RecordedSpread {
   own: LayerSpreadOptions | null;
   /** What the author's Affine holds still. */
   held: { keep: SpreadKeep; at: SheetPlace } | null;
+  /** Whether the step's picture shows what the app has for the front of its model: Affine's top and bottom are that front's. */
+  isFront: boolean;
   before: RecordedLayers | null;
   after: RecordedLayers | null;
 }

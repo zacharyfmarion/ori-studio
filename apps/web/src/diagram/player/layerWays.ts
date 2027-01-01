@@ -7,15 +7,10 @@
  * Pure.
  */
 import type { Mat3 } from '@treemaker/origami-simulator';
-import {
-  affineOpening,
-  fitAffine,
-  invert,
-  transform,
-  type Affine,
-} from '../../cp-workspace/folded/affineOpening';
+import { affineOpening, fitAffine, type Affine } from '../../cp-workspace/folded/affineOpening';
 import {
   spreadUnit,
+  type AffineSpreadOptions,
   type LayerSpreadOptions,
   type SpreadKeep,
   type SpreadKind,
@@ -32,17 +27,17 @@ import type { Point } from '../../lib/geometry';
 import type { PlanePoint, RecordedLayers, RecordedSpread, SheetPlace } from './recordedDiagram';
 
 /**
- * How layers open. `pad` is a place on a pad as wide as 1 from its middle, x
- * right and y down as they are seen: where the near layers go (Default), where
- * the deep ones go (Depth), or the axis that they open about, as far from the
- * middle as there is skew in it (Affine).
+ * How layers open toward a place on a pad as wide as 1 from its middle, x right
+ * and y down as they are seen: where the near ones go (Default), or the deep
+ * ones (Depth).
  */
-export interface LayerWay {
-  kind: SpreadKind;
+export interface PointedWay {
+  kind: 'connected' | 'depth';
   pad: PlanePoint;
-  /** What holds still, for Affine. */
-  keep: SpreadKeep;
 }
+/** How they open by Affine, in the app's own values: its axis is one of the unfolded sheet. */
+export type AffineWay = Omit<AffineSpreadOptions, 'amount'>;
+export type LayerWay = PointedWay | AffineWay;
 
 /** Paper at rest, at one of its ends, and how it is seen. */
 export interface RestingPaper {
@@ -60,15 +55,14 @@ export const STARTS: Readonly<Record<SpreadKind, LayerSpreadOptions>> = {
   depth: DEFAULT_DEPTH_SPREAD,
 };
 
-/** How far apart a slider has the layers, from flat to the most the app allows: finer near flat, where diagrams are drawn. */
-export const amountAt = (kind: SpreadKind, apart: number) =>
-  SPREAD_AMOUNT_RANGE[kind].max * apart ** 2;
+/** How far apart layers are is a share of the most that the app lets a kind of spread have them. */
+export const amountAt = (kind: SpreadKind, apart: number) => SPREAD_AMOUNT_RANGE[kind].max * apart;
 export const apartOf = ({ kind, amount }: LayerSpreadOptions) =>
-  Math.sqrt(amount / SPREAD_AMOUNT_RANGE[kind].max);
+  amount / SPREAD_AMOUNT_RANGE[kind].max;
 
 /** The least of the solved heights that is kept: enough to say which layer is nearer. */
 export const LEAST_THICKNESS = 0.03;
-/** How much of those heights the slider opens, whichever way the layers go: as much as Default does. */
+/** How much of those heights is open, whichever way the layers go: as much as Default opens. */
 export const thicknessAt = (apart: number) =>
   Math.max(LEAST_THICKNESS, amountAt('connected', apart));
 
@@ -88,39 +82,47 @@ export const showsFront = ({
 /** The panel that holds still, for Affine to keep what is asked; null where none is known to. */
 export type HeldBy = (keep: SpreadKeep) => number | null;
 
+/**
+ * Where the paper's own front has what the app keeps. The app means the front of
+ * the model in a picture of it (`isFront`), which need not be the paper's: one
+ * folded from a crease pattern has it where it is seen from in front.
+ */
+export const keptSide = (
+  resting: Parameters<typeof showsFront>[0],
+  isFront: boolean,
+  keep: SpreadKeep
+): SpreadKeep => {
+  if (showsFront(resting) === isFront) return keep;
+  return keep === 'top' ? 'bottom' : 'top';
+};
+
 /** What keeps still on a paper: in the way of its author's picture, `held`, what that does. */
-export function heldOn(resting: RestingPaper, held: RecordedSpread['held']): HeldBy {
-  // On top is what the reader sees on top: from behind, the bottom of the paper's own front.
-  const isFront = showsFront(resting);
+export function heldOn(
+  resting: RestingPaper,
+  { held, isFront }: Pick<RecordedSpread, 'held' | 'isFront'>
+): HeldBy {
   return (keep) => {
     const theirs = held?.keep === keep ? panelAt(resting.paper, held.at) : null;
-    return theirs ?? resting.layers.holds[isFront === (keep === 'top') ? 'top' : 'bottom'];
+    return theirs ?? resting.layers.holds[keptSide(resting, isFront, keep)];
   };
 }
 
-/** A spread of the app's, as a pad shows it on a paper. */
-export function wayOf(spread: LayerSpreadOptions, resting: RestingPaper, heldBy: HeldBy): LayerWay {
-  if (spread.kind === 'connected') {
-    const [x, y] = spread.reveal;
-    return { kind: 'connected', pad: [x / REVEAL_RADIUS.max, y / REVEAL_RADIUS.max], keep: 'top' };
+/** The way that a spread of the app's goes, without how far. */
+export function wayOf(spread: LayerSpreadOptions): LayerWay {
+  if (spread.kind === 'affine') {
+    const { kind, keep, skew, axisDeg } = spread;
+    return { kind, keep, skew, axisDeg };
   }
-  if (spread.kind === 'depth') {
-    const [x, y] = spreadUnit(spread.toward);
-    return { kind: 'depth', pad: [x, y], keep: 'top' };
-  }
-  const { skew, keep, axisDeg } = spread;
-  const axis = (axisDeg * Math.PI) / 180;
-  const held = heldBy(keep);
-  const lies = held === null ? null : liesOnSheet(resting, held);
-  const seen = lies ? seenAxis(lies, resting.rotation, axis) : axis;
-  return { kind: 'affine', pad: [skew * Math.cos(seen), skew * Math.sin(seen)], keep };
+  if (spread.kind === 'depth') return { kind: 'depth', pad: spreadUnit(spread.toward) };
+  const [x, y] = spread.reveal;
+  return { kind: 'connected', pad: [x / REVEAL_RADIUS.max, y / REVEAL_RADIUS.max] };
 }
 
 /** How near the middle of the pad the pointer is at the middle. */
 const MIDDLE = 0.08;
 
 /** The way with the pad pointed at somewhere else. Depth has a direction and nothing more. */
-export function pointedTo(way: LayerWay, [x, y]: PlanePoint): LayerWay {
+export function pointedTo(way: PointedWay, [x, y]: PlanePoint): PointedWay {
   const long = Math.hypot(x, y);
   if (way.kind === 'depth') return long < 0.01 ? way : { ...way, pad: [x / long, y / long] };
   if (long < MIDDLE) return { ...way, pad: [0, 0] };
@@ -147,19 +149,6 @@ function liesOnSheet({ paper, atEnd }: RestingPaper, panel: number): Affine | nu
     corners.map((v) => onPattern(paper, v)),
     corners.map((v) => ({ x: places[first + 3 * v]!, y: places[first + 3 * v + 1]! }))
   );
-}
-
-/** An axis of the crease pattern as it is seen on the screen, and back. */
-function seenAxis({ linear }: Affine, [a, b, , d, e]: Mat3, axis: number): number {
-  const { x, y } = transform(linear, { x: Math.cos(axis), y: Math.sin(axis) });
-  return Math.atan2(-(d * x + e * y), a * x + b * y);
-}
-function patternAxis({ linear }: Affine, [a, b, , d, e]: Mat3, seen: number): number {
-  const [across, down] = [Math.cos(seen), Math.sin(seen)];
-  const unmap = invert(linear);
-  if (!unmap) return seen;
-  const { x, y } = transform(unmap, { x: across * a - down * d, y: across * b - down * e });
-  return Math.atan2(y, x);
 }
 
 /** The sides of the sheet: where its shares are of. */
@@ -256,19 +245,20 @@ function roomAt(ring: readonly SheetPlace[], [x, y]: SheetPlace): number {
  */
 export function layerMoves(
   resting: RestingPaper,
-  { kind, pad }: LayerWay,
+  way: LayerWay,
   apart: number,
   held: number | null
 ): Float32Array {
   const { paper, layers, rotation } = resting;
   const count = paper.sheet.length / 2;
   const moves = new Float32Array(3 * count);
-  const amount = amountAt(kind, apart);
+  const amount = amountAt(way.kind, apart);
   if (amount <= 0) return moves;
-  if (kind === 'affine') {
-    if (held !== null) moveAffine(moves, resting, held, pad, amount);
+  if (way.kind === 'affine') {
+    if (held !== null) moveAffine(moves, resting, held, { ...way, amount });
     return moves;
   }
+  const { kind, pad } = way;
   const [ax, ay, az, bx, by, bz] = rotation;
   const side = showsFront(resting) ? 0 : 1;
   const slide = (v: number, across: number, down: number) => {
@@ -302,15 +292,11 @@ function moveAffine(
   moves: Float32Array,
   resting: RestingPaper,
   held: number,
-  pad: PlanePoint,
-  amount: number
+  spread: AffineSpreadOptions
 ): void {
-  const { paper, atEnd, rotation } = resting;
+  const { paper, atEnd } = resting;
   const lies = liesOnSheet(resting, held);
-  if (!lies) return;
-  const skew = Math.min(1, Math.hypot(...pad));
-  const axis = skew > 0 ? patternAxis(lies, rotation, Math.atan2(pad[1], pad[0])) : 0;
-  const openedAt = affineOpening(lies, { amount, skew, axisDeg: (axis * 180) / Math.PI });
+  const openedAt = lies && affineOpening(lies, spread);
   if (!openedAt) return;
   const first = firstPlace(paper, atEnd);
   for (let v = 0; 3 * v < moves.length; v += 1) {

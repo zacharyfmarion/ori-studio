@@ -20,6 +20,11 @@
   height: 40px;
 }
 
+/* It is in a panel that scrolls, which a finger that goes up or down on it still does. */
+.range[data-look='plain'] {
+  touch-action: pan-y;
+}
+
 .range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: var(--ends);

@@ -62,14 +62,14 @@ export function multiply([a, b, c, d]: Mat2, [e, f, g, h]: Mat2): Mat2 {
   return [a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h];
 }
 
-export function invert([a, b, c, d]: Mat2): Mat2 | null {
+function invert([a, b, c, d]: Mat2): Mat2 | null {
   const det = a * d - b * c;
   const size = Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d));
   if (!Number.isFinite(det) || Math.abs(det) <= 1e-12 * size * size) return null;
   return [d / det, -b / det, -c / det, a / det];
 }
 
-export function transform([a, b, c, d]: Mat2, { x, y }: Point): Point {
+function transform([a, b, c, d]: Mat2, { x, y }: Point): Point {
   return { x: a * x + b * y, y: c * x + d * y };
 }
 

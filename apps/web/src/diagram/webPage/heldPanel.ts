@@ -6,8 +6,8 @@
  *
  * Pure.
  */
-import { facesToHold, type SpreadKeep } from '../../cp-workspace/folded/foldedLayerSpread';
-import { placeOnPanel, showsFront } from '../player/layerWays';
+import { facesToHold } from '../../cp-workspace/folded/foldedLayerSpread';
+import { keptSide, placeOnPanel } from '../player/layerWays';
 import type { PlanePoint, SheetPlace } from '../player/recordedDiagram';
 import { pictureUnitIn } from '../video/diagramVideoPicturePlane';
 import type { DrawnCorner } from './drawnFaces';
@@ -25,11 +25,12 @@ const SAME_PLACE = 1e-3;
 /** As much better as another panel has to fit than the one the app would hold now. */
 const SAME_FIT = 1e-6;
 
-/** Null where the picture is not opened that way, or does not say what it draws. */
+/** Null where the picture is not opened that way, or does not say what it draws. `isFront` is of it (`RecordedSpread`). */
 export function heldInPicture(
   faces: readonly (readonly DrawnCorner[])[],
   spreads: StateSpreads,
-  pictured: PicturedPaper
+  pictured: PicturedPaper,
+  isFront: boolean
 ): HeldPanel | null {
   const { own, paper, layers, pose } = pictured;
   if (own?.kind !== 'affine' || faces.length === 0) return null;
@@ -40,9 +41,7 @@ export function heldInPicture(
     const there = faces.flat().filter((corner) => apart(corner.folded, place) < SAME_PLACE * size);
     return there.length > 0 ? [{ vertex, drawn: there.map(({ drawn }) => drawn) }] : [];
   });
-  // On top in the picture is at the bottom of a model seen from behind.
-  const isFront = showsFront({ layers, rotation: pose.rotation });
-  const keep: SpreadKeep = isFront === (own.keep === 'top') ? 'top' : 'bottom';
+  const keep = keptSide({ layers, rotation: pose.rotation }, isFront, own.keep);
   let best: { panel: number; off: number } | null = null;
   for (const face of facesToHold(spreads.front, keep)) {
     const panel = panelOn(spreads, paper, face);

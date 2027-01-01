@@ -2,7 +2,6 @@
  * The papers of a diagram at rest with their layers opened (`layerWays.ts`):
  * one copy of each for the painter, whose places change as its layers do.
  */
-import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import {
   layerMoves,
@@ -10,9 +9,7 @@ import {
   panelAt,
   placeOnPanel,
   restingAt,
-  STARTS,
   thicknessAt,
-  wayOf,
   type HeldBy,
   type LayerWay,
   type RestingPaper,
@@ -22,16 +19,10 @@ import type { RecordedLayers, SheetPlace } from './recordedDiagram';
 /** How the layers of a paper at rest are to lie. */
 export interface AskedLayers extends RestingPaper {
   way: LayerWay;
-  /** As far apart as a slider has them, 0 to 1. */
+  /** As a share of the most that they can be, 0 to 1. */
   apart: number;
   heldBy: HeldBy;
-  /** How the author of the step has them; null where they say nothing of it. */
-  own: LayerSpreadOptions | null;
 }
-
-/** How a kind of spread starts on a paper: as its author has it where that is theirs, and else as the app does. */
-export const startingWay = (kind: SpreadKind, asked: AskedLayers): LayerWay =>
-  wayOf(asked.own?.kind === kind ? asked.own : STARTS[kind], asked, asked.heldBy);
 
 /** How far a paper's layers are from closed to what is asked, and from that to what the next step asks. */
 export interface Opening {
@@ -63,7 +54,7 @@ export class OpenedPapers {
   movesOf(asked: AskedLayers): Float32Array {
     const { layers, rotation, way, apart } = asked;
     const held = way.kind === 'affine' ? asked.heldBy(way.keep) : null;
-    const key = [way.kind, held, apart, ...way.pad, ...rotation].join();
+    const key = [namedWay(way), held, apart, ...rotation].join();
     const kept = this.moves.get(layers) ?? [];
     const has = kept.find((one) => one.key === key);
     if (has) return has.moves;
@@ -136,5 +127,6 @@ export class OpenedPapers {
   }
 }
 
+const namedWay = (way: LayerWay) => Object.values(way).join();
 const nameOf = ({ way, apart, rotation }: AskedLayers) =>
-  [way.kind, way.keep, ...way.pad, apart, ...rotation].join();
+  [namedWay(way), apart, ...rotation].join();

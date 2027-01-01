@@ -14,18 +14,22 @@ import {
   sheetPlaceOf,
   showsFront,
   wayOf,
-  type LayerWay,
+  type AffineWay,
+  type PointedWay,
   type RestingPaper,
 } from './layerWays';
+import type { PlanePoint } from './recordedDiagram';
 import { flapLayers, FROM_BEHIND, sheetLayers } from './recordedDiagram.testSupport';
 
 const paper = flapOver(5);
 const front: RestingPaper = { paper, atEnd: true, layers: flapLayers(), rotation: IDENTITY };
 const behind: RestingPaper = { ...front, rotation: FROM_BEHIND };
-const way = (one: Partial<LayerWay>): LayerWay => ({
-  kind: 'connected',
-  pad: [0, 0],
-  keep: 'top',
+const toward = (pad: PlanePoint, kind: PointedWay['kind'] = 'connected'): PointedWay => ({
+  kind,
+  pad,
+});
+const affine = (one: Partial<AffineWay> = {}): AffineWay => ({
+  ...{ kind: 'affine', keep: 'top', skew: 0, axisDeg: 0 },
   ...one,
 });
 
@@ -38,23 +42,24 @@ function gone(resting: RestingPaper, moves: Float32Array, line: number) {
 
 describe('the pad', () => {
   it('goes no further than its rim, and has a middle that is easily hit', () => {
-    expect(pointedTo(way({}), [3, 4]).pad).toEqual([expect.closeTo(0.6), expect.closeTo(0.8)]);
-    expect(pointedTo(way({}), [0.3, -0.4])).toMatchObject({ pad: [0.3, -0.4] });
-    expect(pointedTo(way({ pad: [0.5, 0] }), [0.04, 0.03])).toMatchObject({ pad: [0, 0] });
+    const middle = toward([0, 0]);
+    expect(pointedTo(middle, [3, 4]).pad).toEqual([expect.closeTo(0.6), expect.closeTo(0.8)]);
+    expect(pointedTo(middle, [0.3, -0.4])).toEqual(toward([0.3, -0.4]));
+    expect(pointedTo(toward([0.5, 0]), [0.04, 0.03])).toEqual(middle);
   });
 
   it('only points for Depth, which has a direction and nothing more', () => {
-    const depth = way({ kind: 'depth', pad: [1, 0] });
-    expect(pointedTo(depth, [0, 0.2])).toMatchObject({ pad: [0, 1] });
+    const depth = toward([1, 0], 'depth');
+    expect(pointedTo(depth, [0, 0.2])).toEqual(toward([0, 1], 'depth'));
     expect(pointedTo(depth, [0, 0])).toBe(depth);
   });
 });
 
 describe('how far apart layers are', () => {
-  it('goes from flat to the most the app has, for each kind', () => {
+  it('goes evenly from flat to the most the app has, for each kind', () => {
     for (const kind of ['connected', 'affine', 'depth'] as const) {
-      expect(amountAt(kind, 0)).toBe(0);
-      expect(amountAt(kind, 1)).toBe(SPREAD_AMOUNT_RANGE[kind].max);
+      const most = SPREAD_AMOUNT_RANGE[kind].max;
+      expect([0, 0.5, 1].map((apart) => amountAt(kind, apart))).toEqual([0, most / 2, most]);
     }
     const amount = amountAt('depth', 0.4);
     expect(apartOf({ kind: 'depth', amount, toward: 'up' })).toBeCloseTo(0.4);
@@ -81,17 +86,25 @@ describe('a place on the sheet', () => {
 });
 
 describe('what Affine holds still', () => {
-  it('is on top as the reader sees it', () => {
-    expect(heldOn(front, null)('top')).toBe(1);
-    expect(heldOn(front, null)('bottom')).toBe(0);
-    expect(heldOn(behind, null)('top')).toBe(0);
+  const both = (resting: RestingPaper, isFront: boolean) =>
+    (['top', 'bottom'] as const).map(heldOn(resting, { held: null, isFront }));
+
+  it('is what the front of the model has on top, whichever side a picture shows', () => {
+    expect(both(front, true)).toEqual([1, 0]);
+    expect(both(behind, false)).toEqual([1, 0]);
+  });
+
+  it('goes by the front of what is in the picture, which can be the paper’s back', () => {
+    expect(both(behind, true)).toEqual([0, 1]);
+    expect(both(front, false)).toEqual([0, 1]);
   });
 
   it('is what the author’s picture keeps, for as long as the same is asked', () => {
-    const held = heldOn(front, { keep: 'top', at: [0.2, 0.5] });
-    expect(held('top')).toBe(0);
-    expect(held('bottom')).toBe(0);
-    expect(heldOn(front, { keep: 'top', at: [1.2, 0.5] })('top')).toBe(1);
+    const heldAt = (across: number) =>
+      heldOn(front, { held: { keep: 'top', at: [across, 0.5] }, isFront: true });
+    expect([heldAt(0.2)('top'), heldAt(0.2)('bottom')]).toEqual([0, 0]);
+    // A place that is not on the paper tells nothing.
+    expect(heldAt(1.2)('top')).toBe(1);
   });
 });
 
@@ -108,7 +121,7 @@ describe('paper at rest', () => {
 
 describe('layers that are opened', () => {
   it('show deeper on the side that is pointed at, for Depth, whichever side of the paper is seen', () => {
-    const right = way({ kind: 'depth', pad: [1, 0] });
+    const right = toward([1, 0], 'depth');
     const from = layerMoves(front, right, 1, null);
     const most = amountAt('depth', 1);
     expect([0, 1, 2].map((line) => gone(front, from, line)[0])).toEqual([
@@ -126,8 +139,7 @@ describe('layers that are opened', () => {
   });
 
   it('go toward the dot where they are near, for Default, and the one on top stays', () => {
-    const down = way({ pad: [0, 1] });
-    const moves = layerMoves(front, down, 0.5, null);
+    const moves = layerMoves(front, toward([0, 1]), 0.5, null);
     const [deep, , near] = [0, 1, 2].map((line) => gone(front, moves, line));
     expect(near).toEqual([0, 0]);
     expect(deep![0]).toBe(0);
@@ -135,16 +147,25 @@ describe('layers that are opened', () => {
   });
 
   it('leave the panel that holds still where it is, for Affine', () => {
-    const affine = way({ kind: 'affine', pad: [0, 0] });
-    const moves = layerMoves(front, affine, 1, 0);
+    const moves = layerMoves(front, affine(), 1, 0);
     expect(gone(front, moves, 0)).toEqual([0, 0]);
     expect(gone(front, moves, 1)).toEqual([0, 0]);
     expect(Math.hypot(...gone(front, moves, 2))).toBeGreaterThan(0.01);
-    expect(layerMoves(front, affine, 1, null).every((move) => move === 0)).toBe(true);
+    expect(layerMoves(front, affine(), 1, null).every((move) => move === 0)).toBe(true);
+  });
+
+  it('go along Affine’s axis of the sheet, however the model is seen', () => {
+    // The end is folded back along the strip: toward the sheet is along it, and across it there is nowhere to go.
+    const [even, along, across] = [affine(), affine({ skew: 1 }), affine({ skew: 1, axisDeg: 90 })];
+    for (const resting of [front, behind]) {
+      const end = (way: AffineWay) => gone(resting, layerMoves(resting, way, 1, 0), 2)[0]!;
+      expect(end(along)).toBeCloseTo(end(even), 5);
+      expect(Math.sign(end(across))).toBe(-Math.sign(end(even)));
+    }
   });
 
   it('stay as they are while they are flat, or nothing is known of them', () => {
-    const at = way({ pad: [1, 0] });
+    const at = toward([1, 0]);
     expect(layerMoves(front, at, 0, null).every((move) => move === 0)).toBe(true);
     const unknown = { ...front, layers: { ...flapLayers(), lift: null } };
     expect(layerMoves(unknown, at, 1, null).every((move) => move === 0)).toBe(true);
@@ -152,18 +173,14 @@ describe('layers that are opened', () => {
 });
 
 describe('a spread of the author’s', () => {
-  it('is shown on the pad as it is on their picture', () => {
-    const held = () => 0;
-    const depth = wayOf({ kind: 'depth', amount: 0.1, toward: 'up-left' }, front, held);
-    expect(depth.pad).toEqual([expect.closeTo(-Math.SQRT1_2), expect.closeTo(-Math.SQRT1_2)]);
-    const affine = wayOf(
-      { kind: 'affine', amount: 0.1, keep: 'bottom', skew: 0.5, axisDeg: 0 },
-      front,
-      held
-    );
-    // The panel that holds still lies as it does on the crease pattern.
-    expect(affine).toMatchObject({ kind: 'affine', keep: 'bottom' });
-    expect(affine.pad).toEqual([expect.closeTo(0.5), expect.closeTo(0)]);
+  it('is shown on the pad as it is on their picture, and Affine in the app’s own values', () => {
+    const upLeft = [expect.closeTo(-Math.SQRT1_2), expect.closeTo(-Math.SQRT1_2)];
+    expect(wayOf({ kind: 'depth', amount: 0.1, toward: 'up-left' })).toEqual({
+      kind: 'depth',
+      pad: upLeft,
+    });
+    const own = affine({ keep: 'bottom', skew: 0.5, axisDeg: 25 });
+    expect(wayOf({ ...own, amount: 0.1 })).toEqual(own);
   });
 
   it('says which side of the paper is seen', () => {

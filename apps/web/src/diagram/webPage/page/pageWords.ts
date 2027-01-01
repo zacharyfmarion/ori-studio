@@ -50,17 +50,17 @@ export interface PageWords {
   layers: string;
   reset: string;
   resetLayers: string;
-  flat: string;
-  apart: string;
-  howApart: string;
   spreadBy: string;
-  spreads: Readonly<Record<SpreadName, string>>;
-  /** What the pad does for each of them. */
-  ways: Readonly<Record<SpreadName, string>>;
+  spreads: Readonly<Record<'connected' | 'affine' | 'depth', string>>;
+  amount: string;
+  /** What the pad does, for those that have one. */
+  ways: Readonly<Record<'connected' | 'depth', string>>;
   whichWay: string;
   keepStill: string;
   top: string;
   bottom: string;
+  skew: string;
+  axis: string;
   affineCredit: string;
   oneLayer: string;
   noLayers: string;
@@ -69,7 +69,6 @@ export interface PageWords {
 export type PaperColorName =
   'drawn' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'black';
 type SpeedName = 'slow' | 'normal' | 'fast' | 'custom';
-type SpreadName = 'connected' | 'affine' | 'depth';
 
 /** `words` with what goes in the place of each name in braces. */
 export const fillIn = (words: string, values: Readonly<Record<string, string | number>>) =>

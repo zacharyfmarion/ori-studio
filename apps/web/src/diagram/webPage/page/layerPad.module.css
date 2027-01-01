@@ -44,8 +44,3 @@
   transform: rotate(var(--turn));
   transform-origin: 0 50%;
 }
-
-.pad[data-axis] .line {
-  width: calc(2 * var(--long) * var(--reach));
-  transform: rotate(var(--turn)) translateX(-50%);
-}

@@ -366,17 +366,34 @@ describe('what can be chosen of the view', () => {
     expect(way()).toEqual(['Depth', true]);
   });
 
-  it('opens the layers as far by an arrow key as it folds a step by one', async () => {
+  it('has the app’s rows for each kind of spread, with its values in them', async () => {
     await openPage(pageDataOf(), browser);
     pick('Step 2: It looks like this.');
+    await browser.frames.pass(300);
+    const sliderOf = (name: string) =>
+      document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+    const shows = (on: Element) => on.closest('[hidden]') === null;
+    const pad = byRole(document.body, 'slider', 'Which way the layers open');
+    const rows = () => [
+      ...['Amount', 'Skew', 'Axis']
+        .filter((name) => shows(sliderOf(name)))
+        .map((name) => `${name} ${sliderOf(name).getAttribute('aria-valuetext')}`),
+      ...['Top', 'Bottom'].filter((name) => shows(button(name)) && isPressed(name)),
+      ...(shows(pad) ? ['the pad'] : []),
+    ];
+    press('Affine');
     await browser.frames.pass(32);
-    const slider = document.querySelector<HTMLInputElement>(
-      'input[aria-label="How far apart the layers are"]'
-    )!;
-    const before = Number(slider.value);
-    expect([key('ArrowRight', slider), key('ArrowRight', slider)]).toEqual([true, true]);
+    expect(rows()).toEqual(['Amount 3%', 'Skew 100%', 'Axis 81°', 'Top']);
+    // An arrow key goes by one of what is counted, as in the app.
+    for (const name of ['Amount', 'Axis']) key('ArrowRight', sliderOf(name));
+    sliderOf('Skew').value = '40';
+    sliderOf('Skew').dispatchEvent(new Event('input'));
+    press('Bottom');
     await browser.frames.pass(32);
-    expect(Number(slider.value)).toBe(before + 100);
+    expect(rows()).toEqual(['Amount 4%', 'Skew 40%', 'Axis 82°', 'Bottom']);
+    press('Default');
+    await browser.frames.pass(32);
+    expect(rows()).toEqual(['Amount 7%', 'the pad']);
   });
 
   it('folds as fast as is chosen, in any diagram', async () => {
@@ -385,7 +402,8 @@ describe('what can be chosen of the view', () => {
     const speeds = () => ['Slow', 'Normal', 'Fast', 'Custom'].filter(isPressed);
     const own = () => document.querySelector<HTMLInputElement>('input[aria-label="Custom speed"]')!;
     const says = () => [...speeds(), own().getAttribute('aria-valuetext')];
-    expect([speeds(), own().parentElement!.hidden]).toEqual([['Normal'], true]);
+    const isOffered = () => own().closest('[hidden]') === null;
+    expect([speeds(), isOffered()]).toEqual([['Normal'], false]);
     await browser.frames.pass(300);
     const after = async (ms: number) => {
       press('Before');
@@ -399,7 +417,7 @@ describe('what can be chosen of the view', () => {
     expect(await after(900)).toBeLessThan(0.8 * normal);
     // One of their own starts from the speed it was.
     press('Custom');
-    expect([says(), own().parentElement!.hidden]).toEqual([['Custom', '0.6×'], false]);
+    expect([says(), isOffered()]).toEqual([['Custom', '0.6×'], true]);
     key('ArrowRight', own());
     expect(says()).toEqual(['Custom', '0.7×']);
     own().value = '1000';

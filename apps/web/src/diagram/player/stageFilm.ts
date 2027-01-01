@@ -4,6 +4,7 @@
  * shows when and where it is seen from (`fold/video/foldVideoFilm.ts`); this
  * lays what the reader does over that. It needs no canvas.
  */
+import type { SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { Vec3 } from '../../fold/canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW, type FoldFrameMotion } from '../../fold/canvas/placed/foldPlacedViews';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
@@ -197,6 +198,13 @@ export class StageFilm {
     return this.askedOf(step, this.steps[step]!.isTurn ? folded > 0.5 : folded >= 0.5, opened);
   }
 
+  /** What a kind of spread starts from in a step, as in the app: the nearest that its author has up to there, or else the kind's own. */
+  startOf(kind: SpreadKind, step: number): ReaderLayers {
+    const theirs = this.steps.slice(0, step + 1).map(({ spread }) => spread.own);
+    const start = theirs.reverse().find((own) => own?.kind === kind) ?? STARTS[kind];
+    return { way: wayOf(start), apart: apartOf(start) };
+  }
+
   canTurn(step: number): boolean {
     return this.steps[step]!.read.opening !== null;
   }
@@ -303,16 +311,15 @@ export class StageFilm {
     const rest = this.restOf(step, atEnd);
     const layers = rest && this.recorded.get(rest.paper)?.[rest.atEnd ? 'goal' : 'start'];
     if (!rest || !layers) return null;
-    const { own, held } = this.steps[this.picturedIn(step, atEnd)]!.spread;
+    const { spread } = this.steps[this.picturedIn(step, atEnd)]!;
+    const { own } = spread;
     const resting = { ...rest, layers };
-    const heldBy = heldOn(resting, held);
     const reader = opened.get(step);
     return {
       ...resting,
-      way: reader?.way ?? wayOf(own ?? STARTS.connected, resting, heldBy),
+      way: reader?.way ?? wayOf(own ?? STARTS.connected),
       apart: reader?.apart ?? (own ? apartOf(own) : 0),
-      heldBy,
-      own,
+      heldBy: heldOn(resting, spread),
     };
   }
 

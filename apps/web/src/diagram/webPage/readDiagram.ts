@@ -22,7 +22,7 @@ import type {
   DiagramVideoStepSource,
 } from '../video/diagramVideoReader';
 import { pictureUnitIn } from '../video/diagramVideoPicturePlane';
-import { authorsSpread } from './authorsSpread';
+import { authorsSpread, showsAppsFront } from './authorsSpread';
 import { drawnFaces } from './drawnFaces';
 import { heldInPicture } from './heldPanel';
 import { footingsOnPieces, type MarkFootings } from './markFootings';
@@ -192,19 +192,20 @@ function openedIn(
   const render = isStep(entry) ? posedRenderOf(entry.source) : null;
   const showsPaper = render !== null && render.mode !== 'crease-pattern';
   if (!isStep(entry) || !pictured || !pose || !showsPaper)
-    return { spread: { own: null, held: null, ...layers }, opens, footings: null };
+    return { spread: { own: null, held: null, isFront: true, ...layers }, opens, footings: null };
   const faces = entry.picture ? drawnFaces(entry.picture, pose) : [];
   const own = authorsSpread(entry, faces, pictured.spreads, { ...pictured, pose });
   const shown: PicturedPaper = { ...pictured, pose, own };
-  const held = heldInPicture(faces, pictured.spreads, shown);
-  const kept = own?.kind === 'affine' && held ? { keep: own.keep, at: held.at } : null;
+  const isFront = showsAppsFront(entry, pictured.spreads);
+  const panel = heldInPicture(faces, pictured.spreads, shown, isFront);
+  const held = own?.kind === 'affine' && panel ? { keep: own.keep, at: panel.at } : null;
   const resting = restingIn(shown);
-  const all = piecesInPicture(shown, heldOn(resting, kept));
+  const all = piecesInPicture(shown, heldOn(resting, { held, isFront }));
   // A mark is never on a layer that nothing shows of.
   const showing = own ? null : panelsShowing(pictured.spreads, pictured.paper, showsFront(resting));
   const pieces = showing ? all.filter(({ panel }) => showing.has(panel)) : all;
   return {
-    spread: { own, held: kept, ...layers },
+    spread: { own, held, isFront, ...layers },
     opens,
     footings: footingsOnPieces(pictured.paper, pieces, pictureUnitIn(pose.box)),
   };

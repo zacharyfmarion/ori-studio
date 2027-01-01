@@ -20,34 +20,45 @@
 
 /* They are `inert` too, which Safari 15.4 and Firefox 110 do not know. */
 .body[data-closed],
-.way > [data-closed] {
+.pointed > [data-closed] {
   opacity: 0.3;
   pointer-events: none;
 }
 
-.ends {
-  display: flex;
-  justify-content: space-between;
-  margin-top: -4px;
-  color: var(--soft);
-  font-size: 15px;
-}
-
 .name {
-  margin: 14px 0 6px;
+  margin: 0 0 6px;
   color: var(--soft);
   font-size: 15px;
 }
 
-.way {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+.amount {
+  margin-top: 6px;
+}
+
+.held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 4px 0;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.keeps {
+  flex: 1 0 max-content;
+}
+
+.pointed {
+  display: flex;
   align-items: center;
   gap: 14px;
-  margin: 14px 0 0;
+  margin-top: 8px;
 }
 
 .says {
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
   color: var(--soft);
   font-size: 15px;
@@ -57,21 +68,11 @@
   overflow-wrap: break-word;
 }
 
-.held {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  margin-top: 14px;
-  color: var(--soft);
-  font-size: 15px;
-}
-
-.keeps {
-  flex: 1 0 max-content;
-}
-
-.held a {
-  color: inherit;
+.credit {
+  margin: 8px 0 0;
   font-size: 13px;
+}
+
+.credit a {
+  color: var(--soft);
 }

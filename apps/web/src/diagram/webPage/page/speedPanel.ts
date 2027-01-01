@@ -3,7 +3,7 @@ import { FOLD_VIDEO_RATE } from '../../../fold/video/foldVideoSettings';
 import { choice } from './choice';
 import { make } from './element';
 import type { PageWords } from './pageWords';
-import { range } from './range';
+import { sliderRow } from './sliderRow';
 import styles from './speedPanel.module.css';
 import { viewSection } from './viewSection';
 
@@ -27,15 +27,15 @@ export function speedPanel(
     // One of the reader's own starts from the speed it was.
     (speed) => pick(speed, speed === 'custom' ? rate : FOLD_VIDEO_RATES[speed])
   );
-  const slider = range(words.ownSpeed, 'plain', (share) => pick('custom', rateAt(share)));
-  const value = make('output', { class: styles.value });
-  const own = make('div', { class: styles.own }, slider.element, value);
+  const slider = sliderRow(words.ownSpeed, (share) => pick('custom', rateAt(share)), {
+    isNamed: false,
+  });
+  const own = make('div', { class: styles.own }, slider.element);
 
   const show = (speed: FoldVideoSpeed | 'custom') => {
     speeds.show(speed);
     own.hidden = speed !== 'custom';
-    value.textContent = `${rate}×`;
-    slider.show(shareOf(rate), value.textContent);
+    slider.show(shareOf(rate), `${rate}×`);
   };
   const pick = (speed: FoldVideoSpeed | 'custom', next: number) => {
     rate = next;

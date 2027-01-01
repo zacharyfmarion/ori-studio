@@ -1,5 +1,5 @@
 import type { PlanePoint } from '../../player/recordedDiagram';
-import { make, mark, measure } from './element';
+import { make, measure } from './element';
 import styles from './layerPad.module.css';
 
 const KEYS: Readonly<Record<string, PlanePoint>> = {
@@ -42,12 +42,10 @@ export function layerPad(label: string, onPoint: (at: PlanePoint) => void) {
 
   return {
     element,
-    /** An axis goes through the middle to both sides. */
-    show(next: PlanePoint, isAxis: boolean) {
+    show(next: PlanePoint) {
       at = next;
       const [x, y] = at;
       const [turn, long] = [Math.atan2(y, x), Math.hypot(x, y)];
-      mark(element, 'axis', isAxis);
       measure(element, { x, y, long });
       element.style.setProperty('--turn', `${turn.toFixed(4)}rad`);
       const degrees = Math.round((-turn * 180) / Math.PI);

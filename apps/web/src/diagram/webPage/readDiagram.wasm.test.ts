@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { connectedSpreadSource } from '../../cp-workspace/folded/connectedSpreadSource';
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
+import { facesToHold, SPREAD_KEEPS } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { FoldVideoPose, FoldVideoShot } from '../../fold/video/foldVideo';
 import type { FoldVideoShownPaper } from '../../fold/video/foldVideoFilm';
 import i18n from '../../i18n';
@@ -36,7 +37,7 @@ import { foldStepSource, linkedNow } from '../document/diagramSteps.fixtures';
 import { foldScenePattern, PATTERN_PER_SHEET_UNIT } from '../fold/foldStepPicture';
 import { FLAT, sheetSource } from '../foldLines/foldLines.fixtures';
 import { storedScene } from '../pictures/storedScene';
-import { apartOf } from '../player/layerWays';
+import { apartOf, wayOf } from '../player/layerWays';
 import type { PlanePoint, RecordedDiagram, RecordedMark } from '../player/recordedDiagram';
 import { drawingOf, lineAt, stageStateOf } from '../player/recordedDiagram.testSupport';
 import { AS_DRAWN, StageFilm, type OpenedSteps } from '../player/stageFilm';
@@ -299,6 +300,34 @@ function verticesSeen({ paper, progress, shot }: FoldVideoShownPaper): PlanePoin
   });
 }
 
+/**
+ * How far each corner of the faces in a diagram's pictures is from where the
+ * paper of `reading` has it. The paper that moves has no corner where only flat
+ * creases meet: those are left out.
+ */
+function cornersCompared(
+  { pictures, reading: theirs }: Awaited<ReturnType<typeof picturesOf>>,
+  reading: DiagramReading,
+  openedIn: (film: StageFilm, step: number) => OpenedSteps
+) {
+  const film = new StageFilm(recordedOf(reading));
+  return theirs.steps.flatMap(({ read }, k) => {
+    const pose = read.pose!;
+    // Asked for by hand, the paper itself shows, and not the author's picture of it.
+    const [layer] = film.layersAt(stageStateOf({ step: k, opened: openedIn(film, k) }), SIZE, yes);
+    const { sheet, places } = layer!.paper!.paper;
+    const plane = inPlane(pose);
+    const placed = Array.from({ length: places.length / 3 }, (_, v) => ({
+      sheet: [sheet[2 * v]!, sheet[2 * v + 1]!] as const,
+      at: plane(places[3 * v]!, places[3 * v + 1]!, places[3 * v + 2]!),
+    }));
+    return cornersDrawn(pictures[k]!, pose).flatMap((corner) => {
+      const vertex = placed.find(({ sheet }) => apartBy(sheet, corner.sheet) < 1e-5);
+      return vertex ? [{ step: k + 1, off: apartBy(vertex.at, corner.at) }] : [];
+    });
+  });
+}
+
 /** The layers of one step that far apart, and otherwise as its author has them. */
 function openedTo(film: StageFilm, step: number, apart: number, folded = 0): OpenedSteps {
   const { way } = film.layersIn(stageStateOf({ step, folded }))!;
@@ -322,31 +351,39 @@ describe.skipIf(!hasFoldEngine || !existsSync(SOLVER))('a diagram read for a pag
 
   it.each(WAYS)('has the paper where its pictures do: $spread, $seen, of $made', async (way) => {
     for (const example of ['petal-fold.osf', 'kite-outside-reverse.osf']) {
-      const { pictures, reading } = await picturesOf(example, way.made, way.render);
-      const film = new StageFilm(recordedOf(reading));
-      let compared = 0;
-      for (const [k, { read, spread }] of reading.steps.entries()) {
-        const pose = read.pose!;
-        // Asked for by hand as its author has it, the paper itself shows, and not their picture.
-        const apart = spread.own ? apartOf(spread.own) : 0;
-        const opened = openedTo(film, k, apart);
-        const [layer] = film.layersAt(stageStateOf({ step: k, opened }), SIZE, yes);
-        const { sheet, places } = layer!.paper!.paper;
-        const plane = inPlane(pose);
-        const placed = Array.from({ length: places.length / 3 }, (_, v) => ({
-          sheet: [sheet[2 * v]!, sheet[2 * v + 1]!] as const,
-          at: plane(places[3 * v]!, places[3 * v + 1]!, places[3 * v + 2]!),
-        }));
-        for (const corner of cornersDrawn(pictures[k]!, pose)) {
-          // The paper that moves has no corner where only flat creases meet.
-          const vertex = placed.find(({ sheet }) => apartBy(sheet, corner.sheet) < 1e-5);
-          if (!vertex) continue;
-          const off = apartBy(vertex.at, corner.at);
-          expect(off, `${example}, step ${k + 1}`).toBeLessThan(nearEnough(way));
-          compared += 1;
-        }
+      const drawn = await picturesOf(example, way.made, way.render);
+      const compared = cornersCompared(drawn, drawn.reading, (film, step) => {
+        const { own } = drawn.reading.steps[step]!.spread;
+        return openedTo(film, step, own ? apartOf(own) : 0);
+      });
+      for (const { step, off } of compared)
+        expect(off, `${example}, step ${step}`).toBeLessThan(nearEnough(way));
+      expect(compared.length).toBeGreaterThan(40);
+    }
+  });
+
+  it.each(
+    Object.entries(SEEN).flatMap(([seen, view]) =>
+      (['a crease pattern', 'Fold'] as const).map((made) => ({ seen, view, made }))
+    )
+  )('opens by Affine as the app does with the same values: $seen, of $made', async (way) => {
+    const drawn = (layers: Partial<DiagramFlatRender>) =>
+      ({ ...FLAT, ...layers, ...way.view }) as DiagramFlatRender;
+    for (const example of ['petal-fold.osf', 'kite-outside-reverse.osf']) {
+      // Nobody has opened these: the reader does, and the app's picture of the same is what it is held against.
+      const { reading } = await picturesOf(example, way.made, drawn({}));
+      for (const keep of SPREAD_KEEPS) {
+        const spread = { kind: 'affine', amount: 0.06, keep, skew: 0.4, axisDeg: 25 } as const;
+        const theirs = await picturesOf(example, way.made, drawn({ spread }));
+        const asked = { way: wayOf(spread), apart: apartOf(spread) };
+        const compared = cornersCompared(theirs, reading, (_, step) => new Map([[step, asked]]));
+        // Of two halves that cover as much the app holds either one.
+        const isSure = reading.steps.map(({ opens }) => facesToHold(opens!.front, keep).length < 2);
+        const sure = compared.filter(({ step }) => isSure[step - 1]);
+        for (const { step, off } of sure)
+          expect(off, `${example}, step ${step}, ${keep}`).toBeLessThan(2e-4);
+        expect(sure.length).toBeGreaterThan(90);
       }
-      expect(compared).toBeGreaterThan(40);
     }
   });
 

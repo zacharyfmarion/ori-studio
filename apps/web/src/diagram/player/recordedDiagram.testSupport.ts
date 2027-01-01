@@ -43,7 +43,10 @@ export const sheetLayers = (): RecordedLayers => ({
   deep: [new Float32Array(6), new Float32Array(6)],
 });
 
-export const NO_SPREAD: RecordedSpread = { own: null, held: null, before: null, after: null };
+export const NO_SPREAD: RecordedSpread = {
+  ...{ own: null, held: null, isFront: true },
+  ...{ before: null, after: null },
+};
 
 /** A line across the strip at `x`, on the layer that is at `across` of the sheet. */
 export const lineAt = (x: number, across: number | null = x): RecordedMark => {

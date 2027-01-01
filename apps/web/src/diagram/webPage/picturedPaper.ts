@@ -25,7 +25,7 @@ import type { LyingPaper } from './recordLayers';
 export interface PicturedPaper extends LyingPaper {
   layers: RecordedLayers;
   pose: FoldVideoPose;
-  /** How its author has its layers, and keeps on top or at the bottom what is there in the picture; null where they are as they are folded. */
+  /** How its author has its layers; null where they are as they are folded. */
   own: LayerSpreadOptions | null;
 }
 
@@ -48,9 +48,8 @@ export function verticesInPicture(pictured: PicturedPaper, heldBy: HeldBy): Plan
   const rest = restingIn(pictured);
   const { places } = restingAt(paper, atEnd);
   if (own) {
-    const way = wayOf(own, rest, heldBy);
     const held = own.kind === 'affine' ? heldBy(own.keep) : null;
-    layerMoves(rest, way, apartOf(own), held).forEach((move, k) => {
+    layerMoves(rest, wayOf(own), apartOf(own), held).forEach((move, k) => {
       places[k]! += move;
     });
   }

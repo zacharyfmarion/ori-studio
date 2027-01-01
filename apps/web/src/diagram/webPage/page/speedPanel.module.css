@@ -1,15 +1,3 @@
 .own {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   margin-top: 6px;
-}
-
-.value {
-  flex: none;
-  width: 42px;
-  color: var(--soft);
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }

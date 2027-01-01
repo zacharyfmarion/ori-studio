@@ -1,8 +1,7 @@
 /**
  * How the author of a step has the layers in its picture, in the terms that a
- * page opens its paper in (`diagram/player/layerWays.ts`): what holds still is
- * on top, or at the bottom, as somebody sees the picture, and how far the layers
- * go is a share of the model as Fold shows it.
+ * page opens its paper in (`diagram/player/layerWays.ts`): how far they go is a
+ * share of the model as Fold shows it.
  *
  * Pure.
  */
@@ -32,13 +31,8 @@ export function authorsSpread(
 ): LayerSpreadOptions | null {
   const render = posedRenderOf(source);
   if (render?.mode !== 'folded-flat' || !render.spread || spreadFailedOf(picture)) return null;
-  const { spread, side, rotationDeg } = render;
-  if (spread.kind === 'affine') {
-    // The app keeps what is on top of the paper's front, which is at the bottom of a picture from behind.
-    const isTurnedOver = source?.kind === 'fold-step' && scene.flipped;
-    if (isTurnedOver === (side === 'back')) return spread;
-    return { ...spread, keep: spread.keep === 'top' ? 'bottom' : 'top' };
-  }
+  const { spread, rotationDeg } = render;
+  if (spread.kind === 'affine') return spread;
   const corners = verticesInPicture({ ...pictured, own: null }, () => null);
   const perUnit = front.sheet / scene.sheet;
   if (spread.kind === 'depth') {
@@ -53,6 +47,15 @@ export function authorsSpread(
   const inPicture = longerSide(corners, -along);
   const inFold = (2 * Math.hypot(...solved.source.frame.ex)) / perUnit;
   return { ...own, amount: (own.amount * inPicture) / inFold };
+}
+
+/** Whether a step's picture shows what the app has for the front of its model; one that is not of a flat fold has none but what it shows. */
+export function showsAppsFront({ source }: DiagramStep, { scene }: StateSpreads): boolean {
+  const render = posedRenderOf(source);
+  if (render?.mode !== 'folded-flat') return true;
+  // What is folded from a crease pattern has it where it is seen from in front, whatever was turned over before.
+  const isTurnedOver = source?.kind === 'fold-step' && scene.flipped;
+  return isTurnedOver === (render.side === 'back');
 }
 
 /** The longer side of what these take up, once they are turned by so much. */

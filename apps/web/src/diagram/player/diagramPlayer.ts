@@ -11,10 +11,9 @@
 import { FOLD_VIDEO_BETWEEN_MS, FOLD_VIDEO_PASS_MS } from '../../fold/video/foldVideoPlan';
 import { easeInOutSine } from '../../lib/foldMotion/foldPlayback';
 import type { Hex } from '../../lib/paper/paperStyle';
-import type { SpreadKeep, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
+import type { SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import { DiagramStage } from './diagramStage';
-import { isStacked, pointedTo, type LayerWay } from './layerWays';
-import { startingWay } from './openedPapers';
+import { apartOf, isStacked, pointedTo, STARTS, type AffineWay, type LayerWay } from './layerWays';
 import { coloredSide, type PaperSide } from './paperFills';
 import { PlayerClock, type ClockTrack } from './playerClock';
 import {
@@ -49,18 +48,12 @@ export interface DiagramPlayerOptions {
 }
 
 /** How the layers of what shows are, for a control. */
-export interface PlayerLayers {
-  way: LayerWay;
-  apart: number;
+export interface PlayerLayers extends ReaderLayers {
   /** Whether any of its paper lies on other paper. */
   canOpen: boolean;
 }
 
 const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low, value));
-
-/** As far as a slider has to be for it to be seen which way layers open. */
-const SEEN_APART = 0.35;
-const LEAST_APART = 0.05;
 
 /** A step that is gone straight to comes up over the one that was there in this long. */
 const CUT_MS = 160;
@@ -103,8 +96,8 @@ export class DiagramPlayer {
   private drawn = true;
   /** The steps whose layers the reader has their own way. */
   private opened: OpenedSteps = AS_DRAWN;
-  /** Each kind of spread as the reader last had it on each step. */
-  private readonly lastWays = new Map<number, Map<SpreadKind, LayerWay>>();
+  /** Each kind of spread as the reader last had it open on each step. */
+  private readonly lastOpen = new Map<number, Map<SpreadKind, ReaderLayers>>();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -509,34 +502,38 @@ export class DiagramPlayer {
   }
 
   setLayerKind(kind: SpreadKind): void {
-    const asked = this.film.layersIn(this.state);
-    if (!asked || asked.way.kind === kind) return;
-    const last = this.lastWays.get(this.step) ?? new Map<SpreadKind, LayerWay>();
-    this.lastWays.set(this.step, last.set(asked.way.kind, asked.way));
-    this.setWay(last.get(kind) ?? startingWay(kind, asked));
-  }
-
-  setKeep(keep: SpreadKeep): void {
     const { layers } = this;
-    if (layers) this.setWay({ ...layers.way, keep });
+    if (!layers || layers.way.kind === kind) return;
+    const last = this.lastOpen.get(this.step) ?? new Map<SpreadKind, ReaderLayers>();
+    this.lastOpen.set(this.step, last);
+    const { way, apart } = layers;
+    if (apart > 0) last.set(way.kind, { way, apart });
+    this.toRest();
+    this.setLayers(last.get(kind) ?? this.film.startOf(kind, this.step));
   }
 
-  /** The pad is pointed at a place, 1 from its middle at its rim. */
+  /** For Default and Depth: the pad is pointed at a place, 1 from its middle at its rim. */
   pointLayers(at: PlanePoint): void {
-    const { layers } = this;
-    if (layers) this.setWay(pointedTo(layers.way, at));
+    const way = this.layers?.way;
+    if (way && way.kind !== 'affine') this.setWay(pointedTo(way, at));
+  }
+
+  setAffine(change: Partial<Omit<AffineWay, 'kind'>>): void {
+    const way = this.layers?.way;
+    if (way?.kind === 'affine') this.setWay({ ...way, ...change });
   }
 
   /** As the author of the step has them. */
   resetLayers(): void {
-    this.lastWays.delete(this.step);
+    this.lastOpen.delete(this.step);
     this.openStep(null);
   }
 
+  /** Layers that are flat open as far as the app starts them, for it to be seen which way they go. */
   private setWay(way: LayerWay): void {
-    const isFlat = (this.layers?.apart ?? 0) < LEAST_APART;
+    const apart = this.layers?.apart || apartOf(STARTS[way.kind]);
     this.toRest();
-    this.setLayers({ way, ...(isFlat && { apart: SEEN_APART }) });
+    this.setLayers({ way, apart });
   }
 
   private setLayers(change: Partial<ReaderLayers>): void {
