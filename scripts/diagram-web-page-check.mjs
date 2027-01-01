@@ -238,10 +238,7 @@ async function choose(reader, count, check) {
   const asDrawn = () => press(button('As drawn'));
   const choices = {
     'another color': { changes: [() => press(button('Blue'))], restore: asDrawn },
-    'layers apart': {
-      changes: [slideApart, ...ways],
-      restore: () => press(button('Reset this step’s layers')),
-    },
+    'layers apart': { changes: [slideApart, ...ways], restore: reader.resetLayers },
     'the other side': {
       changes: [() => press(button('Other side'))],
       restore: () => press(button('Reset view')),

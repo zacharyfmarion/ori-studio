@@ -83,7 +83,7 @@ async function drawDiagram(browser, url, { slug, file }, out) {
 }
 
 async function drawSteps(reader, keep) {
-  const { page, button, press, arrive, unfold } = reader;
+  const { page, button, press, arrive, unfold, resetLayers } = reader;
   const draw = async (name) => keep(name, await page.evaluate(() => window.__check.picture()));
   await arrive('cover');
   await draw('cover');
@@ -101,7 +101,7 @@ async function drawSteps(reader, keep) {
       await apart.fill('900');
       await reader.toRest();
       await draw(`${name}, layers apart`);
-      await press(button('As drawn').nth(1));
+      await resetLayers();
     }
     const after = button('After');
     if (!(await after.isVisible())) continue;

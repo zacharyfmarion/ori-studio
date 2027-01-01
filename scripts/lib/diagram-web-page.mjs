@@ -237,12 +237,12 @@ export async function readerOf(context, address, look) {
     await page.locator(`[data-place="${place}"]`).waitFor();
     await toRest();
   };
+  const press = async (one) => {
+    await one.click();
+    await toRest();
+  };
   return {
-    ...{ page, faults, asked, button, toRest, arrive },
-    press: async (one) => {
-      await one.click();
-      await toRest();
-    },
+    ...{ page, faults, asked, button, toRest, arrive, press },
     jumpTo: async (place) => {
       await page
         .locator('nav li button')
@@ -257,6 +257,8 @@ export async function readerOf(context, address, look) {
       await before.click();
       await toRest();
     },
+    /** The layers of the step as its author has them, once they have been opened some other way. */
+    resetLayers: () => press(button('Reset this step’s layers')),
     note: (name) => page.evaluate((name) => window.__check.note(name), name),
     differs: (name) => page.evaluate((name) => window.__check.differs(name), name),
     differsFromCard: (place) =>
