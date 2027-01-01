@@ -3,10 +3,10 @@
  * player draws from (`diagram/player/recordedDiagram.ts`), and a picture of each
  * step for where it does not run.
  */
+import { nextFoldTask } from '../../fold/engine/foldSearch';
 import { FoldVideoFilm } from '../../fold/video/foldVideoFilm';
 import { unlessStopped } from '../../fold/video/unlessStopped';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
-import { nextTask } from '../capture/stepViewWalk';
 import { isTurn, type DiagramDocument } from '../document/diagramDocument';
 import {
   RECORDED_DIAGRAM_VERSION,
@@ -68,7 +68,7 @@ export async function recordDiagram(
       cards.push(await wait(stepCard(entry, document, style)));
       onProgress((k + 1) / readings.length);
       // The window goes on answering meanwhile.
-      await wait(nextTask());
+      await wait(nextFoldTask());
     }
   } catch (error) {
     if (signal.aborted) return null;

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FoldVideoFilm } from '../../fold/video/foldVideoFilm';
 import { legOf } from '../../fold/video/foldVideoPaper.fixtures';
 import { DEFAULT_DOCUMENT_PAPER_STYLE } from '../../lib/paper/documentPaperStyle';
@@ -162,6 +162,13 @@ describe('a diagram drawn for a page', () => {
       expect(own).toContain('fill="#008080"');
       expect(own).not.toContain('data-paper');
     }
+  });
+
+  it('goes on in a window that is hidden, where browsers slow every timer down', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+    // Nothing here lets those timers run.
+    expect((await recordingOf(readingOf([MARKED, MARKED]))).cards).toHaveLength(2);
   });
 
   it('comes to nothing once it is stopped', async () => {
