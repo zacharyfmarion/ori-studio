@@ -1372,6 +1372,7 @@
     "nothingInRange": "選んだステップには図がありません。",
     "page": {
       "after": "折った後",
+      "animations": "アニメーション",
       "apart": "離す",
       "asDrawn": "図のとおり",
       "before": "折る前",
@@ -1406,8 +1407,8 @@
       "red": "赤",
       "repeat": "繰り返し",
       "repeatEach": "各ステップを繰り返す",
+      "resetLayers": "このステップの層をリセット",
       "resetView": "表示をリセット",
-      "speed": "速度",
       "start": "折り始める",
       "startOver": "最初から",
       "step": "ステップ {{number}}",

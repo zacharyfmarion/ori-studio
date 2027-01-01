@@ -3,25 +3,36 @@
  * each of them goes (`markShifts.ts`), and the paper under them without the
  * lines they are drawn along (`foldPaperUnderMarks.ts`).
  */
+import type { Vec3 } from '../../fold/canvas/placed/foldPlacedCamera';
 import type { FoldFrameMotion } from '../../fold/canvas/placed/foldPlacedViews';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import { foldPaperUnderMarks } from '../../fold/video/foldPaperUnderMarks';
 import type { FoldVideoShownPaper } from '../../fold/video/foldVideoFilm';
-import { restingAt } from './layerWays';
+import { restingAt, sheetPlaceOf } from './layerWays';
 import {
   footingsOf,
   markShift,
-  placeOf,
+  pointOnSheet,
   shiftedPoint,
+  valueAt,
   type Footing,
   type MarkShift,
-  type PlaceInView,
+  type PaperPoint,
 } from './markShifts';
 import type { AskedLayers, OpenedPapers } from './openedPapers';
-import type { PlanePoint, RecordedDiagram, RecordedDrawing } from './recordedDiagram';
+import type { RecordedDiagram, RecordedDrawing } from './recordedDiagram';
 
 /** How far off a mark's point may be from the paper it was put on, as a share of the picture. */
 const NEAR = 3e-4;
+
+/** The picture that a step's marks were drawn on: how its author has the layers, and what takes their paper's frame to its plane. */
+export interface DrawnOn {
+  authors: AskedLayers;
+  lies: FoldFrameMotion;
+}
+
+/** What each of a step's marks is on; null for a point of one that is on no paper. */
+type StepFootings = readonly (readonly (Footing | null)[])[];
 
 /** A paper without the lines that marks are drawn along, and what it was made from. */
 interface Cut {
@@ -33,55 +44,38 @@ interface Cut {
 }
 
 export class CarriedMarks {
-  private readonly footings = new Map<number, readonly (readonly (Footing | null)[])[]>();
+  private readonly footings = new Map<number, StepFootings>();
+  private readonly points = new WeakMap<FoldMovingPaper, Map<number, readonly PaperPoint[]>>();
   private readonly cuts = new Map<number, Cut>();
 
+  /** `drawnOn` is null for a step that nothing is known of the layers of. */
   constructor(
     private readonly steps: RecordedDiagram['steps'],
-    private readonly opened: OpenedPapers
+    private readonly opened: OpenedPapers,
+    private readonly drawnOn: (step: number) => DrawnOn | null | undefined
   ) {}
 
   /**
-   * Where a step's marks go on a paper of its picture with its layers opened.
-   * `authors` is how its author has those, which is what it was drawn on, and
+   * Where a step's marks go on a paper of its picture with its layers opened;
    * `lies` takes the paper's frame to the picture's plane.
    */
-  shiftsOn(
-    step: number,
-    paper: FoldMovingPaper,
-    lies: FoldFrameMotion,
-    authors: AskedLayers | null
-  ): readonly MarkShift[] {
+  shiftsOn(step: number, paper: FoldMovingPaper, lies: FoldFrameMotion): readonly MarkShift[] {
     const { marks } = this.drawingOf(step);
-    const footings = this.footingsOf(step, lies, authors);
-    const now = this.placesNow(footings, paper, lies);
+    const footings = this.footingsOf(step);
+    const seen = seenIn(lies, paper.places);
+    const now = footings.map((ends) => ends.map((footing) => footing && valueAt(footing, seen)));
     const levels = now.flatMap((ends) => ends.flatMap((at) => (at ? [at[2]] : [])));
     // What lies on no paper is as near the eye as the rest.
     const level = levels.reduce((sum, one) => sum + one, 0) / Math.max(1, levels.length);
     return marks.map((mark, m) => markShift(mark, footings[m]!, now[m]!, level));
   }
 
-  /**
-   * How far a close-up's paper goes back, for the layers that its marks are on
-   * to stay where they are and the others to open round them: what it is there
-   * to show would leave it otherwise.
-   */
-  slideOn(
-    step: number,
-    paper: FoldMovingPaper,
-    lies: FoldFrameMotion,
-    authors: AskedLayers | null
-  ): PlanePoint {
-    const footings = this.footingsOf(step, lies, authors);
-    const gone = this.placesNow(footings, paper, lies).flatMap((ends, m) =>
-      ends.flatMap((at, k) => {
-        const from = footings[m]![k]?.at;
-        return at && from ? [[at[0] - from[0], at[1] - from[1]] as const] : [];
-      })
-    );
-    const back = (axis: 0 | 1) =>
-      -gone.reduce((sum, far) => sum + far[axis], 0) / Math.max(1, gone.length);
-    return [back(0), back(1)];
+  /** How far a paper goes where a step's marks are on it, all in all; `moves` is how far each of its vertices does. */
+  movedOn(step: number, paper: FoldMovingPaper, moves: Float32Array): Vec3 {
+    const went = this.pointsOn(step, paper).map((point) => valueAt(point, moves));
+    const mean = (axis: 0 | 1 | 2) =>
+      went.reduce((sum, far) => sum + far[axis], 0) / Math.max(1, went.length);
+    return [mean(0), mean(1), mean(2)];
   }
 
   /** The paper as it is under a step's marks: a dashed line along one of its own would read as a solid one. */
@@ -124,35 +118,51 @@ export class CarriedMarks {
     return this.steps[step]!.drawing!;
   }
 
-  /** What each of a step's marks is on, with the layers as its author has them. */
-  private footingsOf(
-    step: number,
-    lies: FoldFrameMotion,
-    authors: AskedLayers | null
-  ): readonly (readonly (Footing | null)[])[] {
+  /** Found in the picture they were drawn on, whatever shows as they are asked for. */
+  private footingsOf(step: number): StepFootings {
     const has = this.footings.get(step);
     if (has) return has;
     const { marks, left, right, bottom, top } = this.drawingOf(step);
+    const on = this.drawnOn(step);
     // Where nothing is known of its layers, its marks stay where they were drawn.
-    if (!authors) return marks.map(({ points }) => points.map(() => null));
-    const { places } = restingAt(authors.paper, authors.atEnd);
-    this.opened.movesOf(authors).forEach((move, k) => {
-      places[k]! += move;
-    });
-    const seen = seenIn(lies, places);
-    const near = NEAR * Math.max(right - left, top - bottom);
-    const found = marks.map((mark) => footingsOf(mark, authors.paper, seen, near));
+    let found: StepFootings = marks.map(({ points }) => points.map(() => null));
+    if (on) {
+      const { authors, lies } = on;
+      const { places } = restingAt(authors.paper, authors.atEnd);
+      this.opened.movesOf(authors).forEach((move, k) => {
+        places[k]! += move;
+      });
+      const seen = seenIn(lies, places);
+      const near = NEAR * Math.max(right - left, top - bottom);
+      found = marks.map((mark) => footingsOf(mark, authors.paper, seen, near));
+    }
     this.footings.set(step, found);
     return found;
   }
 
-  private placesNow(
-    footings: readonly (readonly (Footing | null)[])[],
-    { places }: FoldMovingPaper,
-    lies: FoldFrameMotion
-  ): (PlaceInView | null)[][] {
-    const seen = seenIn(lies, places);
-    return footings.map((ends) => ends.map((footing) => footing && placeOf(footing, seen)));
+  /** The places of the sheet that a step's marks are on, on a paper of it: its own, or that folded further. */
+  private pointsOn(step: number, paper: FoldMovingPaper): readonly PaperPoint[] {
+    const known = this.points.get(paper) ?? new Map<number, readonly PaperPoint[]>();
+    this.points.set(paper, known);
+    const has = known.get(step);
+    if (has) return has;
+    const footings = this.footingsOf(step)
+      .flat()
+      .flatMap((footing) => footing ?? []);
+    const own = this.drawnOn(step)?.authors.paper;
+    const found =
+      !own || own === paper
+        ? footings
+        : footings.flatMap(({ corners, weights }) => {
+            const on = (axis: 0 | 1) =>
+              weights.reduce(
+                (sum, weight, c) => sum + weight * own.sheet[2 * corners[c]! + axis]!,
+                0
+              );
+            return pointOnSheet(paper, sheetPlaceOf(own, [on(0), on(1)])) ?? [];
+          });
+    known.set(step, found);
+    return found;
   }
 }
 

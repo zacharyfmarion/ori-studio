@@ -26,7 +26,6 @@ export interface PageWords {
   folded: string;
   repeat: string;
   repeatEach: string;
-  speed: string;
   isPicture: string;
 
   dragToTurn: string;
@@ -40,11 +39,17 @@ export interface PageWords {
   patternBright: string;
   swap: string;
 
+  animations: string;
+  speed: string;
+  speeds: Readonly<Record<SpeedName, string>>;
+  ownSpeed: string;
+
   paperColor: string;
   paperColors: Readonly<Record<PaperColorName, string>>;
 
   layers: string;
-  asDrawn: string;
+  reset: string;
+  resetLayers: string;
   flat: string;
   apart: string;
   howApart: string;
@@ -63,6 +68,7 @@ export interface PageWords {
 
 export type PaperColorName =
   'drawn' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'black';
+type SpeedName = 'slow' | 'normal' | 'fast' | 'custom';
 type SpreadName = 'connected' | 'affine' | 'depth';
 
 /** `words` with what goes in the place of each name in braces. */

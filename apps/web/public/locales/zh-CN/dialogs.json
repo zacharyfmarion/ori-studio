@@ -1372,6 +1372,7 @@
     "nothingInRange": "这些步骤都没有图。",
     "page": {
       "after": "折后",
+      "animations": "动画",
       "apart": "分开",
       "asDrawn": "按原图",
       "before": "折前",
@@ -1406,8 +1407,8 @@
       "red": "红色",
       "repeat": "重复",
       "repeatEach": "重复每个步骤",
+      "resetLayers": "重置此步的纸层",
       "resetView": "重置视图",
-      "speed": "速度",
       "start": "开始折叠",
       "startOver": "从头开始",
       "step": "第 {{number}} 步",

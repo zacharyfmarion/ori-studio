@@ -1412,6 +1412,7 @@
     "nothingInRange": "Keiner dieser Schritte hat ein Bild.",
     "page": {
       "after": "Nachher",
+      "animations": "Animationen",
       "apart": "Aufgefächert",
       "asDrawn": "Wie gezeichnet",
       "before": "Vorher",
@@ -1446,8 +1447,8 @@
       "red": "Rot",
       "repeat": "Wiederholen",
       "repeatEach": "Jeden Schritt wiederholen",
+      "resetLayers": "Lagen dieses Schritts zurücksetzen",
       "resetView": "Ansicht zurücksetzen",
-      "speed": "Tempo",
       "start": "Losfalten",
       "startOver": "Von vorn",
       "step": "Schritt {{number}}",

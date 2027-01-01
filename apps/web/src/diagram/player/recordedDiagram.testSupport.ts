@@ -60,6 +60,7 @@ export const lineAt = (x: number, across: number | null = x): RecordedMark => {
     points,
     on: points.map((at) => (across === null ? null : { at, sheet: [across, 0.5] })),
     turns: true,
+    isLine: true,
     line: null,
   };
 };
@@ -112,8 +113,7 @@ export const stageStateOf = (state: Partial<StageState> = {}): StageState => ({
   folded: 0,
   pass: null,
   view: AUTHORS_VIEW,
-  way: null,
-  apart: null,
+  opened: new Map(),
   style: DEFAULT_PAPER_STYLE,
   background: '#ffffff',
   covered: 0,

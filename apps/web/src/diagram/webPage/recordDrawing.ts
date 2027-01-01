@@ -47,7 +47,7 @@ export async function recordDrawing(
     const taken = scaled(marks.box, 1 / marks.px);
     const sides = pictureSidesIn(pose.box, taken);
     const svg = await pictureOf(marks, taken, hanStyle);
-    const glyph = { ...sides, svg, points: [], on: [], turns: false, line: null };
+    const glyph = { ...sides, svg, points: [], on: [], turns: false, isLine: false, line: null };
     return { ...sides, paper: null, marks: [glyph], reach: 0 };
   }
   const { paper, marks } = partsWithPaperMarked(entry, request, px);
@@ -65,14 +65,14 @@ export async function recordDrawing(
       const reach = (covering?.tolerance ?? 0) * unit;
       const points = pointsOf(mark).map(inPlane.fromMarks);
       const [from, to] = covering?.lines[0]?.map(inPlane.fromPicture) ?? [];
+      const isLine = hidesLinesUnder(mark);
       return {
         ...pictureSidesIn(pose.box, box),
         svg: await pictureOf(layer, box, hanStyle),
         points,
-        on:
-          footings?.({ points, isLine: hidesLinesUnder(mark), near: reach }) ??
-          points.map(() => null),
+        on: footings?.({ points, isLine, near: reach }) ?? points.map(() => null),
         turns: mark.text === undefined,
+        isLine,
         line: from && to ? [...from, ...to] : null,
         reach,
       };

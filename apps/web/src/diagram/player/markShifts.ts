@@ -8,44 +8,52 @@
  */
 import { multiplyMat3, type Mat3 } from '@treemaker/origami-simulator';
 import { meanValueWeights } from '../../cp-workspace/folded/foldedLayerSpread';
+import type { Vec3 } from '../../fold/canvas/placed/foldPlacedCamera';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import type { FoldVideoShot } from '../../fold/video/foldVideo';
-import { cornersOf, panelAt } from './layerWays';
-import type { PlanePoint, RecordedMark } from './recordedDiagram';
+import { cornersOf, panelAt, sheetPointAt } from './layerWays';
+import type { PlanePoint, RecordedMark, SheetPlace } from './recordedDiagram';
 
 /**
  * A slide, a turn and a change of size in the picture's plane: (u, v) goes to
- * (a u - b v + x, b u + a v + y). `rise` is how far it goes toward the eye at
+ * (a u + c v + x, b u + d v + y). `rise` is how far it goes toward the eye at
  * the plane's origin, and `lean` how much further for each step across and up.
  */
 export interface MarkShift {
   a: number;
   b: number;
+  c: number;
+  d: number;
   x: number;
   y: number;
   rise: number;
   lean: PlanePoint;
 }
 
-/** A point of a mark on the paper: the corners of the panel it is on, and how much of each makes it up. */
-export interface Footing {
-  at: PlanePoint;
+/** A point of the paper: the corners of the panel it is on, and how much of each makes it up. */
+export interface PaperPoint {
   corners: readonly number[];
   weights: readonly number[];
 }
 
-/** A place across, up and toward the eye from the picture's plane. */
-export type PlaceInView = readonly [x: number, y: number, z: number];
+/** A point of a mark on the paper, and where that is in the picture. */
+export interface Footing extends PaperPoint {
+  at: PlanePoint;
+}
 
-const UNMOVED: MarkShift = { a: 1, b: 0, x: 0, y: 0, rise: 0, lean: [0, 0] };
+const UNMOVED: MarkShift = { a: 1, b: 0, c: 0, d: 1, x: 0, y: 0, rise: 0, lean: [0, 0] };
 /** How much of a mark the points of it that are known must span, for a turn of them to be a turn of it. */
 const SPANS = 0.4;
 /** Points that come this much nearer to each other, as a share, all but meet: they say nothing of a turn. */
 const MEETS = 0.2;
+/** The most that what is no line grows or shrinks: its pen and its head do with it, however far its points part. */
+const GROWS = 1.5;
+/** The shortest that a line gets, as a share: with no length at all it would have no way to lie. */
+const SHORTEST = 0.02;
 
-export const shiftedPoint = ({ a, b, x, y }: MarkShift, [u, v]: PlanePoint): PlanePoint => [
-  a * u - b * v + x,
-  b * u + a * v + y,
+export const shiftedPoint = ({ a, b, c, d, x, y }: MarkShift, [u, v]: PlanePoint): PlanePoint => [
+  a * u + c * v + x,
+  b * u + d * v + y,
 ];
 
 const mean = (values: readonly number[]) =>
@@ -78,10 +86,29 @@ export function footingsOf(
   });
 }
 
-/** Where a footing is now, with the vertices where `seen` has them. */
-export function placeOf({ corners, weights }: Footing, seen: Float64Array): PlaceInView {
+/** How near a side of a panel a point of the sheet is on it, as a share of the sheet. */
+const ON_SIDE = 1e-6;
+
+/** The same place of the sheet on another paper, folded further: null off the sheet. */
+export function pointOnSheet(paper: FoldMovingPaper, place: SheetPlace): PaperPoint | null {
+  const panel = panelAt(paper, place);
+  if (panel === null) return null;
+  const corners = cornersOf(paper, panel);
+  const outline = corners.map((v) => ({ x: paper.sheet[2 * v]!, y: paper.sheet[2 * v + 1]! }));
+  const [x, y] = sheetPointAt(paper, place);
+  const [right] = sheetPointAt(paper, [1, 0]);
+  const [left] = sheetPointAt(paper, [0, 0]);
+  const weights = meanValueWeights(outline, { x, y }, ON_SIDE * (right - left));
+  return weights && { corners, weights };
+}
+
+/** What a point of the paper has of something that is given for each vertex, as `x, y, z`. */
+export function valueAt(
+  { corners, weights }: PaperPoint,
+  values: Float64Array | Float32Array
+): Vec3 {
   const along = (axis: number) =>
-    weights.reduce((sum, weight, c) => sum + weight * seen[3 * corners[c]! + axis]!, 0);
+    weights.reduce((sum, weight, c) => sum + weight * values[3 * corners[c]! + axis]!, 0);
   return [along(0), along(1), along(2)];
 }
 
@@ -91,17 +118,18 @@ export function placeOf({ corners, weights }: Footing, seen: Float64Array): Plac
  * it is.
  */
 export function markShift(
-  { points, turns }: Pick<RecordedMark, 'points' | 'turns'>,
+  mark: Pick<RecordedMark, 'points' | 'turns' | 'isLine'>,
   footings: readonly (Footing | null)[],
-  now: readonly (PlaceInView | null)[],
+  now: readonly (Vec3 | null)[],
   level: number
 ): MarkShift {
+  const { points } = mark;
   const from = points.map((point, k) => footings[k]?.at ?? point);
   const to = points.map((point, k): PlanePoint => {
     const at = now[k];
     return at ? [at[0], at[1]] : point;
   });
-  const shift = shiftTaking(points, from, to, turns);
+  const shift = shiftTaking(mark, from, to);
   const [start, end] = now;
   if (points.length === 2 && start && end) {
     const leaning = leanBetween(start, end, spanOf(points));
@@ -116,10 +144,9 @@ export function markShift(
  * spot only, a mark slides and does not turn.
  */
 function shiftTaking(
-  points: readonly PlanePoint[],
+  { points, turns, isLine }: Pick<RecordedMark, 'points' | 'turns' | 'isLine'>,
   from: readonly PlanePoint[],
-  to: readonly PlanePoint[],
-  turns: boolean
+  to: readonly PlanePoint[]
 ): MarkShift {
   if (from.length === 0) return UNMOVED;
   const [[fx, fy], [tx, ty]] = [middleOf(from), middleOf(to)];
@@ -132,14 +159,47 @@ function shiftTaking(
       b += p * v - q * u;
     });
   }
-  [a, b] = size > 0 && Math.hypot(a, b) > MEETS * size ? [a / size, b / size] : [1, 0];
-  return { ...UNMOVED, a, b, x: tx - (a * fx - b * fy), y: ty - (b * fx + a * fy) };
+  const long = Math.hypot(a, b);
+  const grown = size > 0 ? long / size : 1;
+  const way: PlanePoint = long > 0 ? [a / long, b / long] : [1, 0];
+  const turned =
+    isLine && points.length === 2
+      ? stretchedAlong(points, way, grown)
+      : sized(grown > MEETS ? way : [1, 0], grown);
+  return {
+    ...UNMOVED,
+    ...turned,
+    x: tx - (turned.a * fx + turned.c * fy),
+    y: ty - (turned.b * fx + turned.d * fy),
+  };
+}
+
+type Turned = Pick<MarkShift, 'a' | 'b' | 'c' | 'd'>;
+
+/** Turned by the angle that has that cosine and sine, and larger or smaller all over. */
+function sized([cos, sin]: PlanePoint, grown: number): Turned {
+  const size = Math.min(GROWS, Math.max(1 / GROWS, grown));
+  return { a: size * cos, b: size * sin, c: -size * sin, d: size * cos };
+}
+
+/** A line goes from one of its ends to the other, and is no thicker for it. */
+function stretchedAlong(
+  [[x0, y0], [x1, y1]]: readonly PlanePoint[],
+  [cos, sin]: PlanePoint,
+  grown: number
+): Turned {
+  const long = Math.hypot(x1 - x0, y1 - y0);
+  const [x, y] = [(x1 - x0) / long, (y1 - y0) / long];
+  // What is along it grows, and then all of it turns.
+  const more = Math.max(SHORTEST, grown) - 1;
+  const [p, q, r] = [1 + more * x * x, more * x * y, 1 + more * y * y];
+  return { a: cos * p - sin * q, b: sin * p + cos * q, c: cos * q - sin * r, d: sin * q + cos * r };
 }
 
 /** A line rises with the layer at each of its ends: the tip of a flap comes nearer than its foot. */
 function leanBetween(
-  [ax, ay, az]: PlaceInView,
-  [bx, by, bz]: PlaceInView,
+  [ax, ay, az]: Vec3,
+  [bx, by, bz]: Vec3,
   drawn: number
 ): Pick<MarkShift, 'rise' | 'lean'> | null {
   const [x, y] = [bx - ax, by - ay];
@@ -151,17 +211,18 @@ function leanBetween(
 
 /** The shot of a plane with what is drawn on it shifted. */
 export function shotShifted(shot: FoldVideoShot, shift: MarkShift): FoldVideoShot {
-  const { a, b, x, y, rise, lean } = shift;
-  const size = Math.hypot(a, b);
-  const [c, s] = [a / size, b / size];
+  const { x, y, rise, lean } = shift;
+  const size = Math.max(Math.hypot(shift.a, shift.b), Math.hypot(shift.c, shift.d));
+  const [a, b, c, d] = [shift.a / size, shift.b / size, shift.c / size, shift.d / size];
   const [p, q] = lean;
-  const turn: Mat3 = [c, -s, 0, s, c, 0, p * c + q * s, q * c - p * s, 1];
+  const turn: Mat3 = [a, c, 0, b, d, 0, p * a + q * b, p * c + q * d, 1];
   const [cx, cy, cz] = shot.centre;
   const [u, v] = [(cx - x) / size, (cy - y) / size];
+  const area = a * d - b * c;
   return {
     ...shot,
     rotation: multiplyMat3(shot.rotation, turn),
-    centre: [c * u + s * v, c * v - s * u, (cz - rise - p * cx - q * cy) / size],
+    centre: [(d * u - c * v) / area, (a * v - b * u) / area, (cz - rise - p * cx - q * cy) / size],
     scale: shot.scale * size,
     radius: shot.radius / size,
   };

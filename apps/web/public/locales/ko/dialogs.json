@@ -1372,6 +1372,7 @@
     "nothingInRange": "선택한 단계에는 그림이 없습니다.",
     "page": {
       "after": "접은 후",
+      "animations": "애니메이션",
       "apart": "벌림",
       "asDrawn": "그림대로",
       "before": "접기 전",
@@ -1406,8 +1407,8 @@
       "red": "빨간색",
       "repeat": "반복",
       "repeatEach": "각 단계 반복",
+      "resetLayers": "이 단계의 층 초기화",
       "resetView": "보기 재설정",
-      "speed": "속도",
       "start": "접기 시작",
       "startOver": "처음부터",
       "step": "{{number}}단계",

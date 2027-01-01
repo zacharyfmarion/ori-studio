@@ -7,8 +7,13 @@ import { framesByHand, type HandFrames } from './handFrames.testSupport';
 import { picturesByHand, type HandPictures } from './handPictures.testSupport';
 import type { RecordedDiagram } from './recordedDiagram';
 import { drawingOf, lineAt, recordedStrip, STRIP } from './recordedDiagram.testSupport';
+import { stepParts } from './stepTimeline';
 
 const SIZE = { width: 600, height: 400 };
+/** From one step to the next, as in a video at normal speed. */
+const PASS_MS = 740;
+/** Longer than it takes to go straight to a step. */
+const CUT_MS = 240;
 
 let gl: FoldVideoGl;
 let frames: HandFrames;
@@ -70,6 +75,10 @@ function cornerDrawn(): readonly [number, number] {
   return [SIZE.width / 2 + right - scale * center[0]!, SIZE.height / 2 + down + scale * center[1]!];
 }
 
+/** How long the step that shows takes from before its fold to after it, at normal speed. */
+const foldMs = ({ timeline }: DiagramPlayer) =>
+  stepParts(timeline).reduce((sum, { ms }) => sum + ms, 0);
+
 /** How much has been made for the graphics card since then, and how much of it is still there. */
 function texturesFromNow() {
   const [made, gone] = [vi.spyOn(gl.gl, 'createTexture'), vi.spyOn(gl.gl, 'deleteTexture')];
@@ -78,49 +87,113 @@ function texturesFromNow() {
 }
 
 describe('going from step to step', () => {
-  it('makes what is left of a fold on the way to the next', async () => {
+  it('makes what is left of a fold on the way to the next, as fast as a video has it', async () => {
     const { player } = await open();
+    const whole = foldMs(player);
+    player.setFolded(0.4);
     void player.next();
-    await frames.pass(320);
+    await frames.pass(0.6 * whole - 64);
+    expect([player.step, player.isPlaying]).toEqual([STRIP.folds, true]);
+    expect(player.folded).toBeLessThan(1);
+    await frames.pass(128);
+    expect([player.step, player.isPlaying, player.hasArrived]).toEqual([STRIP.turns, false, false]);
+    await frames.pass(PASS_MS);
+    expect(player.hasArrived).toBe(true);
+  });
+
+  it('takes as much longer as it is asked to be slower', async () => {
+    const { player } = await open();
+    const whole = foldMs(player);
+    player.setRate(0.5);
+    void player.next();
+    await frames.pass(2 * whole - 96);
     expect(player.step).toBe(STRIP.folds);
-    expect(player.folded).toBeGreaterThan(0.2);
-    await frames.pass(1100);
-    expect(player.step).toBe(STRIP.turns);
+    await frames.pass(192 + 2 * PASS_MS - 192);
+    expect([player.step, player.hasArrived]).toEqual([STRIP.turns, false]);
+    await frames.pass(192);
+    expect(player.hasArrived).toBe(true);
   });
 
   it('makes a turn of the model by itself, as it comes up', async () => {
     const { player } = await open();
+    player.showAt(STRIP.folds, 1);
     void player.next();
-    await frames.pass(1200);
-    expect(player.folded).toBe(0);
-    await frames.pass(2500);
+    await frames.pass(PASS_MS + 32);
+    expect([player.step, player.folded]).toEqual([STRIP.turns, 0]);
+    await frames.pass(250 + 1000 + 64);
     expect([player.step, player.folded, player.isPlaying]).toEqual([STRIP.turns, 1, false]);
   });
 
-  it('is there at once, and on its way to the one after, when it is asked for again', async () => {
+  it('leaves out the rest of a fold for whoever asks for the next step again', async () => {
     const { player } = await open();
     void player.next();
     await frames.pass(160);
     void player.next();
-    expect(player.step).toBe(STRIP.turns);
-    await frames.pass(1600);
-    expect(player.step).toBe(STRIP.stands);
+    expect([player.step, player.folded, player.isPlaying]).toEqual([STRIP.turns, 0, false]);
+    // And what the step plays by itself.
+    await frames.pass(CUT_MS + 400);
+    expect(player.isPlaying).toBe(true);
+    void player.next();
+    expect([player.step, player.folded]).toEqual([STRIP.stands, 0]);
+    await frames.pass(CUT_MS);
+    expect(player.hasArrived).toBe(true);
+  });
+
+  it('goes on from the step that shows, when it is asked on the way to it', async () => {
+    const { player } = await open();
+    player.showAt(STRIP.turns, 1);
+    void player.next();
+    await frames.pass(160);
+    expect([player.step, player.hasArrived]).toEqual([STRIP.stands, false]);
+    void player.next();
+    await frames.pass(32);
+    expect(player.step).toBe(STRIP.jumps);
   });
 
   it('shows the step before as it was left, and takes it apart again', async () => {
     const { player } = await open();
+    const whole = foldMs(player);
     player.showAt(STRIP.turns, 0);
     void player.previous();
     await frames.pass(64);
     expect([player.step, player.folded]).toEqual([STRIP.folds, 1]);
-    await frames.pass(1200);
-    expect(player.folded).toBe(0);
+    await frames.pass(PASS_MS);
+    expect(player.isPlaying).toBe(true);
+    await frames.pass(whole + 96);
+    expect([player.folded, player.isPlaying]).toEqual([0, false]);
   });
 
-  it('goes straight to one that is further off', async () => {
+  it('unfolds the step again that it was folding for the next, when it is asked to go back', async () => {
     const { player } = await open();
-    void player.goTo(STRIP.jumps);
-    expect([player.step, player.folded]).toEqual([STRIP.jumps, 0]);
+    void player.next();
+    await frames.pass(900);
+    const { folded } = player;
+    void player.previous();
+    await frames.pass(64);
+    expect(player.step).toBe(STRIP.folds);
+    expect(player.folded).toBeLessThan(folded);
+    await frames.pass(1000);
+    expect([player.step, player.folded, player.hasArrived]).toEqual([STRIP.folds, 0, true]);
+  });
+
+  it('goes straight to a step that is picked, as it is before its fold', async () => {
+    const { player } = await open();
+    for (const step of [STRIP.jumps, STRIP.stands, STRIP.turns]) {
+      void player.goTo(step);
+      expect([player.step, player.folded]).toEqual([step, 0]);
+      await frames.pass(CUT_MS);
+      expect(player.hasArrived).toBe(true);
+    }
+  });
+
+  it('has the step that is picked at once, though it is on its way there', async () => {
+    const { player } = await open();
+    void player.next();
+    await frames.pass(160);
+    void player.goTo(STRIP.folds);
+    expect([player.step, player.folded, player.isPlaying]).toEqual([STRIP.folds, 0, false]);
+    await frames.pass(CUT_MS);
+    expect(player.hasArrived).toBe(true);
   });
 
   it('has the pictures of the one it comes from until that is gone', async () => {
@@ -131,7 +204,7 @@ describe('going from step to step', () => {
     void player.goTo(STRIP.picture);
     await frames.pass(96);
     expect(pictures.closed).toBe(closed);
-    await frames.pass(400);
+    await frames.pass(CUT_MS);
     expect(pictures.closed).toBeGreaterThan(closed);
   });
 
@@ -154,12 +227,27 @@ describe('going from step to step', () => {
     expect(player.step).toBe(STRIP.picture);
   });
 
-  it('moves nothing for a reader who wants nothing to move', async () => {
+  it('moves nothing by itself for a reader who wants nothing to move', async () => {
     const { player } = await open({ isStill: true });
+    await player.foldTo(1);
+    expect(player.folded).toBe(1);
     await player.next();
-    expect([player.step, player.folded]).toEqual([STRIP.turns, 0]);
+    expect([player.step, player.folded, player.hasArrived]).toEqual([STRIP.turns, 0, true]);
     await frames.pass(1000);
     expect(player.folded).toBe(0);
+    await player.previous();
+    expect([player.step, player.folded]).toEqual([STRIP.folds, 0]);
+    player.turnOver();
+    await frames.pass(16);
+    expect(player.isAuthorsView).toBe(false);
+    player.resetView();
+    await frames.pass(16);
+    expect(player.isAuthorsView).toBe(true);
+    // What it is asked to play, it plays.
+    void player.play();
+    await frames.pass(600);
+    expect(player.folded).toBeGreaterThan(0);
+    expect(player.folded).toBeLessThan(1);
   });
 });
 
@@ -184,14 +272,63 @@ describe('folding a step', () => {
     expect([player.folded, player.isPlaying]).toEqual([0, true]);
   });
 
-  it('plays as fast as is asked', async () => {
+  it('plays as fast as is asked, from then on', async () => {
     const { player } = await open();
-    player.setPace(0.5);
+    const whole = foldMs(player);
+    player.setRate(0.5);
     void player.play();
-    await frames.pass(2000);
-    expect(player.folded).toBeLessThan(0.9);
-    await frames.pass(1900);
+    await frames.pass(whole);
+    expect(player.folded).toBeLessThan(0.6);
+    player.setRate(2);
+    await frames.pass(whole / 4 + 64);
     expect(player.folded).toBe(1);
+  });
+
+  it('goes to before or after its fold as fast as it plays, and at once for whoever asks again', async () => {
+    const { player } = await open();
+    const whole = foldMs(player);
+    void player.foldTo(1);
+    await frames.pass(whole / 2);
+    expect(player.isPlaying).toBe(true);
+    expect(player.folded).toBeLessThan(0.8);
+    void player.foldTo(0);
+    await frames.pass(160);
+    expect(player.folded).toBeGreaterThan(0);
+    void player.foldTo(0);
+    expect([player.folded, player.isPlaying]).toEqual([0, false]);
+    void player.play();
+    await frames.pass(160);
+    void player.foldTo(1);
+    expect([player.folded, player.isPlaying]).toEqual([1, false]);
+  });
+
+  it('tells that it is there, when it is', async () => {
+    const { player, onChange } = await open();
+    const told: boolean[] = [];
+    onChange.mockImplementation(() => told.push(player.isPlaying));
+    void player.foldTo(1);
+    await frames.pass(foldMs(player) + 96);
+    expect([player.folded, player.isPlaying, told.at(-1)]).toEqual([1, false, false]);
+  });
+
+  it('undoes one fold after another, as it made them', async () => {
+    const strip = recordedStrip();
+    const { read } = strip.steps[STRIP.folds]!;
+    const twice = { ...read, legs: [read.legs[0]!, read.legs[0]!] };
+    const steps = strip.steps.map((step, k) =>
+      k === STRIP.folds ? { ...step, read: twice, folds: [1000, 1000] } : step
+    );
+    const { player } = await open({ diagram: { ...strip, steps } });
+    const [first, second] = player.timeline.legs;
+    player.showAt(STRIP.folds, 1);
+    void player.foldTo(0);
+    await frames.pass(350 + 1000 + 64);
+    // It rests between the two.
+    expect(player.folded).toBeCloseTo(second!.from);
+    await frames.pass(64);
+    expect(player.folded).toBeCloseTo(first!.to);
+    await frames.pass(170 + 1000);
+    expect(player.folded).toBeLessThan(first!.from);
   });
 
   it('can be stopped where it is', async () => {
@@ -233,18 +370,37 @@ describe('folding a step', () => {
     await player.foldTo(1);
     expect([player.folded, player.motion]).toEqual([1, 'jumps']);
   });
+
+  it('plays nothing where there is nothing to fold, though the steps are repeated', async () => {
+    const { player } = await open();
+    player.setRepeating(true);
+    player.showAt(STRIP.picture, 0);
+    void player.play();
+    expect(player.isPlaying).toBe(false);
+  });
 });
 
 describe('turning the model', () => {
-  it('has the next step as its author shows it', async () => {
+  it('stays turned while it folds, and has the next step as its author shows it', async () => {
     const { player } = await open();
+    const whole = foldMs(player);
     player.turnBy(0.8, 0.3);
     player.zoomBy(2, 300, 200);
-    await frames.pass(16);
-    expect(player.isAuthorsView).toBe(false);
     void player.next();
-    await frames.pass(1400);
-    expect(player.isAuthorsView).toBe(true);
+    await frames.pass(whole - 32);
+    expect([player.step, player.isAuthorsView]).toEqual([STRIP.folds, false]);
+    await frames.pass(PASS_MS + 160);
+    expect([player.step, player.isAuthorsView]).toEqual([STRIP.turns, true]);
+  });
+
+  it('is left to the reader’s hand on the way to the next step', async () => {
+    const { player } = await open();
+    player.showAt(STRIP.turns, 1);
+    void player.next();
+    await frames.pass(160);
+    player.turnBy(0.8, 0.3);
+    await frames.pass(PASS_MS);
+    expect([player.hasArrived, player.isAuthorsView]).toEqual([true, false]);
   });
 
   it('brings closer what is under the fingers, beside what lies over the stage too', async () => {
@@ -317,6 +473,9 @@ describe('turning the model', () => {
     expect(player.canTurn).toBe(true);
     player.showAt(STRIP.picture, 0);
     expect(player.canTurn).toBe(false);
+    player.turnOver();
+    await frames.pass(600);
+    expect(player.isAuthorsView).toBe(true);
   });
 });
 
@@ -354,15 +513,45 @@ describe('opening the layers', () => {
     expect(player.layers!.way.keep).toBe('bottom');
   });
 
-  it('keeps the reader’s own way through the steps, until they want the author’s', async () => {
+  it('opens those of the step that shows, and of no other', async () => {
     const { player } = await open();
-    player.setApart(0.8);
     player.showAt(STRIP.stands, 0);
+    const drawn = player.layers!;
+    expect(player.hasOwnLayers).toBe(false);
+    player.setLayerKind('affine');
+    player.setApart(0.8);
     expect([player.layers!.apart, player.hasOwnLayers]).toEqual([0.8, true]);
+    player.showAt(STRIP.jumps, 0);
+    expect(player.hasOwnLayers).toBe(false);
+    expect(player.layers!.apart).not.toBe(0.8);
+    // They are as the reader left them for when they come back.
+    player.showAt(STRIP.stands, 0);
+    expect(player.layers).toMatchObject({ apart: 0.8, way: { kind: 'affine' } });
+    player.resetLayers();
+    expect([player.layers, player.hasOwnLayers]).toEqual([drawn, false]);
+  });
+
+  it('puts back those of one step, and leaves what was done to others', async () => {
+    const { player } = await open();
+    for (const step of [STRIP.stands, STRIP.jumps]) {
+      player.showAt(step, 0);
+      player.setApart(0.8);
+    }
     player.resetLayers();
     expect(player.hasOwnLayers).toBe(false);
-    expect(player.layers!.way.kind).toBe('depth');
-    expect(player.layers!.apart).toBeLessThan(0.8);
+    player.showAt(STRIP.stands, 0);
+    expect([player.layers!.apart, player.hasOwnLayers]).toEqual([0.8, true]);
+  });
+
+  it('shows a step as its author has it where it is asked to, and keeps what the reader did', async () => {
+    const { player } = await open();
+    player.showAt(STRIP.stands, 0);
+    const drawn = player.layers;
+    player.setApart(0.8);
+    player.showAt(STRIP.stands, 1, { asDrawn: true });
+    expect(player.layers).toEqual(drawn);
+    player.showAt(STRIP.stands, 0);
+    expect(player.layers!.apart).toBe(0.8);
   });
 
   it('holds no more of the paper for every way its layers have been', async () => {
@@ -459,7 +648,7 @@ describe('the canvas', () => {
     void player.goTo(STRIP.picture);
     await frames.pass(64);
     expect([player.step, player.isDrawn]).toEqual([STRIP.picture, true]);
-    await frames.pass(400);
+    await frames.pass(CUT_MS);
     expect(player.isDrawn).toBe(true);
   });
 

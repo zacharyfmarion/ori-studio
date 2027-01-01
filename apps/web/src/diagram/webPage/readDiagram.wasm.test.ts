@@ -39,7 +39,7 @@ import { storedScene } from '../pictures/storedScene';
 import { apartOf } from '../player/layerWays';
 import type { PlanePoint, RecordedDiagram, RecordedMark } from '../player/recordedDiagram';
 import { drawingOf, lineAt, stageStateOf } from '../player/recordedDiagram.testSupport';
-import { StageFilm } from '../player/stageFilm';
+import { AS_DRAWN, StageFilm, type OpenedSteps } from '../player/stageFilm';
 import {
   patternOfState,
   pictureOfState,
@@ -298,6 +298,12 @@ function verticesSeen({ paper, progress, shot }: FoldVideoShownPaper): PlanePoin
   });
 }
 
+/** The layers of one step that far apart, and otherwise as its author has them. */
+function openedTo(film: StageFilm, step: number, apart: number, folded = 0): OpenedSteps {
+  const { way } = film.layersIn(stageStateOf({ step, folded }))!;
+  return new Map([[step, { way, apart }]]);
+}
+
 const yes = () => true;
 const SIZE = { width: 800, height: 800 };
 const apartBy = ([x, y]: PlanePoint, [u, v]: PlanePoint) => Math.hypot(u - x, v - y);
@@ -322,7 +328,8 @@ describe.skipIf(!hasFoldEngine || !existsSync(SOLVER))('a diagram read for a pag
         const pose = read.pose!;
         // Asked for by hand as its author has it, the paper itself shows, and not their picture.
         const apart = spread.own ? apartOf(spread.own) : 0;
-        const [layer] = film.layersAt(stageStateOf({ step: k, apart }), SIZE, yes);
+        const opened = openedTo(film, k, apart);
+        const [layer] = film.layersAt(stageStateOf({ step: k, opened }), SIZE, yes);
         const { sheet, places } = layer!.paper!.paper;
         const plane = inPlane(pose);
         const placed = Array.from({ length: places.length / 3 }, (_, v) => ({
@@ -353,8 +360,11 @@ describe.skipIf(!hasFoldEngine || !existsSync(SOLVER))('a diagram read for a pag
         const alone = new StageFilm(recordedOf(cut));
         for (const folded of [0, 0.4, 1])
           for (const apart of [null, 0.7]) {
-            const [there] = whole.layersAt(stageStateOf({ step: first, folded, apart }), SIZE, yes);
-            const [here] = alone.layersAt(stageStateOf({ step: 0, folded, apart }), SIZE, yes);
+            const layersOf = (film: StageFilm, step: number) => {
+              const opened = apart === null ? AS_DRAWN : openedTo(film, step, apart, folded);
+              return film.layersAt(stageStateOf({ step, folded, opened }), SIZE, yes);
+            };
+            const [[there], [here]] = [layersOf(whole, first), layersOf(alone, 0)];
             const [was, is] = [there, here].map((layer) => verticesSeen(layer!.paper!));
             const off = was!.map((at, v) => apartBy(at, is![v]!));
             expect(Math.max(...off), `${example}, step ${first + 1}`).toBeLessThan(1e-5);
@@ -392,8 +402,9 @@ describe.skipIf(!hasFoldEngine || !existsSync(SOLVER))('a diagram read for a pag
           at === k ? { ...step, drawing: drawingOf([still, ...marks], pose.box) } : step
         );
         const { way, apart } = asThere.layersIn(stageStateOf({ step: k }))!;
+        const opened = new Map([[k, { way, apart }]]);
         const [layer] = new StageFilm({ ...recorded, steps }).layersAt(
-          stageStateOf({ step: k, way, apart }),
+          stageStateOf({ step: k, opened }),
           SIZE,
           yes
         );

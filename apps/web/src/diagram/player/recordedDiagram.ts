@@ -57,9 +57,11 @@ export interface RecordedMark extends FoldVideoSides {
   points: readonly PlanePoint[];
   /** What each of those lies on: where, and the layer there by a place of it on the sheet. Null off the paper. */
   on: readonly (RecordedFooting | null)[];
-  /** Whether it turns and stretches with its points, as a line or an arrow does. Words only go along. */
+  /** Whether it turns with its points, as a line or an arrow does. Words only go along. */
   turns: boolean;
-  /** Its ends, where it is drawn along a line of the paper: that line is left out under it. */
+  /** Whether it is a line, which is as long as it is from one of its points to the other. */
+  isLine: boolean;
+  /** Where it is drawn along a line of the paper: that is left out under it. */
   line: readonly [x0: number, y0: number, x1: number, y1: number] | null;
 }
 

@@ -13,9 +13,13 @@ const KEEPS = ['top', 'bottom'] as const satisfies readonly SpreadKeep[];
 /** Whose way of spreading layers Affine is. */
 const AFFINE = 'https://kei-morisue.github.io/step-folder/';
 
-/** How far the layers of the model are open, and how. */
+/** How far the layers of the model are open in this step, and how. */
 export function layerPanel(player: DiagramPlayer, words: PageWords) {
-  const drawn = button({ class: styles.drawn }, () => player.resetLayers(), words.asDrawn);
+  const reset = button(
+    { class: styles.reset, 'aria-label': words.resetLayers, title: words.resetLayers },
+    () => player.resetLayers(),
+    words.reset
+  );
   const slider = range(words.howApart, 'plain', (to) => player.setApart(to));
   const kinds = choice(
     words.spreadBy,
@@ -51,7 +55,7 @@ export function layerPanel(player: DiagramPlayer, words: PageWords) {
   );
   const element = viewSection(
     words.layers,
-    drawn,
+    reset,
     body,
     make('div', { class: styles.way }, pad.element, says),
     held
@@ -68,7 +72,7 @@ export function layerPanel(player: DiagramPlayer, words: PageWords) {
         keep,
       } = layers?.way ?? { kind: 'connected', pad: [0, 0], keep: 'top' };
       const apart = layers?.apart ?? 0;
-      drawn.disabled = !player.hasOwnLayers;
+      reset.disabled = !player.hasOwnLayers;
       // Nothing here to spread: what is there stays where it is, out of reach.
       for (const one of [body, pad.element]) {
         one.inert = !canOpen;

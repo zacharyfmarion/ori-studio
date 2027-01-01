@@ -29,7 +29,7 @@ export const FOLD_VIDEO_STILL_MS = 2200;
 /** What only comes up on paper that lies still plays: a frame, as there is no motion to follow. */
 export const FOLD_VIDEO_UNMOVED_MS = 1000 / FOLD_VIDEO_FPS;
 /** From one step to the next: the camera on its way, or the one fading into the other. */
-const PASS_MS = FOLD_VIDEO_REST_MS + FOLD_VIDEO_LEAD_MS;
+export const FOLD_VIDEO_PASS_MS = FOLD_VIDEO_REST_MS + FOLD_VIDEO_LEAD_MS;
 
 interface Span {
   start: number;
@@ -180,13 +180,13 @@ function passingAt(
     fading: { ...stepAt(plan, range, other, time), share },
   });
   if (rested >= 0) {
-    const settled = easeInOutSine(rested / PASS_MS);
+    const settled = easeInOutSine(rested / FOLD_VIDEO_PASS_MS);
     if (step === range.last) return { camera: { from: step, to: null, settled } };
     if (plan.steps[step + 1]!.apart) return fading(step + 1, settled);
     return { camera: { from: step, to: step + 1, settled } };
   }
   if (lead > 0 && step > range.first) {
-    const settled = easeInOutSine(1 - lead / PASS_MS);
+    const settled = easeInOutSine(1 - lead / FOLD_VIDEO_PASS_MS);
     if (apart) return fading(step - 1, 1 - settled);
     return { camera: { from: step - 1, to: step, settled } };
   }

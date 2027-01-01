@@ -1412,6 +1412,7 @@
     "nothingInRange": "None of these steps has a picture.",
     "page": {
       "after": "After",
+      "animations": "Animations",
       "apart": "Apart",
       "asDrawn": "As drawn",
       "before": "Before",
@@ -1446,8 +1447,8 @@
       "red": "Red",
       "repeat": "Repeat",
       "repeatEach": "Repeat each step",
+      "resetLayers": "Reset this step’s layers",
       "resetView": "Reset view",
-      "speed": "Speed",
       "start": "Start folding",
       "startOver": "Start over",
       "step": "Step {{number}}",

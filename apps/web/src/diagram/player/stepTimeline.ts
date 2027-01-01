@@ -37,8 +37,8 @@ export interface StepMoment extends FoldVideoStepAt {
   open: number;
 }
 
-export const LEAD_MS = 450;
-export const TAIL_MS = 350;
+const LEAD_MS = 450;
+const TAIL_MS = 350;
 /** How long a fold that is not shown takes among others that are. */
 const JUMP_MS = 700;
 const FOLD_MS = 1000;
@@ -70,6 +70,18 @@ export function stepTimeline(step: RecordedStep): StepTimeline {
     }),
   };
 }
+
+/** All that happens as a step is folded, one after another. */
+export const stepParts = ({
+  lead,
+  tail,
+  legs,
+}: StepTimeline): readonly (StepTimelineLeg & { isFold: boolean })[] =>
+  [
+    { from: 0, to: lead, ms: LEAD_MS, isFold: false },
+    ...legs.map((leg) => ({ ...leg, isFold: true })),
+    { from: 1 - tail, to: 1, ms: TAIL_MS, isFold: false },
+  ].filter(({ from, to }) => to > from);
 
 /** Step `k` of a diagram, `folded` of the way through it. */
 export function stepMomentAt(

@@ -4,9 +4,8 @@
  * shows when and where it is seen from (`fold/video/foldVideoFilm.ts`); this
  * lays what the reader does over that. It needs no canvas.
  */
-import { transposeMat3 } from '@treemaker/origami-simulator';
-import { applyMat3 } from '../../fold/canvas/placed/foldPlacedCamera';
-import { FOLD_TURN_VIEW } from '../../fold/canvas/placed/foldPlacedViews';
+import type { Vec3 } from '../../fold/canvas/placed/foldPlacedCamera';
+import { FOLD_TURN_VIEW, type FoldFrameMotion } from '../../fold/canvas/placed/foldPlacedViews';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import type {
   FoldVideoDrawingPlace,
@@ -26,6 +25,7 @@ import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { CarriedMarks } from './carriedMarks';
 import {
   apartOf,
+  depthOf,
   heldOn,
   isStacked,
   STARTS,
@@ -40,11 +40,13 @@ import type { RecordedDiagram, RecordedLayers } from './recordedDiagram';
 import { boxOf, freeOf, roomFor } from './stageRoom';
 import { stepMomentAt, stepTimeline, type StepMoment, type StepTimeline } from './stepTimeline';
 
-/** How a reader has the layers: null for as the author of each step has them. */
+/** How a reader has the layers of a step. */
 export interface ReaderLayers {
-  way: LayerWay | null;
-  apart: number | null;
+  way: LayerWay;
+  apart: number;
 }
+/** That for each step whose layers they have some way of their own. The others are as their authors have them. */
+export type OpenedSteps = ReadonlyMap<number, ReaderLayers>;
 
 /** On the way from one step to another: 0 as it begins, 1 once it is there. */
 export type StagePass =
@@ -54,12 +56,13 @@ export type StagePass =
   | { kind: 'fades'; from: number; folded: number; share: number };
 
 /** What is on the stage and how it is seen: all that its picture is drawn from. */
-export interface StageState extends ReaderLayers {
+export interface StageState {
   step: number;
   /** How far the step is folded, 0 to 1. */
   folded: number;
   pass: StagePass | null;
   view: PlayerView;
+  opened: OpenedSteps;
   style: PaperStyle;
   /** The color behind it, as `#rrggbb`. */
   background: string;
@@ -86,9 +89,28 @@ interface OpenLayer extends FoldVideoLayer {
   shifts: readonly MarkShift[] | null;
 }
 
+/** The paper that a step starts with, or leaves, as its author sees it. */
+interface Rest extends Omit<RestingPaper, 'layers'> {
+  /** Takes the paper's frame to the plane of the step's picture: null after the step, which that is not a picture of. */
+  lies: FoldFrameMotion | null;
+  /** Whether it stands out of that plane, and is more than layers on each other. */
+  stands: boolean;
+}
+
+/** A step that what shows is of, and how much: two on the way from one to the other. */
+interface Part {
+  step: number;
+  atEnd: boolean;
+  share: number;
+}
+
 const NO_LINES = new Float32Array();
 /** How a paper is turned does not depend on the size of its picture. */
 const ANY_SIZE: FoldVideoSize = { width: 1000, height: 1000 };
+/** As much as a paper is deep to stand out of a picture, as a share of the picture's size. */
+const STANDS = 0.01;
+/** How much sooner than others one like that leaves its picture as it is turned: two of it would be seen. */
+const SOONER = 3;
 
 export class StageFilm {
   readonly steps: RecordedDiagram['steps'];
@@ -99,7 +121,7 @@ export class StageFilm {
   private readonly bare: FoldVideoFilm;
   private readonly places: readonly (FoldVideoDrawingPlace | null)[];
   private readonly recorded = new Map<FoldMovingPaper, Partial<Record<End, RecordedLayers>>>();
-  private readonly rests = new Map<string, Omit<RestingPaper, 'layers'> | null>();
+  private readonly rests = new Map<string, Rest | null>();
   private readonly opened = new OpenedPapers();
   private readonly marks: CarriedMarks;
 
@@ -107,7 +129,10 @@ export class StageFilm {
     const { script, steps } = diagram;
     this.steps = steps;
     this.timelines = steps.map(stepTimeline);
-    this.marks = new CarriedMarks(steps, this.opened);
+    this.marks = new CarriedMarks(steps, this.opened, (step) => {
+      const [lies, authors] = [this.restOf(step, false)?.lies, this.askedOf(step, false, AS_DRAWN)];
+      return lies && authors && { lies, authors };
+    });
     this.drawn = new FoldVideoFilm(script);
     this.bare = new FoldVideoFilm(script);
     // The lines that marks are along are left out here, as the layers they are on can be open (`paperUnder`).
@@ -147,22 +172,29 @@ export class StageFilm {
     const canTurn = this.canTurn(step);
     const turned = canTurn ? turnedShare(state.view) : 0;
     // The author's own picture, for as long as the paper is as they have it.
-    const isAuthors = !canTurn || !isTouched(state) || !this.canOpen(moment);
+    const isAuthors = !canTurn || !state.opened.has(step) || !this.canOpen(moment);
     const hasPicture = !canTurn || hasPictures(step);
     const drawn = isAuthors && hasPicture ? this.drawn.frameAt(asked) : null;
     if (turned === 0 && drawn) return see(open(drawn.layers));
-    const own = open(this.bare.frameAt(asked)?.layers ?? []);
+    const stands = (one: StepMoment) => this.restOf(one.step, false)?.stands ?? false;
+    const left = (one: StepMoment) => Math.max(0, 1 - turned * (stands(one) ? SOONER : 1));
+    // Marks are in the plane of a picture: beside a model that stands out of it, they are where they belong only from there.
+    const turnedOff = (one: StepMoment) =>
+      stands(one) ? { ...one, marks: one.marks * left(one) } : one;
+    const fading = moment.fading && { ...moment.fading, ...turnedOff(moment.fading) };
+    const seen: StageMoment = { ...moment, ...turnedOff(moment), ...(fading && { fading }) };
+    const own = open(this.bare.frameAt({ ...asked, moment: seen })?.layers ?? []);
     if (turned === 0) return see(own);
     // What a close-up cuts off comes back as it is turned, and the flat picture goes.
     const whole = own.map((layer) => ({ ...layer, window: null }));
-    const over = turned < 1 && drawn?.layers.length === 1 ? drawn.layers[0]! : null;
-    const overAll = over && { ...over, step, share: 1 - turned, room: 1, shifts: null };
+    const over = left(moment) > 0 && drawn?.layers.length === 1 ? drawn.layers[0]! : null;
+    const overAll = over && { ...over, step, share: left(moment), room: 1, shifts: null };
     return see(overAll ? [...whole, overAll] : whole);
   }
 
   /** How the layers are that the reader sees, or those of the end that a fold is nearer to; null where nothing is known of them. */
-  layersIn({ step, folded, ...reader }: StageState): AskedLayers | null {
-    return this.askedOf(step, this.steps[step]!.isTurn ? folded > 0.5 : folded >= 0.5, reader);
+  layersIn({ step, folded, opened }: StageState): AskedLayers | null {
+    return this.askedOf(step, this.steps[step]!.isTurn ? folded > 0.5 : folded >= 0.5, opened);
   }
 
   canTurn(step: number): boolean {
@@ -234,38 +266,51 @@ export class StageFilm {
     note(moving.at(-1)?.paper, 'goal', spread.after);
   }
 
-  /** The paper a step starts with, or leaves, and how that is turned; null for a step that has none. */
-  private restOf(step: number, atEnd: boolean): Omit<RestingPaper, 'layers'> | null {
+  /** Null for a step that has no paper. */
+  private restOf(step: number, atEnd: boolean): Rest | null {
     const key = `${step}:${atEnd}`;
     const has = this.rests.get(key);
     if (has !== undefined) return has;
     const last = this.steps[step]!.read.legs.length - 1;
-    const at = { step, marks: 0, fold: atEnd ? last : 0, progress: atEnd ? 1 : 0 };
+    const at = atEnd ? { marks: 0, fold: last, progress: 1 } : { marks: 1, fold: 0, progress: 0 };
     const look = lookOf({ style: this.diagram.style, background: '#ffffff' });
-    const moment = { ...at, camera: restingOn(step) };
+    const moment = { step, ...at, camera: restingOn(step) };
     const frame = this.bare.frameAt({ range: this.range, moment, look, size: ANY_SIZE });
-    const shown = frame?.layers[0]?.paper;
-    const rest = shown && {
-      paper: shown.paper,
-      atEnd: shown.progress >= 1,
-      rotation: shown.shot.rotation,
+    const { paper, drawing } = frame?.layers.at(-1) ?? {};
+    const lies = paper && drawing ? liesIn(drawing.shot, paper.shot) : null;
+    const rest = paper && {
+      paper: paper.paper,
+      atEnd: paper.progress >= 1,
+      rotation: paper.shot.rotation,
+      lies,
+      stands: lies !== null && this.standsIn(step, paper, lies),
     };
     this.rests.set(key, rest ?? null);
     return rest ?? null;
   }
 
+  private standsIn(
+    step: number,
+    { paper, progress }: FoldVideoShownPaper,
+    { r }: FoldFrameMotion
+  ): boolean {
+    const { left, right, bottom, top } = this.steps[step]!.drawing!;
+    return depthOf(paper, progress >= 1, r) > STANDS * Math.max(right - left, top - bottom);
+  }
+
   /** How the layers of a step's paper are to lie, before it or after it. */
-  private askedOf(step: number, atEnd: boolean, reader: ReaderLayers): AskedLayers | null {
+  private askedOf(step: number, atEnd: boolean, opened: OpenedSteps): AskedLayers | null {
     const rest = this.restOf(step, atEnd);
     const layers = rest && this.recorded.get(rest.paper)?.[rest.atEnd ? 'goal' : 'start'];
     if (!rest || !layers) return null;
     const { own, held } = this.steps[this.picturedIn(step, atEnd)]!.spread;
     const resting = { ...rest, layers };
     const heldBy = heldOn(resting, held);
+    const reader = opened.get(step);
     return {
       ...resting,
-      way: reader.way ?? wayOf(own ?? STARTS.connected, resting, heldBy),
-      apart: reader.apart ?? (own ? apartOf(own) : 0),
+      way: reader?.way ?? wayOf(own ?? STARTS.connected, resting, heldBy),
+      apart: reader?.apart ?? (own ? apartOf(own) : 0),
       heldBy,
       own,
     };
@@ -288,35 +333,53 @@ export class StageFilm {
     return this.steps[step]!.isTurn && this.timelines[step]!.motion === 'moves';
   }
 
-  private isOver(moment: StepMoment): boolean {
-    const { motion } = this.timelines[moment.step]!;
-    return !this.isTurning(moment.step) && motion !== 'still' && moment.progress >= 1;
+  /** Whether its paper lies as the step leaves it. */
+  private isOver({ step, progress }: StepMoment): boolean {
+    return this.timelines[step]!.motion !== 'still' && progress >= 1;
   }
 
   private canOpen(moment: StepMoment): boolean {
-    const asked = this.askedOf(moment.step, this.isOver(moment), AUTHORS_LAYERS);
+    const asked = this.askedOf(moment.step, this.isOver(moment), AS_DRAWN);
     return asked !== null && isStacked(asked.layers);
+  }
+
+  /** The step that shows; on the way from one to another both, that one first. */
+  private partsOf(moment: StepMoment, { pass }: StageState): readonly [Part, Part?] {
+    const { step, progress } = moment;
+    const atEnd = this.isOver(moment);
+    if (pass?.kind === 'joins') {
+      const settled = easeInOutSine(pass.share);
+      const early = { step: pass.early, atEnd: this.timelines[pass.early]!.motion !== 'still' };
+      const [from, to] = [
+        { ...early, share: 1 - settled },
+        { step: pass.early + 1, atEnd: false, share: settled },
+      ];
+      return step === pass.early ? [from, to] : [to, from];
+    }
+    // A turn goes from how its model lies before it to how it does after.
+    if (!this.isTurning(step) || atEnd) return [{ step, atEnd, share: 1 }];
+    return [
+      { step, atEnd, share: 1 - progress },
+      { step, atEnd: true, share: progress },
+    ];
   }
 
   /** How open the layers of what shows are; null for paper that is on its way, or that nothing is known of. */
   private openingAt(moment: StepMoment, state: StageState): Opening | null {
-    const { step, open, progress } = moment;
-    const asked = open > 0 ? this.askedOf(step, this.isOver(moment), state) : null;
+    const { step, open } = moment;
+    if (open <= 0) return null;
+    const [here, there] = this.partsOf(moment, state);
+    const asked = this.askedOf(here.step, here.atEnd, state.opened);
     if (!asked) return null;
+    const other = there && this.askedOf(there.step, there.atEnd, state.opened);
     // A picture in perspective shows how high its layers are from where its author sees it.
     const isSeenDeep = this.steps[step]!.read.pose?.radius != null;
-    const opening = { asked, open, turned: isSeenDeep ? 1 : turnedShare(state.view) };
-    const { pass } = state;
-    const goingTo = (other: number, atEnd: boolean, share: number): Opening => {
-      const next = this.askedOf(other, atEnd, state);
-      return { ...opening, next: next && { asked: next, share } };
+    return {
+      asked,
+      next: other ? { asked: other, share: there!.share } : null,
+      open,
+      turned: isSeenDeep ? 1 : turnedShare(state.view),
     };
-    if (this.isTurning(step)) return goingTo(step, true, progress);
-    if (pass?.kind !== 'joins') return { ...opening, next: null };
-    const settled = easeInOutSine(pass.share);
-    return step === pass.early
-      ? goingTo(step + 1, false, settled)
-      : goingTo(pass.early, true, 1 - settled);
   }
 
   // -------------------------------------------------------------------------
@@ -330,7 +393,7 @@ export class StageFilm {
     size: FoldVideoSize
   ): OpenLayer {
     const { step } = moment;
-    const { paper, drawing, window } = layer;
+    const { paper, drawing } = layer;
     const asDrawn = { ...layer, step, room: 1, shifts: null };
     if (!paper) return asDrawn;
     /** What its marks are over, where that is this paper and not its author's picture of it. */
@@ -340,28 +403,56 @@ export class StageFilm {
 
     const opening = this.openingAt(moment, state);
     if (opening?.asked.paper !== paper.paper) return { ...asDrawn, paper: under(paper, null) };
-    let shown: FoldVideoShownPaper = { ...paper, paper: this.opened.opened(opening), progress: 1 };
-    // A close-up is cut off by its outline, not by the stage.
-    const room =
-      isTouched(state) && !window ? roomFor(boxOf(shown.shot, shown.paper.places), size) : 1;
-    if (this.isTurning(step)) return { ...asDrawn, paper: under(shown, null), room };
-
-    const authors = this.askedOf(step, false, AUTHORS_LAYERS);
-    if (isTouched(state) && window && this.places[step]) {
-      // The paper alone and the marks over it are two layers of one picture: both go as far.
-      const lies = liesIn(plane ?? window.shot, shown.shot);
-      const slide = this.marks.slideOn(step, shown.paper, lies, authors);
-      shown = {
-        ...shown,
-        shot: slidBy(shown.shot, applyMat3(transposeMat3(lies.r), [...slide, 0])),
-      };
-    }
-    if (!plane || (!isTouched(state) && opening.turned === 0)) {
-      return { ...asDrawn, paper: under(shown, null), room };
-    }
-    const lies = liesIn(plane, shown.shot);
-    const shifts = this.marks.shiftsOn(step, shown.paper, lies, authors);
+    const parts = this.partsOf(moment, state).flatMap((part) => part ?? []);
+    const opened = { ...paper, paper: this.opened.opened(opening), progress: 1 };
+    const slide = this.slideOf(parts, opening, state.opened);
+    const shown = { ...opened, shot: slidBy(opened.shot, slide) };
+    const room = this.roomOf(parts, shown, state.opened, size);
+    const isAsDrawn = opening.turned === 0 && parts.every((part) => !state.opened.has(part.step));
+    if (!plane || isAsDrawn) return { ...asDrawn, paper: under(shown, null), room };
+    const shifts = this.marks.shiftsOn(step, shown.paper, liesIn(plane, shown.shot));
     return { ...asDrawn, paper: under(shown, shifts), room, shifts };
+  }
+
+  /**
+   * How far a close-up's paper goes back, for the layers that its marks are on
+   * to stay where they are and the others to open round them: what it is there
+   * to show would leave it otherwise.
+   */
+  private slideOf(parts: readonly Part[], { asked, open }: Opening, opened: OpenedSteps): Vec3 {
+    const slide: [number, number, number] = [0, 0, 0];
+    for (const { step, atEnd, share } of parts) {
+      if (!opened.has(step) || !this.isCloseUp(step)) continue;
+      const movesIn = (layers: OpenedSteps) => {
+        const how = this.askedOf(step, atEnd, layers);
+        return how && this.opened.movesOn(asked, how);
+      };
+      const [own, drawn] = [movesIn(opened), movesIn(AS_DRAWN)];
+      if (!own || !drawn) continue;
+      const went = this.marks.movedOn(step, asked.paper, own);
+      const was = this.marks.movedOn(step, asked.paper, drawn);
+      for (const axis of [0, 1, 2] as const) {
+        slide[axis] += open * share * (was[axis] - went[axis]);
+      }
+    }
+    return slide;
+  }
+
+  /** How much smaller it is for the layers that a reader opens to stay on the stage. A close-up is cut off by its outline, and not by that. */
+  private roomOf(
+    parts: readonly Part[],
+    { shot, paper }: FoldVideoShownPaper,
+    opened: OpenedSteps,
+    size: FoldVideoSize
+  ): number {
+    const kept = parts.filter(({ step }) => opened.has(step) && !this.isCloseUp(step));
+    if (kept.length === 0) return 1;
+    const share = kept.reduce((sum, part) => sum + part.share, 0);
+    return 1 - share * (1 - roomFor(boxOf(shot, paper.places), size));
+  }
+
+  private isCloseUp(step: number): boolean {
+    return Boolean(this.steps[step]!.read.pose?.window);
   }
 
   /** From where the reader sees it. */
@@ -388,9 +479,8 @@ type End = 'start' | 'goal';
 
 type StageMoment = StepMoment & FoldVideoMoment & { fading?: StepMoment & { share: number } };
 
-const AUTHORS_LAYERS: ReaderLayers = { way: null, apart: null };
-
-export const isTouched = ({ way, apart }: ReaderLayers) => way !== null || apart !== null;
+/** Every step as its author has it. */
+export const AS_DRAWN: OpenedSteps = new Map();
 
 const restingOn = (step: number) => ({ from: step, to: step, settled: 1 });
 
@@ -407,7 +497,8 @@ const lookOf = ({
   orbit: FOLD_TURN_VIEW,
 });
 
-const slidBy = (shot: FoldVideoShot, [x, y, z]: readonly number[]): FoldVideoShot => {
+const slidBy = (shot: FoldVideoShot, [x, y, z]: Vec3): FoldVideoShot => {
+  if (x === 0 && y === 0 && z === 0) return shot;
   const [a, b, c] = shot.centre;
-  return { ...shot, centre: [a - x!, b - y!, c - z!] };
+  return { ...shot, centre: [a - x, b - y, c - z] };
 };

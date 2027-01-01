@@ -8,6 +8,7 @@
  * in no React, no store, no fold engine and no words
  * (`implementation-plans/diagram-web-page-export.md`).
  */
+import { FOLD_VIDEO_BETWEEN_MS, FOLD_VIDEO_PASS_MS } from '../../fold/video/foldVideoPlan';
 import { easeInOutSine } from '../../lib/foldMotion/foldPlayback';
 import type { Hex } from '../../lib/paper/paperStyle';
 import type { SpreadKeep, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
@@ -27,9 +28,16 @@ import {
   type PlayerView,
 } from './playerView';
 import type { PlanePoint, RecordedDiagram, RecordedStep } from './recordedDiagram';
-import { isTouched, StageFilm, type StagePass, type StageState } from './stageFilm';
+import {
+  AS_DRAWN,
+  StageFilm,
+  type OpenedSteps,
+  type ReaderLayers,
+  type StagePass,
+  type StageState,
+} from './stageFilm';
 import { StagePictures } from './stagePictures';
-import { LEAD_MS, TAIL_MS, type StepMotion, type StepTimeline } from './stepTimeline';
+import { stepParts, type StepMotion, type StepTimeline } from './stepTimeline';
 
 export interface DiagramPlayerOptions {
   /** The color behind the model, as `#rrggbb`. */
@@ -54,12 +62,8 @@ const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low,
 const SEEN_APART = 0.35;
 const LEAST_APART = 0.05;
 
-/** What is left of a fold is made in this long as the next step is asked for: at least, and for a whole one. */
-const FINISH_MS = { least: 120, whole: 480 };
-const JOIN_MS = 380;
-const FADE_MS = 260;
-const FAR_FADE_MS = 200;
-const UNFOLD_MS = 520;
+/** A step that is gone straight to comes up over the one that was there in this long. */
+const CUT_MS = 200;
 const TURN_MS = 520;
 /** How long a fold half made takes to its nearer end, for its layers to be opened there. */
 const SETTLE_MS = 350;
@@ -72,8 +76,7 @@ const WAIT_MS = {
   /** Before a step that is repeated is folded, and again once it is. */
   read: 1300,
   done: 1000,
-  /** Between two folds of a step, and before one that is folded again. */
-  between: 170,
+  /** Before one that is folded again. */
   again: 650,
   /** Between the two pictures of a step that has nothing between them. */
   jump: 1500,
@@ -91,13 +94,17 @@ export class DiagramPlayer {
   private readonly side: PaperSide;
   /** The step it is on its way to. */
   private heading: number | null = null;
+  /** The end of the step that its paper is on its way to by itself. */
+  private bound: 0 | 1 | null = null;
   private playing = false;
   private repeating = false;
-  private speed = 1;
+  private foldRate = 1;
   private settling = false;
   private drawn = true;
-  /** Each kind of spread as the reader last had it. */
-  private readonly lastWays = new Map<SpreadKind, LayerWay>();
+  /** The steps whose layers the reader has their own way. */
+  private opened: OpenedSteps = AS_DRAWN;
+  /** Each kind of spread as the reader last had it on each step. */
+  private readonly lastWays = new Map<number, Map<SpreadKind, LayerWay>>();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -111,8 +118,7 @@ export class DiagramPlayer {
       folded: 0,
       pass: null,
       view: AUTHORS_VIEW,
-      way: null,
-      apart: null,
+      opened: this.opened,
       style,
       background: options.background,
       covered: 0,
@@ -159,16 +165,13 @@ export class DiagramPlayer {
     return this.state.folded;
   }
 
+  /** Whether its paper moves by itself, or is about to. */
   get isPlaying(): boolean {
-    return this.playing;
+    return this.playing || this.bound !== null;
   }
 
   get isRepeating(): boolean {
     return this.repeating;
-  }
-
-  get pace(): number {
-    return this.speed;
   }
 
   /** False where the step could not be drawn: a picture of it is to be shown in place of the canvas. */
@@ -189,6 +192,11 @@ export class DiagramPlayer {
     return this.drawn && this.film.canTurn(this.state.step);
   }
 
+  /** Whether it is another before its fold than after it. */
+  private get canFold(): boolean {
+    return this.motion === 'moves' || this.motion === 'jumps';
+  }
+
   get isAuthorsView(): boolean {
     return isAuthorsView(this.state.view);
   }
@@ -202,9 +210,9 @@ export class DiagramPlayer {
     return { way: asked.way, apart, canOpen: isStacked(asked.layers) };
   }
 
-  /** Whether the reader has the layers some way of their own. */
+  /** Whether the reader has the layers of this step some way of their own. */
   get hasOwnLayers(): boolean {
-    return isTouched(this.state);
+    return this.opened.has(this.step);
   }
 
   /** The canvas is this large, in its own pixels. */
@@ -233,73 +241,81 @@ export class DiagramPlayer {
   // -------------------------------------------------------------------------
   // From step to step
 
-  /** At once, with nothing in between. */
-  showAt(step: number, folded: number): void {
+  /** At once, with nothing in between. `asDrawn` has its layers as its author does, whatever the reader has done with them. */
+  showAt(step: number, folded: number, { asDrawn = false } = {}): void {
     this.stop();
     this.turning.stop();
     this.set({ view: AUTHORS_VIEW });
     this.arrive(step, folded);
+    if (asDrawn) this.set({ opened: AS_DRAWN });
   }
 
-  /** The next step is on its way from the end of this one, which is folded first. */
-  next(): Promise<void> {
-    return this.goTo(this.goal + 1);
-  }
-
-  previous(): Promise<void> {
-    return this.goTo(this.goal - 1);
-  }
-
+  /** Straight to a step, as it is before it is folded. */
   async goTo(to: number): Promise<void> {
-    if (!this.diagram.steps[to] || to === this.goal) return;
-    const { heading } = this;
+    const isThere = to === this.step && this.hasArrived;
+    if (this.diagram.steps[to] && !isThere) await this.goBy(() => this.cutTo(to), to);
+  }
+
+  /** On to the next step, once this one is folded: asked for while it folds, that is skipped. */
+  async next(): Promise<void> {
+    const to = this.step + 1;
+    const isSkipped = this.isPlaying && this.folded < 1;
+    if (isSkipped || !this.canPass) await this.goTo(to);
+    else if (this.diagram.steps[to]) await this.goBy(() => this.passTo(to), to);
+  }
+
+  /** Back to the step before, which is unfolded; while this one folds for the next, to its own start. */
+  async previous(): Promise<void> {
+    const to = this.step - 1;
+    if (this.goal > this.step) await this.foldTo(0);
+    else if (!this.canPass) await this.goTo(to);
+    else if (this.diagram.steps[to]) await this.goBy(() => this.passTo(to), to);
+  }
+
+  /** Whether there is anything to see on the way from a step to the one beside it. */
+  private get canPass(): boolean {
+    return this.drawn && !this.options.isStill();
+  }
+
+  /** `go` is false when something else has begun before it was there. */
+  private async goBy(go: () => Promise<boolean>, to: number): Promise<void> {
+    const ahead = to > this.step;
     this.stop();
-    // Asked for again before it was there: it is there now, and on its way to the one after it.
-    if (heading !== null) this.arrive(heading, 0);
-    const from = this.step;
     this.heading = to;
-    // There is something to see on the way only between two that are side by side.
-    const passes = Math.abs(to - from) === 1 && this.drawn && !this.options.isStill();
-    if (!(await (passes ? this.passTo(to) : this.cutTo(to)))) return;
+    if (!(await go())) return;
     this.heading = null;
     this.clock.ask();
-    await this.begin(to > from);
+    await this.begin(ahead);
   }
 
-  /** False when something else has begun before it was there. */
   private async cutTo(to: number): Promise<boolean> {
     const { step: from, folded } = this.state;
     this.turning.stop();
     this.set({ view: AUTHORS_VIEW });
-    if (!this.options.isStill()) return this.passWith(FAR_FADE_MS, to, 0, fadesFrom(from, folded));
+    if (!this.options.isStill()) {
+      return this.passWith(CUT_MS, to, 0, fadesFrom(from, folded));
+    }
     this.arrive(to, 0);
     return true;
   }
 
+  /** On: what is left of this step is folded first. Back: the one before unfolds. */
   private async passTo(to: number): Promise<boolean> {
-    const from = this.step;
+    const { step: from } = this;
     const ahead = to > from;
+    const moves = (step: number) => this.film.timelines[step]!.motion === 'moves';
+    if (ahead && moves(from) && !(await this.foldThrough(1))) return false;
     const [early, late] = ahead ? [from, to] : [to, from];
-    const home = unwound(this.state.view);
-    this.turning.stop();
-    const settle = (share: number) =>
-      this.set({ view: betweenViews(home, AUTHORS_VIEW, easeInOutSine(share)) });
-    // On: what is left of this fold is made first. Back: the next one's paper unfolds again.
-    const folds = ahead && this.timeline.motion === 'moves' && this.folded < 1;
-    if (folds) {
-      const left = 1 - this.folded;
-      if (!(await this.fold(1, FINISH_MS.least + FINISH_MS.whole * left, settle))) return false;
-    }
-    const { motion } = this.film.timelines[to]!;
-    const folded = !ahead && motion === 'moves' ? 1 : 0;
+    // What one step leaves is what the next starts with: back from a fold that is made, it is not there to go on from.
     const joins =
-      !this.diagram.steps[late]!.apart && [early, late].every((k) => this.film.canTurn(k));
+      (ahead || this.folded === 0) &&
+      !this.diagram.steps[late]!.apart &&
+      [early, late].every((k) => this.film.canTurn(k));
     const passAt = joins ? joinsAt(early, ahead) : fadesFrom(from, this.folded);
-    const turnsHome = (share: number) => !folds && settle(share);
-    if (!(await this.passWith(joins ? JOIN_MS : FADE_MS, to, folded, passAt, turnsHome)))
-      return false;
-    this.set({ view: AUTHORS_VIEW });
-    return ahead || motion !== 'moves' || this.fold(0, UNFOLD_MS);
+    const unfolds = !ahead && moves(to);
+    this.turnTo(AUTHORS_VIEW, FOLD_VIDEO_PASS_MS, this.pace);
+    const passes = this.passWith(FOLD_VIDEO_PASS_MS, to, unfolds ? 1 : 0, passAt, this.pace);
+    return (await passes) && (!unfolds || this.foldThrough(0));
   }
 
   /** The step comes up, and what was there goes. */
@@ -308,13 +324,10 @@ export class DiagramPlayer {
     step: number,
     folded: number,
     passAt: (share: number) => StagePass,
-    each: (share: number) => void = () => undefined
+    pace?: () => number
   ): Promise<boolean> {
     this.arrive(step, folded, passAt(0));
-    const done = await this.folding.run(ms, (share) => {
-      this.set({ pass: passAt(share) });
-      each(share);
-    });
+    const done = await this.folding.run(ms, (share) => this.set({ pass: passAt(share) }), pace);
     if (done) this.endPass();
     return done;
   }
@@ -326,14 +339,14 @@ export class DiagramPlayer {
   }
 
   private arrive(step: number, folded: number, pass: StagePass | null = null): void {
-    this.set({ step, folded, pass });
+    this.set({ step, folded, pass, opened: this.opened });
     this.keepNear();
     this.options.onChange();
   }
 
   /** What a step does of itself as it comes up: a turn has nothing to read, and is made. */
   private async begin(ahead: boolean): Promise<void> {
-    if (this.motion !== 'moves' && this.motion !== 'jumps') return;
+    if (!this.canFold) return;
     const turnsNow = ahead && this.stepNow.isTurn && !this.options.isStill();
     if (!turnsNow && !this.repeating) return;
     if (await this.wait(turnsNow ? WAIT_MS.turn : WAIT_MS.read)) await this.play();
@@ -348,11 +361,12 @@ export class DiagramPlayer {
     this.set({ folded: clamp(folded) });
   }
 
-  /** To how it is before the step or after it. */
+  /** To how it is before the step or after it: asked for again on the way there, at once. */
   async foldTo(goal: 0 | 1): Promise<void> {
+    const isSkipped = this.bound === goal;
     this.stop();
-    if (this.motion === 'jumps' || this.options.isStill()) this.set({ folded: goal });
-    else await this.fold(goal, 200 + 500 * Math.abs(goal - this.folded));
+    if (isSkipped || this.motion === 'jumps' || this.options.isStill()) this.set({ folded: goal });
+    else await this.foldThrough(goal);
   }
 
   pause(): void {
@@ -361,6 +375,7 @@ export class DiagramPlayer {
   }
 
   async play(): Promise<void> {
+    if (!this.canFold) return;
     this.stop();
     this.playing = true;
     this.clock.ask();
@@ -376,9 +391,9 @@ export class DiagramPlayer {
     else this.clock.ask();
   }
 
-  setPace(pace: number): void {
-    this.speed = pace;
-    this.clock.ask();
+  /** How many times as fast as a video at normal speed it folds (`FOLD_VIDEO_RATES`). */
+  setRate(rate: number): void {
+    this.foldRate = rate;
   }
 
   private async playJumps(): Promise<boolean> {
@@ -394,7 +409,7 @@ export class DiagramPlayer {
       this.set({ folded: 0 });
       if (!(await this.wait(WAIT_MS.again))) return false;
     }
-    while (await this.playOnce()) {
+    while (await this.foldThrough(1)) {
       if (!this.repeating) return true;
       if (!(await this.wait(WAIT_MS.done))) return false;
       this.set({ folded: 0 });
@@ -403,32 +418,31 @@ export class DiagramPlayer {
     return false;
   }
 
-  private async playOnce(): Promise<boolean> {
-    const { lead, tail, legs } = this.timeline;
-    const { folded } = this;
-    const pace = () => this.speed;
-    const play = (goal: number, ms: number) => this.fold(goal, ms, undefined, pace);
-    if (folded < lead && !(await play(lead, LEAD_MS * (1 - folded / lead)))) return false;
-    for (const [k, { from, to, ms }] of legs.entries()) {
-      if (this.folded >= to - 1e-6) continue;
-      const waits = k > 0 && this.folded <= from + 1e-6;
-      if (waits && !(await this.wait(WAIT_MS.between, pace))) return false;
-      if (!(await play(to, (ms * (to - this.folded)) / (to - from)))) return false;
+  private readonly pace = () => this.foldRate;
+
+  /** All that is left of the step one way or the other, each part of it as long as a video has it. */
+  private async foldThrough(goal: 0 | 1): Promise<boolean> {
+    this.bound = goal;
+    const parts = stepParts(this.timeline);
+    let wasFold = false;
+    for (const { from, to, ms, isFold } of goal === 1 ? parts : [...parts].reverse()) {
+      const end = goal === 1 ? to : from;
+      const left = goal === 1 ? to - this.folded : this.folded - from;
+      if (left < 1e-6) continue;
+      const waits = wasFold && isFold;
+      if (waits && !(await this.wait(FOLD_VIDEO_BETWEEN_MS, this.pace))) return false;
+      if (!(await this.fold(end, (ms * left) / (to - from), this.pace))) return false;
+      wasFold = isFold;
     }
-    return tail === 0 || this.folded >= 1 || play(1, (TAIL_MS * (1 - this.folded)) / tail);
+    this.bound = null;
+    this.clock.ask();
+    return true;
   }
 
-  private fold(
-    goal: number,
-    ms: number,
-    each: (share: number) => void = () => undefined,
-    pace?: () => number
-  ): Promise<boolean> {
+  private fold(goal: number, ms: number, pace?: () => number): Promise<boolean> {
     const from = this.folded;
-    const foldAt = (share: number) => {
-      this.set({ folded: from + (goal - from) * easeInOutSine(share) });
-      each(share);
-    };
+    const foldAt = (share: number) =>
+      this.set({ folded: share < 1 ? from + (goal - from) * easeInOutSine(share) : goal });
     return this.folding.run(ms, foldAt, pace);
   }
 
@@ -441,6 +455,7 @@ export class DiagramPlayer {
     this.playing = false;
     this.settling = false;
     this.heading = null;
+    this.bound = null;
     this.folding.stop();
     this.endPass();
   }
@@ -468,6 +483,7 @@ export class DiagramPlayer {
   }
 
   turnOver(): void {
+    if (!this.canTurn) return;
     const { view } = this.state;
     this.turnTo({ ...view, yaw: isFromBehind(view) ? 0 : Math.PI, pitch: 0 });
   }
@@ -476,27 +492,28 @@ export class DiagramPlayer {
     this.turnTo(AUTHORS_VIEW);
   }
 
-  private turnTo(goal: PlayerView): void {
+  private turnTo(goal: PlayerView, ms = TURN_MS, pace?: () => number): void {
     const from = unwound(this.state.view);
-    void this.turning.run(this.options.isStill() ? 0 : TURN_MS, (share) =>
-      this.set({ view: betweenViews(from, goal, easeInOutSine(share)) })
-    );
+    const turnAt = (share: number) =>
+      this.set({ view: betweenViews(from, goal, easeInOutSine(share)) });
+    void this.turning.run(this.options.isStill() ? 0 : ms, turnAt, pace);
   }
 
   // -------------------------------------------------------------------------
-  // Its layers
+  // Its layers: those of the step that shows, and of no other
 
   setApart(apart: number): void {
     if (!this.layers) return;
     this.toRest();
-    this.set({ apart: clamp(apart) });
+    this.setLayers({ apart: clamp(apart) });
   }
 
   setLayerKind(kind: SpreadKind): void {
     const asked = this.film.layersIn(this.state);
     if (!asked || asked.way.kind === kind) return;
-    this.lastWays.set(asked.way.kind, asked.way);
-    this.setWay(this.lastWays.get(kind) ?? startingWay(kind, asked));
+    const last = this.lastWays.get(this.step) ?? new Map<SpreadKind, LayerWay>();
+    this.lastWays.set(this.step, last.set(asked.way.kind, asked.way));
+    this.setWay(last.get(kind) ?? startingWay(kind, asked));
   }
 
   setKeep(keep: SpreadKeep): void {
@@ -510,16 +527,29 @@ export class DiagramPlayer {
     if (layers) this.setWay(pointedTo(layers.way, at));
   }
 
-  /** As the author of each step has them. */
+  /** As the author of the step has them. */
   resetLayers(): void {
-    this.lastWays.clear();
-    this.set({ way: null, apart: null });
+    this.lastWays.delete(this.step);
+    this.openStep(null);
   }
 
   private setWay(way: LayerWay): void {
     const isFlat = (this.layers?.apart ?? 0) < LEAST_APART;
     this.toRest();
-    this.set({ way, ...(isFlat && { apart: SEEN_APART }) });
+    this.setLayers({ way, ...(isFlat && { apart: SEEN_APART }) });
+  }
+
+  private setLayers(change: Partial<ReaderLayers>): void {
+    const { layers } = this;
+    if (layers) this.openStep({ way: layers.way, apart: layers.apart, ...change });
+  }
+
+  private openStep(layers: ReaderLayers | null): void {
+    const opened = new Map(this.opened);
+    if (layers) opened.set(this.step, layers);
+    else opened.delete(this.step);
+    this.opened = opened;
+    this.set({ opened });
   }
 
   /** Layers open where the paper lies still, so a fold half made goes to its nearer end to show them. */
@@ -527,12 +557,13 @@ export class DiagramPlayer {
     if (this.settling || this.stepNow.isTurn) return;
     const { folded } = this;
     if (this.motion !== 'moves' || folded === 0 || folded === 1) {
-      if (this.playing) this.stop();
+      if (this.isPlaying) this.stop();
       return;
     }
     this.stop();
     this.settling = true;
-    void this.fold(folded < 0.5 ? 0 : 1, SETTLE_MS).then((done) => {
+    const ms = this.options.isStill() ? 0 : SETTLE_MS;
+    void this.fold(folded < 0.5 ? 0 : 1, ms).then((done) => {
       if (done) this.settling = false;
     });
   }

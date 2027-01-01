@@ -1452,6 +1452,7 @@
     "nothingInRange": "Aucune de ces étapes n’a d’image.",
     "page": {
       "after": "Après",
+      "animations": "Animations",
       "apart": "Écartées",
       "asDrawn": "Comme dessiné",
       "before": "Avant",
@@ -1486,8 +1487,8 @@
       "red": "Rouge",
       "repeat": "Répéter",
       "repeatEach": "Répéter chaque étape",
+      "resetLayers": "Réinitialiser les couches de cette étape",
       "resetView": "Réinitialiser la vue",
-      "speed": "Vitesse",
       "start": "Commencer à plier",
       "startOver": "Recommencer",
       "step": "Étape {{number}}",

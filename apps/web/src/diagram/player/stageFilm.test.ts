@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
+import { atRest, flapOver, foldedStrip } from '../../fold/video/foldMovingPaper.testSupport';
+import { FRONT, legOf, poseOf, windowOf } from '../../fold/video/foldVideoPaper.fixtures';
 import { AUTHORS_VIEW, turnedBy } from './playerView';
-import type { RecordedDiagram } from './recordedDiagram';
+import type { RecordedDiagram, RecordedLayers, RecordedStep } from './recordedDiagram';
 import {
   drawingOf,
+  flapLayers,
   lineAt,
+  NO_SPREAD,
+  recordedOf,
   recordedStrip,
   stageStateOf,
+  stepOf,
   STRIP,
 } from './recordedDiagram.testSupport';
-import { StageFilm, type StageLayer, type StageState } from './stageFilm';
+import { StageFilm, type OpenedSteps, type StageLayer, type StageState } from './stageFilm';
 import { boxOf } from './stageRoom';
 
 const size = { width: 600, height: 400 };
@@ -21,13 +27,24 @@ function shownBy(diagram: RecordedDiagram, hasPictures = true) {
     film.layersAt(stageStateOf(state), size, () => hasPictures);
 }
 
-/** The strip's steps, the first with its author's own picture of the paper, which can have an arrow beside that. */
-function drawnStrip(right = 1): RecordedDiagram {
+/** The strip with something else about some of its steps. */
+function stripWith(
+  changes: Readonly<Record<number, (step: RecordedStep) => Partial<RecordedStep>>>
+): RecordedDiagram {
   const strip = recordedStrip();
-  const [first, ...others] = strip.steps;
-  const drawing = drawingOf([lineAt(0.6)], { paper: '<svg/>', right });
-  return { ...strip, steps: [{ ...first!, drawing }, ...others] };
+  const steps = strip.steps.map((step, k) => ({ ...step, ...changes[k]?.(step) }));
+  return { ...strip, steps };
 }
+
+/** The strip's steps, the first with its author's own picture of the paper, which can have an arrow beside that. */
+const drawnStrip = (right = 1) =>
+  stripWith({
+    [STRIP.folds]: () => ({ drawing: drawingOf([lineAt(0.6)], { paper: '<svg/>', right }) }),
+  });
+
+/** The reader has the layers of these steps, and of no other, this far apart: the deep ones show on the right. */
+const opened = (apart: number, ...steps: readonly number[]): OpenedSteps =>
+  new Map(steps.map((step) => [step, { way: { kind: 'depth', pad: [1, 0], keep: 'top' }, apart }]));
 
 const only = (layers: readonly StageLayer[]) => {
   expect(layers).toHaveLength(1);
@@ -35,7 +52,30 @@ const only = (layers: readonly StageLayer[]) => {
 };
 /** Copies change as they are opened: what one has now. */
 const placesNow = ({ places }: FoldMovingPaper) => [...places];
-const leftOf = ({ paper }: StageLayer) => boxOf(paper!.shot, paper!.paper.places).left;
+/** Where each corner of a paper is on the stage: how far right, and how far down. */
+const cornersOn = (layer: StageLayer) => {
+  const places = placesShown(layer);
+  return Array.from({ length: places.length / 3 }, (_, v) => {
+    const { left, top } = boxOf(layer.paper!.shot, places.slice(3 * v, 3 * v + 3));
+    return [left, top] as const;
+  });
+};
+/** The farthest that any corner goes at once on the way from the end of a step to the start of the next. */
+const mostAtOnce = (at: ReturnType<typeof shownBy>, early: number, state: Partial<StageState>) => {
+  const passes = Array.from({ length: 201 }, (_, k): Partial<StageState> => {
+    return { step: early + 1, pass: { kind: 'joins', early, share: k / 200 } };
+  });
+  // Each as it is asked for: it is the same copy of the paper, which changes with the next.
+  const way = [{ step: early, folded: 1 }, ...passes, { step: early + 1 }].map((one) =>
+    cornersOn(at({ ...state, ...one })[0]!)
+  );
+  const jumps = way
+    .slice(1)
+    .flatMap((corners, k) =>
+      corners.map(([x, y], v) => Math.hypot(x - way[k]![v]![0], y - way[k]![v]![1]))
+    );
+  return Math.max(...jumps);
+};
 
 describe('a step as its author has it', () => {
   it('is their own picture of it, and its marks', () => {
@@ -66,7 +106,7 @@ describe('a step as its author has it', () => {
     const at = shownBy(recordedStrip());
     const placesAt = (state: Partial<StageState>) =>
       placesNow(only(at({ step: STRIP.stands, ...state })).paper!.paper);
-    expect(placesAt({})).not.toEqual(placesAt({ apart: 0 }));
+    expect(placesAt({})).not.toEqual(placesAt({ opened: opened(0, STRIP.stands) }));
   });
 });
 
@@ -88,45 +128,142 @@ describe('a step that is turned by hand', () => {
     expect(layer).toMatchObject({ step: STRIP.picture, picture: expect.anything() });
   });
 
+  it('has no marks beside a model that stands out of their plane, but from where that was drawn', () => {
+    const standing = (angle: number) => {
+      const paper = foldedStrip({
+        columns: [0, 0.6, 1],
+        folds: [[angle, 180]],
+        start: angle === 0 ? [[0, 1]] : [[0], [1]],
+        goal: [[0], [1]],
+      });
+      return shownBy(
+        stripWith({
+          [STRIP.folds]: ({ read }) => ({
+            read: { ...read, opening: undefined, legs: [legOf({ paper })] },
+          }),
+        })
+      );
+    };
+    /** How much of its marks shows, as its layers are laid over each other. */
+    const marksFrom = (angle: number, view: StageState['view']) =>
+      standing(angle)({ view }).reduce(
+        (shown, { share, marks }) => shown * (1 - share) + marks.length * share,
+        0
+      );
+    const closer = { ...AUTHORS_VIEW, zoom: 3, x: 40 };
+    const near = turnedBy(AUTHORS_VIEW, 0.02, 0);
+    const views = [AUTHORS_VIEW, closer, near, turnedBy(AUTHORS_VIEW, 0.07, 0), TURNED];
+    expect(views.map((view) => marksFrom(0, view))).toEqual([1, 1, 1, 1, 1]);
+    const shown = views.map((view) => marksFrom(90, view));
+    expect(shown).toEqual([1, 1, expect.any(Number), 0, 0]);
+    expect(shown[2]).toBeGreaterThan(0.5);
+    expect(shown[2]).toBeLessThan(0.95);
+  });
+
   it('has layers that lie over each other apart in depth', () => {
     const at = shownBy(recordedStrip());
     const highest = (state: Partial<StageState>) => {
       const places = placesNow(only(at({ folded: 1, ...state })).paper!.paper);
       return Math.max(...places.filter((_, k) => k % 3 === 2));
     };
-    const flat = highest({ apart: 1 });
-    expect(highest({ apart: 1, view: TURNED })).toBeGreaterThan(2 * flat);
+    const apart = { opened: opened(1, STRIP.folds) };
+    expect(highest({ ...apart, view: TURNED })).toBeGreaterThan(2 * highest(apart));
   });
 });
 
 describe('layers that a reader opens', () => {
-  const way = { kind: 'depth', pad: [1, 0], keep: 'top' } as const;
+  /** Where its mark is, which is drawn on the strip's end: from behind, that is the deep one of its two layers. */
+  const markOn = (layers: readonly StageLayer[]) => {
+    const { left, top } = boxOf(only(layers).marks[0]!, [-0.3, 0.5, 0]);
+    return [left, top];
+  };
+  /** The strip with two steps that have the same mark, in pictures that have the paper in two places; brought closer, or not. */
+  const marked = (isClose: boolean) => {
+    const drawing = drawingOf([lineAt(-0.3, 0.9)], { left: -1, right: 0 });
+    const from =
+      (x: number) =>
+      ({ read }: RecordedStep) => {
+        const window = isClose ? windowOf({ centre: [-0.3, 0.5] }) : null;
+        return {
+          read: { ...read, pose: { ...read.pose!, origin: [x, 0, 0] as const, window } },
+          drawing,
+        };
+      };
+    return stripWith({ [STRIP.stands]: from(0), [STRIP.jumps]: from(-0.3) });
+  };
 
   it('take the marks on them along', () => {
-    const diagram = recordedStrip();
-    const at = shownBy(diagram);
-    const state = { step: STRIP.stands, view: TURNED };
-    const shotOfMark = (apart: number) => only(at({ ...state, way, apart })).marks[0]!;
-    // It is drawn on the strip's end, which from behind is the deep one of its two layers.
-    expect(shotOfMark(0.8).centre).not.toEqual(shotOfMark(0).centre);
+    const at = shownBy(recordedStrip());
+    const markAt = (apart: number) =>
+      markOn(at({ step: STRIP.stands, opened: opened(apart, STRIP.stands) }));
+    expect(markAt(0.8)[0]).toBeGreaterThan(markAt(0)[0]! + 5);
   });
+
+  it('are those of one step, and no other', () => {
+    const film = new StageFilm(recordedStrip());
+    const layersOf = (step: number, open: OpenedSteps) =>
+      film.layersIn(stageStateOf({ step, folded: 0, opened: open }))!;
+    const own = opened(1, STRIP.stands);
+    expect(layersOf(STRIP.stands, own).apart).toBe(1);
+    const { way, apart } = layersOf(STRIP.jumps, own);
+    expect({ way, apart }).toMatchObject({
+      way: layersOf(STRIP.jumps, new Map()).way,
+      apart: layersOf(STRIP.jumps, new Map()).apart,
+    });
+  });
+
+  it('open round what the marks are on where the step is brought closer', () => {
+    const at = shownBy(marked(true));
+    const shownAt = (apart: number) =>
+      at({ step: STRIP.stands, opened: opened(apart, STRIP.stands) });
+    const [flat, open] = [shownAt(0), shownAt(1)];
+    expect(markOn(open)).toEqual(markOn(flat).map((place) => expect.closeTo(place, 3)));
+    // The other layer is the one that goes.
+    const [was, is] = [flat, open].map((layers) => cornersOn(only(layers))[0]![0]);
+    expect(is).toBeLessThan(was! - 5);
+  });
+
+  it.each([
+    ['as a whole', false],
+    ['brought closer', true],
+  ])(
+    'are as they are, and the marks on them, from wherever one comes to them: %s',
+    (_, isClose) => {
+      const open = opened(1, STRIP.turns, STRIP.stands, STRIP.jumps);
+      const see = (layers: readonly StageLayer[]) => [
+        ...cornersOn(only(layers)).flat(),
+        ...markOn(layers),
+      ];
+      for (const step of [STRIP.stands, STRIP.jumps]) {
+        const straight = see(shownBy(marked(isClose))({ step, opened: open }));
+        for (const early of [step - 1, step]) {
+          const at = shownBy(marked(isClose));
+          for (let k = 0; early < STRIP.jumps && k <= 20; k += 1)
+            at({ step, opened: open, pass: { kind: 'joins', early, share: k / 20 } });
+          expect(see(at({ step, opened: open }))).toEqual(
+            straight.map((place) => expect.closeTo(place, 3))
+          );
+        }
+      }
+    }
+  );
 
   it('leave the author’s picture for the paper itself, where there is something to open', () => {
     const at = shownBy(drawnStrip());
     // The sheet has one layer: the picture of it is as good as ever.
-    expect(only(at({ way, apart: 0.5 })).picture).not.toBeNull();
-    const diagram = drawnStrip();
-    const [first, second, third, ...rest] = diagram.steps;
-    const drawing = { ...third!.drawing!, paper: '<svg/>' };
-    const steps = [first!, second!, { ...third!, drawing }, ...rest];
-    const opened = shownBy({ ...diagram, steps })({ step: STRIP.stands, way, apart: 0.5 });
-    expect(only(opened).picture).toBeNull();
+    expect(only(at({ opened: opened(0.5, STRIP.folds) })).picture).not.toBeNull();
+    const drawn = stripWith({
+      [STRIP.stands]: ({ drawing }) => ({ drawing: { ...drawing!, paper: '<svg/>' } }),
+    });
+    const stands = { step: STRIP.stands, opened: opened(0.5, STRIP.stands) };
+    expect(only(shownBy(drawn)(stands)).picture).toBeNull();
   });
 
   it('close as the paper moves, and are open again once it lies still', () => {
     const at = shownBy(recordedStrip());
     /** How far the strip's own end, which is under the other, is from where it lies. */
-    const openAt = (folded: number) => placesShown(only(at({ folded, way, apart: 1 })))[0]!;
+    const openAt = (folded: number) =>
+      placesShown(only(at({ folded, opened: opened(1, STRIP.folds) })))[0]!;
     expect(openAt(0.7)).toBe(0);
     expect(openAt(0.9)).toBeGreaterThan(0);
     expect(openAt(1)).toBeGreaterThan(openAt(0.9));
@@ -166,6 +303,64 @@ describe('the way from one step to another', () => {
     expect(join(0.25).paper).not.toBeNull();
     expect(join(1).marks).toHaveLength(1);
   });
+
+  it.each([
+    ['its author', []],
+    ['their reader, both of them', [STRIP.folds, STRIP.turns, STRIP.stands, STRIP.jumps]],
+    ['their reader, one and not the next', [STRIP.folds, STRIP.stands]],
+    ['their reader, the next and not the one', [STRIP.turns, STRIP.jumps]],
+  ])('takes the layers from how the one has them to how the next does: as %s', (_, steps) => {
+    const own = { kind: 'depth', amount: 0.3, toward: 'left' } as const;
+    const at = shownBy(
+      stripWith({ [STRIP.jumps]: ({ spread }) => ({ spread: { ...spread, own } }) })
+    );
+    for (const early of [STRIP.folds, STRIP.turns, STRIP.stands])
+      expect(mostAtOnce(at, early, { opened: opened(1, ...steps) })).toBeLessThan(4);
+  });
+
+  it('moves nothing where both have the same layer hold still, on paper that the next has creased further', () => {
+    const creased = foldedStrip({
+      columns: [0, 0.3, 0.6, 1],
+      folds: [
+        [0, 0],
+        [0, 180],
+      ],
+      start: [[0, 1, 2]],
+      goal: [[0, 1], [2]],
+    });
+    const perLine = (...values: number[]) => Float32Array.from(values.flatMap((v) => [v, v]));
+    const layers: RecordedLayers = {
+      up: 1,
+      lift: null,
+      // The end that is folded over is the third of its panels, and the second of the other's.
+      holds: { top: 2, bottom: 0 },
+      deep: [perLine(1, 1, 0.5, 0), perLine(0, 0, 0.5, 1)],
+    };
+    const stands = (paper: FoldMovingPaper, before: RecordedLayers) =>
+      stepOf(
+        {
+          opening: { view: FRONT, paper: atRest(paper) },
+          legs: [legOf()],
+          words: '',
+          pose: poseOf(),
+        },
+        {
+          spread: {
+            ...NO_SPREAD,
+            own: { kind: 'affine', amount: 0.3, keep: 'top', skew: 0, axisDeg: 0 },
+            before,
+          },
+        }
+      );
+    const at = shownBy(recordedOf([stands(flapOver(), flapLayers()), stands(creased, layers)]));
+    const sidesAt = (share: number) => {
+      const { paper } = at({ step: 1, pass: { kind: 'joins', early: 0, share } })[0]!;
+      const { left, right } = boxOf(paper!.shot, paper!.paper.places);
+      return [left, right];
+    };
+    for (const share of [0.25, 0.49, 0.51, 0.75, 1])
+      expect(sidesAt(share)).toEqual(sidesAt(0).map((side) => expect.closeTo(side, 2)));
+  });
 });
 
 describe('a stage that something lies over the right of', () => {
@@ -202,12 +397,7 @@ describe('a stage that something lies over the right of', () => {
 
   it('takes it from step to step without a jump', () => {
     const at = shownBy(recordedStrip());
-    const pass = { kind: 'joins', early: STRIP.turns } as const;
-    const lefts = Array.from({ length: 101 }, (_, k) =>
-      leftOf(at({ step: STRIP.stands, covered, pass: { ...pass, share: k / 100 } })[0]!)
-    );
-    const jumps = lefts.slice(1).map((left, k) => Math.abs(left - lefts[k]!));
-    expect(Math.max(...jumps)).toBeLessThan(6);
+    expect(mostAtOnce(at, STRIP.turns, { covered })).toBeLessThan(4);
   });
 });
 
@@ -222,7 +412,7 @@ describe('the stage', () => {
   it('keeps the papers of the steps that are near, and what it made of them', () => {
     const diagram = recordedStrip();
     const film = new StageFilm(diagram);
-    film.layersAt(stageStateOf({ folded: 1, apart: 1 }), size, () => true);
+    film.layersAt(stageStateOf({ folded: 1, opened: opened(1, 0) }), size, () => true);
     const fold = diagram.steps[STRIP.folds]!.read.legs[0]!.paper!;
     const near = film.papersFor(new Set([STRIP.folds, STRIP.turns]));
     expect(near).toContain(fold);

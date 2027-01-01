@@ -1,6 +1,7 @@
-.drawn {
+/* As large as a finger needs, in a row that is not. */
+.reset {
   height: 44px;
-  margin-right: -10px;
+  margin: -4px -10px -4px 0;
   padding: 0 10px;
   border-radius: var(--radius);
   font-size: 15px;
@@ -8,12 +9,12 @@
 }
 
 @media (hover: hover) {
-  .drawn:hover {
+  .reset:hover {
     background: var(--hover);
   }
 }
 
-.drawn:disabled {
+.reset:disabled {
   visibility: hidden;
 }
 

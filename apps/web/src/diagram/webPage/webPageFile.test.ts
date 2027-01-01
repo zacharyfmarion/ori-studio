@@ -143,6 +143,7 @@ describe('the file as it is opened', () => {
     window.removeEventListener('error', failed);
     expect(failed).toHaveBeenCalledOnce();
     expect(document.querySelectorAll('article li')).toHaveLength(5);
-    expect(document.documentElement.dataset.diagramPage).toBeUndefined();
+    const { documentElement: root } = document;
+    expect([root.hasAttribute('data-diagram-page'), root.className]).toEqual([false, '']);
   });
 });

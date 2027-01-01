@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { flapOver } from '../../fold/video/foldMovingPaper.testSupport';
 import { legOf } from '../../fold/video/foldVideoPaper.fixtures';
 import { recordedStrip, stepOf, STRIP } from './recordedDiagram.testSupport';
-import { LEAD_MS, stepMomentAt, stepTimeline, TAIL_MS } from './stepTimeline';
+import { stepMomentAt, stepParts, stepTimeline } from './stepTimeline';
 
 const { steps } = recordedStrip();
 const timelines = steps.map(stepTimeline);
@@ -22,14 +22,19 @@ describe('what can be done with a step', () => {
 
   it('gives each of its folds as long as it takes, and a while before and after for its marks and layers', () => {
     const { lead, tail, legs } = timelines[STRIP.folds]!;
-    const whole = LEAD_MS + 1000 + TAIL_MS;
-    expect(lead).toBeCloseTo(LEAD_MS / whole);
-    expect(tail).toBeCloseTo(TAIL_MS / whole);
     expect(legs).toEqual([{ from: lead, to: expect.closeTo(1 - tail), ms: 1000 }]);
+    const parts = stepParts(timelines[STRIP.folds]!);
+    expect(parts.map(({ isFold }) => isFold)).toEqual([false, true, false]);
+    // Each is as much of the whole as it takes of its time.
+    const whole = parts.reduce((sum, { ms }) => sum + ms, 0);
+    for (const { from, to, ms } of parts) expect(to - from).toBeCloseTo(ms / whole);
+    expect([parts[0]!.from, parts[2]!.to]).toEqual([0, 1]);
   });
 
   it('has nothing before or after a turn', () => {
-    expect(timelines[STRIP.turns]).toMatchObject({ lead: 0, tail: 0 });
+    expect(stepParts(timelines[STRIP.turns]!)).toEqual([
+      { from: 0, to: 1, ms: 1000, isFold: true },
+    ]);
   });
 
   it('shortens a fold that is not shown among others that are', () => {

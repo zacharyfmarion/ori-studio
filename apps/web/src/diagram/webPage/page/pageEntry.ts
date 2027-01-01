@@ -6,11 +6,16 @@
 import { DiagramPage } from './diagramPage';
 import { unpackPage } from './pagePack';
 import { previewAsked } from './pagePreview';
-import './plainList.module.css';
+import styles from './plainList.module.css';
 import { keepAwake } from './wakeLock';
 
 const { documentElement: root } = document;
-root.dataset.diagramPage = '';
+/** Before there is anything to see of the ordinary page. */
+const takeOver = (isOurs: boolean) => {
+  root.toggleAttribute('data-diagram-page', isOurs);
+  root.classList.toggle(styles.scripted!, isOurs);
+};
+takeOver(true);
 
 function openPage(): void {
   const plain = document.querySelector('article[data-plain]')!;
@@ -32,7 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
     openPage();
   } catch (error) {
     document.querySelector('body > [data-view]')?.remove();
-    delete root.dataset.diagramPage;
+    takeOver(false);
     throw error;
   }
 });

@@ -7898,7 +7898,6 @@
     "dialogs:webPage.page.repeat": "b6b7a0065808",
     "dialogs:webPage.page.repeatEach": "6f98029ff823",
     "dialogs:webPage.page.resetView": "ce89ae822e8b",
-    "dialogs:webPage.page.speed": "c372fee9b456",
     "dialogs:webPage.page.start": "cd52481b4d75",
     "dialogs:webPage.page.startOver": "5eed7e9fc8f3",
     "dialogs:webPage.page.step": "74af848b3052",
@@ -7919,7 +7918,9 @@
     "dialogs:webPage.scopeSome": "2bbc8334ea43",
     "dialogs:webPage.screen": "19aa2d062b57",
     "dialogs:webPage.to": "b66ae33dccbb",
-    "dialogs:webPage.untitled": "53039737eab2"
+    "dialogs:webPage.untitled": "53039737eab2",
+    "dialogs:webPage.page.animations": "7f7c33066764",
+    "dialogs:webPage.page.resetLayers": "be274ea83d4e"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15820,7 +15821,6 @@
     "dialogs:webPage.page.repeat": "b6b7a0065808",
     "dialogs:webPage.page.repeatEach": "6f98029ff823",
     "dialogs:webPage.page.resetView": "ce89ae822e8b",
-    "dialogs:webPage.page.speed": "c372fee9b456",
     "dialogs:webPage.page.start": "cd52481b4d75",
     "dialogs:webPage.page.startOver": "5eed7e9fc8f3",
     "dialogs:webPage.page.step": "74af848b3052",
@@ -15841,7 +15841,9 @@
     "dialogs:webPage.scopeSome": "2bbc8334ea43",
     "dialogs:webPage.screen": "19aa2d062b57",
     "dialogs:webPage.to": "b66ae33dccbb",
-    "dialogs:webPage.untitled": "53039737eab2"
+    "dialogs:webPage.untitled": "53039737eab2",
+    "dialogs:webPage.page.animations": "7f7c33066764",
+    "dialogs:webPage.page.resetLayers": "be274ea83d4e"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23744,7 +23746,6 @@
     "dialogs:webPage.page.repeat": "b6b7a0065808",
     "dialogs:webPage.page.repeatEach": "6f98029ff823",
     "dialogs:webPage.page.resetView": "ce89ae822e8b",
-    "dialogs:webPage.page.speed": "c372fee9b456",
     "dialogs:webPage.page.start": "cd52481b4d75",
     "dialogs:webPage.page.startOver": "5eed7e9fc8f3",
     "dialogs:webPage.page.step": "74af848b3052",
@@ -23765,7 +23766,9 @@
     "dialogs:webPage.scopeSome": "2bbc8334ea43",
     "dialogs:webPage.screen": "19aa2d062b57",
     "dialogs:webPage.to": "b66ae33dccbb",
-    "dialogs:webPage.untitled": "53039737eab2"
+    "dialogs:webPage.untitled": "53039737eab2",
+    "dialogs:webPage.page.animations": "7f7c33066764",
+    "dialogs:webPage.page.resetLayers": "be274ea83d4e"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -31188,7 +31191,6 @@
     "dialogs:webPage.page.repeat": "b6b7a0065808",
     "dialogs:webPage.page.repeatEach": "6f98029ff823",
     "dialogs:webPage.page.resetView": "ce89ae822e8b",
-    "dialogs:webPage.page.speed": "c372fee9b456",
     "dialogs:webPage.page.start": "cd52481b4d75",
     "dialogs:webPage.page.startOver": "5eed7e9fc8f3",
     "dialogs:webPage.page.step": "74af848b3052",
@@ -31209,7 +31211,9 @@
     "dialogs:webPage.scopeSome": "2bbc8334ea43",
     "dialogs:webPage.screen": "19aa2d062b57",
     "dialogs:webPage.to": "b66ae33dccbb",
-    "dialogs:webPage.untitled": "53039737eab2"
+    "dialogs:webPage.untitled": "53039737eab2",
+    "dialogs:webPage.page.animations": "7f7c33066764",
+    "dialogs:webPage.page.resetLayers": "be274ea83d4e"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -38632,7 +38636,6 @@
     "dialogs:webPage.page.repeat": "b6b7a0065808",
     "dialogs:webPage.page.repeatEach": "6f98029ff823",
     "dialogs:webPage.page.resetView": "ce89ae822e8b",
-    "dialogs:webPage.page.speed": "c372fee9b456",
     "dialogs:webPage.page.start": "cd52481b4d75",
     "dialogs:webPage.page.startOver": "5eed7e9fc8f3",
     "dialogs:webPage.page.step": "74af848b3052",
@@ -38653,7 +38656,9 @@
     "dialogs:webPage.scopeSome": "2bbc8334ea43",
     "dialogs:webPage.screen": "19aa2d062b57",
     "dialogs:webPage.to": "b66ae33dccbb",
-    "dialogs:webPage.untitled": "53039737eab2"
+    "dialogs:webPage.untitled": "53039737eab2",
+    "dialogs:webPage.page.animations": "7f7c33066764",
+    "dialogs:webPage.page.resetLayers": "be274ea83d4e"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -46554,7 +46559,6 @@
     "dialogs:webPage.page.repeat": "b6b7a0065808",
     "dialogs:webPage.page.repeatEach": "6f98029ff823",
     "dialogs:webPage.page.resetView": "ce89ae822e8b",
-    "dialogs:webPage.page.speed": "c372fee9b456",
     "dialogs:webPage.page.start": "cd52481b4d75",
     "dialogs:webPage.page.startOver": "5eed7e9fc8f3",
     "dialogs:webPage.page.step": "74af848b3052",
@@ -46575,7 +46579,9 @@
     "dialogs:webPage.scopeSome": "2bbc8334ea43",
     "dialogs:webPage.screen": "19aa2d062b57",
     "dialogs:webPage.to": "b66ae33dccbb",
-    "dialogs:webPage.untitled": "53039737eab2"
+    "dialogs:webPage.untitled": "53039737eab2",
+    "dialogs:webPage.page.animations": "7f7c33066764",
+    "dialogs:webPage.page.resetLayers": "be274ea83d4e"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -54476,7 +54482,6 @@
     "dialogs:webPage.page.repeat": "b6b7a0065808",
     "dialogs:webPage.page.repeatEach": "6f98029ff823",
     "dialogs:webPage.page.resetView": "ce89ae822e8b",
-    "dialogs:webPage.page.speed": "c372fee9b456",
     "dialogs:webPage.page.start": "cd52481b4d75",
     "dialogs:webPage.page.startOver": "5eed7e9fc8f3",
     "dialogs:webPage.page.step": "74af848b3052",
@@ -54497,7 +54502,9 @@
     "dialogs:webPage.scopeSome": "2bbc8334ea43",
     "dialogs:webPage.screen": "19aa2d062b57",
     "dialogs:webPage.to": "b66ae33dccbb",
-    "dialogs:webPage.untitled": "53039737eab2"
+    "dialogs:webPage.untitled": "53039737eab2",
+    "dialogs:webPage.page.animations": "7f7c33066764",
+    "dialogs:webPage.page.resetLayers": "be274ea83d4e"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -61920,7 +61927,6 @@
     "dialogs:webPage.page.repeat": "b6b7a0065808",
     "dialogs:webPage.page.repeatEach": "6f98029ff823",
     "dialogs:webPage.page.resetView": "ce89ae822e8b",
-    "dialogs:webPage.page.speed": "c372fee9b456",
     "dialogs:webPage.page.start": "cd52481b4d75",
     "dialogs:webPage.page.startOver": "5eed7e9fc8f3",
     "dialogs:webPage.page.step": "74af848b3052",
@@ -61941,6 +61947,8 @@
     "dialogs:webPage.scopeSome": "2bbc8334ea43",
     "dialogs:webPage.screen": "19aa2d062b57",
     "dialogs:webPage.to": "b66ae33dccbb",
-    "dialogs:webPage.untitled": "53039737eab2"
+    "dialogs:webPage.untitled": "53039737eab2",
+    "dialogs:webPage.page.animations": "7f7c33066764",
+    "dialogs:webPage.page.resetLayers": "be274ea83d4e"
   }
 }

@@ -28,6 +28,12 @@ describe('the page that goes into every exported file', () => {
     expect(page.script).not.toMatch(/<\/script|<!--/i);
   });
 
+  it('has the styles of the ordinary page, and what hides it where the script runs', () => {
+    expect(page.style).toMatch(/article\[data-plain\] ol\{[^}]*display:grid/);
+    const hides = /\.([\w-]+) article\[data-plain\]\{display:none\}/.exec(page.style);
+    expect(page.script).toContain(`"${hides?.[1]}"`);
+  });
+
   it('is whole in an element of a file, whatever it has in its strings', () => {
     const code = insideScript('const a = "</script>", b = "<!--", c = /<\\/SCRIPT/;');
     expect(code).toBe('const a = "\\x3c/script>", b = "\\x3c!--", c = /<\\/SCRIPT/;');

@@ -181,12 +181,16 @@ export function sheetPlaceOf(paper: FoldMovingPaper, [x, y]: PlanePoint): SheetP
   return [(x - left) / (right - left), (top - y) / (top - bottom)];
 }
 
-/** The panel at a place of the sheet. */
-export function panelAt(paper: FoldMovingPaper, [across, down]: SheetPlace): number | null {
-  const { sheet, ring, ring_start } = paper;
+/** And back. */
+export function sheetPointAt(paper: FoldMovingPaper, [across, down]: SheetPlace): PlanePoint {
   const { left, right, bottom, top } = sheetSides(paper);
-  const x = left + across * (right - left);
-  const y = top - down * (top - bottom);
+  return [left + across * (right - left), top - down * (top - bottom)];
+}
+
+/** The panel at a place of the sheet. */
+export function panelAt(paper: FoldMovingPaper, place: SheetPlace): number | null {
+  const { sheet, ring, ring_start } = paper;
+  const [x, y] = sheetPointAt(paper, place);
   for (let panel = 0; panel + 1 < ring_start.length; panel += 1) {
     let isInside = false;
     const [from, to] = [ring_start[panel]!, ring_start[panel + 1]!];
@@ -204,6 +208,46 @@ export function panelAt(paper: FoldMovingPaper, [across, down]: SheetPlace): num
 export const cornersOf = ({ ring, ring_start }: FoldMovingPaper, panel: number): number[] => [
   ...ring.subarray(ring_start[panel], ring_start[panel + 1]),
 ];
+
+/** How finely a panel is looked through for its roomiest place. */
+const LOOKS = 60;
+
+/** The place on a panel that is farthest from its edges: its middle need not be on it. */
+export function placeOnPanel(paper: FoldMovingPaper, panel: number): SheetPlace {
+  const corners = cornersOf(paper, panel).map((v) =>
+    sheetPlaceOf(paper, [paper.sheet[2 * v]!, paper.sheet[2 * v + 1]!])
+  );
+  const [low, high] = [Math.min, Math.max].map((most) =>
+    [0, 1].map((axis) => most(...corners.map((corner) => corner[axis]!)))
+  );
+  let roomiest = { at: corners[0]!, room: -1 };
+  for (let i = 1; i < LOOKS; i += 1) {
+    for (let j = 1; j < LOOKS; j += 1) {
+      const at: SheetPlace = [
+        low![0]! + ((high![0]! - low![0]!) * i) / LOOKS,
+        low![1]! + ((high![1]! - low![1]!) * j) / LOOKS,
+      ];
+      const room = roomAt(corners, at);
+      if (room > roomiest.room) roomiest = { at, room };
+    }
+  }
+  return roomiest.at;
+}
+
+/** How far a place is from the edges of the ring it is in; below zero off it. */
+function roomAt(ring: readonly SheetPlace[], [x, y]: SheetPlace): number {
+  let isInside = false;
+  let room = Infinity;
+  ring.forEach(([bx, by], k) => {
+    const [ax, ay] = ring.at(k - 1)!;
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) isInside = !isInside;
+    const [dx, dy] = [bx - ax, by - ay];
+    const along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1);
+    const t = Math.min(1, Math.max(0, along));
+    room = Math.min(room, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+  });
+  return isInside ? room : -room;
+}
 
 /**
  * How far each vertex goes from where it lies, in the plane it lies in: `x, y,
@@ -290,4 +334,15 @@ export function restingAt(paper: FoldMovingPaper, atEnd: boolean): FoldMovingPap
     moving: [],
     goal: atEnd ? paper.goal : (paper.start ?? paper.goal),
   };
+}
+
+/** How deep it is there from its nearest place to its furthest, as it is seen turned that way. */
+export function depthOf(paper: FoldMovingPaper, atEnd: boolean, [, , , , , , x, y, z]: Mat3) {
+  const { places } = restingAt(paper, atEnd);
+  let [low, high] = [Infinity, -Infinity];
+  for (let k = 0; k < places.length; k += 3) {
+    const near = x * places[k]! + y * places[k + 1]! + z * places[k + 2]!;
+    [low, high] = [Math.min(low, near), Math.max(high, near)];
+  }
+  return high - low;
 }

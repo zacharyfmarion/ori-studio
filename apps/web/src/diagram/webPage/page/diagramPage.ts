@@ -11,23 +11,24 @@ import { cover } from './cover';
 import styles from './diagramPage.module.css';
 import { button, make, mark } from './element';
 import { foldSlider } from './foldSlider';
-import { KEEPS_NOTHING, keptPlace, type KeptPlace } from './keptPlace';
 import { layerPanel } from './layerPanel';
 import { modelView } from './modelView';
 import { pageColors } from './pageColors';
 import { COVER, type PageData } from './pageData';
 import { pageHeader } from './pageHeader';
 import { listenForKeys } from './pageKeys';
+import { NO_MEMORY, pageMemory, type PageMemory } from './pageMemory';
 import type { PagePreview } from './pagePreview';
 import { fillIn } from './pageWords';
 import { paperPicker } from './paperPicker';
-import { patternSwitch } from './patternSwitch';
 import { patternView } from './patternView';
 import { screenRatio } from './screenRatio';
+import { speedPanel } from './speedPanel';
 import { stepButtons } from './stepButtons';
 import { stepPictures } from './stepPictures';
 import { stepStrip, type StripCard } from './stepStrip';
 import { stepWords } from './stepWords';
+import { switchRow, switchSection } from './switchRow';
 import { viewPanel } from './viewPanel';
 
 interface PageStep {
@@ -43,12 +44,14 @@ export class DiagramPage {
   readonly element = make('div', { class: styles.page });
   private readonly steps: readonly PageStep[];
   private readonly total: number;
-  private readonly kept: KeptPlace;
+  private readonly memory: PageMemory;
   private readonly player: DiagramPlayer;
   private readonly pictureOf: ReturnType<typeof stepPictures>;
   private readonly parts: ReturnType<DiagramPage['makeParts']>;
   private readonly other: Hex;
   private color: Hex;
+  /** Whether anything moves that was not asked to. */
+  private isAnimated: boolean;
   private isAtCover = true;
   private hasPattern = false;
   private isSwapped = false;
@@ -65,7 +68,8 @@ export class DiagramPage {
     const { diagram, cover: about } = data;
     this.steps = pageSteps(data);
     this.total = Math.max(...this.steps.map(({ near }) => near));
-    this.kept = preview ? KEEPS_NOTHING : keptPlace(`${about.title}/${this.steps.length}`);
+    this.memory = preview ? NO_MEMORY : pageMemory(`${about.title}/${this.steps.length}`);
+    this.isAnimated = this.memory.isAnimated() ?? !wantsNoMotion();
 
     const { paper } = diagram.style;
     const side = coloredSide(paper);
@@ -76,16 +80,18 @@ export class DiagramPage {
     const canvas = make('canvas');
     this.player = new DiagramPlayer(canvas, diagram, {
       background: pageColors(this.color, this.other).field,
-      isStill,
+      isStill: this.isStill,
       onChange: () => this.follow(),
     });
+    this.player.setRate(this.memory.rate());
     this.parts = this.makeParts(canvas);
     host.append(this.element);
     this.paint(this.color);
+    this.animate(this.isAnimated);
     this.listen();
     const start = preview ? preview.place : this.placeAsked();
-    this.isAtCover = start === COVER;
-    this.player.showAt(this.isAtCover ? this.last : start, this.isAtCover ? 1 : 0);
+    if (start === COVER) this.showCover();
+    else this.showStep(start);
     if (preview?.hasPattern) this.showPattern(true);
   }
 
@@ -93,8 +99,10 @@ export class DiagramPage {
     return this.steps.length - 1;
   }
 
+  private readonly isStill = () => !this.isAnimated;
+
   private makeParts(canvas: HTMLCanvasElement) {
-    const { player, steps, kept } = this;
+    const { player, steps, memory, isStill } = this;
     const { words, cover: about, diagram } = this.data;
     const front = cover(about, words);
     const header = pageHeader(about.title, words, {
@@ -113,20 +121,29 @@ export class DiagramPage {
       { isStill, onPick: (place) => this.go(place) }
     );
     const model = modelView(canvas, player, words, {
-      hasTurned: kept.hasTurned(),
-      onTurn: () => kept.turned(),
+      hasTurned: memory.hasTurned(),
+      onTurn: () => memory.turned(),
     });
     const hasPatterns = diagram.steps.some(({ read }) => read.pattern);
     const pattern = patternView(words);
     const toggle = hasPatterns
-      ? patternSwitch(words.pattern, () => this.showPattern(!this.hasPattern))
+      ? switchRow(words.pattern, () => this.showPattern(!this.hasPattern))
       : null;
+    const animations = switchRow(words.animations, () => {
+      this.animate(!this.isAnimated);
+      memory.setAnimated(this.isAnimated);
+    });
     const swap = button({ class: styles.swap, 'aria-label': words.swap }, () =>
       this.swap(!this.isSwapped)
     );
+    const speed = speedPanel(memory.rate(), words, (rate) => {
+      player.setRate(rate);
+      memory.setRate(rate);
+    });
     const layers = layerPanel(player, words);
     const paper = paperPicker(this.color, words, (color) => this.paint(color));
-    const panel = viewPanel(words, [toggle?.element ?? null, paper, layers.element], {
+    const switches = switchSection(toggle?.element ?? null, animations.element);
+    const panel = viewPanel(words, [switches, speed, paper, layers.element], {
       opener: header.view,
       isStill,
       onChange: () => this.arrange(),
@@ -135,7 +152,7 @@ export class DiagramPage {
     const slider = foldSlider(player, words);
     const buttons = stepButtons(words, {
       onPrevious: () => this.previous(),
-      onNext: () => this.next(),
+      onNext: () => (this.isAtCover ? this.go(this.placeKept() ?? 0) : this.next()),
     });
 
     this.element.append(
@@ -160,7 +177,7 @@ export class DiagramPage {
       placed(panel.element, styles.side!)
     );
     return {
-      ...{ front, header, strip, model, pattern, toggle, swap },
+      ...{ front, header, strip, model, pattern, toggle, animations, swap },
       ...{ panel, layers, sentences, slider, buttons },
     };
   }
@@ -189,27 +206,33 @@ export class DiagramPage {
   // From place to place
 
   private go(place: number): void {
-    const { player } = this;
-    if (place === COVER) {
-      if (this.isAtCover) return;
-      this.isAtCover = true;
-      return player.showAt(this.last, 1);
-    }
-    // The cover has the last step behind it, folded.
-    const isThere = this.isAtCover && place === player.step;
+    const { player, isAtCover } = this;
+    if (place === COVER) return isAtCover ? undefined : this.showCover();
+    // The cover has the last step behind it.
+    if (isAtCover && place === player.step) return this.showStep(place);
     this.isAtCover = false;
-    if (isThere) player.showAt(place, 0);
-    else void player.goTo(place);
+    void player.goTo(place);
   }
 
-  /** From the last step it is the cover again: to whoever asks for it once more, and not by a key that is held. */
+  /** With the model as its author has it when it is folded. */
+  private showCover(): void {
+    this.isAtCover = true;
+    this.player.showAt(this.last, 1, { asDrawn: true });
+  }
+
+  private showStep(place: number): void {
+    this.isAtCover = false;
+    this.player.showAt(place, 0);
+  }
+
+  /** The next card in the strip. After the last it is the cover again: for whoever asks once more, and not by a key that is held. */
   private next(isHeld = false): void {
-    const { player, kept } = this;
-    if (!this.isAtCover && player.goal !== this.last) return void player.next();
+    const { player, memory } = this;
+    if (!this.isAtCover && player.step !== this.last) return void player.next();
     if (isHeld) return;
-    if (this.isAtCover) return this.go(this.placeKept() ?? 0);
+    if (this.isAtCover) return this.go(0);
     if (!player.hasArrived) return;
-    kept.forget();
+    memory.forget();
     this.go(COVER);
   }
 
@@ -218,13 +241,14 @@ export class DiagramPage {
     else void this.player.previous();
   }
 
+  /** The step that the reader was at, if it was not the last. */
   private placeKept(): number | null {
-    const place = this.kept.recall();
-    return place !== null && place <= this.last ? place : null;
+    const place = this.memory.recall();
+    return place !== null && place < this.last ? place : null;
   }
 
   private placeAsked(): number {
-    const asked = this.kept.asked();
+    const asked = this.memory.asked();
     return asked === null ? COVER : this.steps.findIndex(({ number }) => number === asked);
   }
 
@@ -245,7 +269,7 @@ export class DiagramPage {
   };
 
   private tell(place: number): void {
-    const { player, parts, kept } = this;
+    const { player, parts, memory } = this;
     const { words, cover: about } = this.data;
     const isCover = place === COVER;
     const step = isCover ? null : this.steps[place]!;
@@ -272,7 +296,7 @@ export class DiagramPage {
     );
     parts.panel.setUsed(!isCover);
     this.arrange();
-    kept.arriveAt(step && { place, number: step.near });
+    memory.arriveAt(step && { place, number: step.near });
   }
 
   private showWords(place: number): void {
@@ -301,6 +325,12 @@ export class DiagramPage {
     parts.strip.draw((place) => this.pictureOf(place === COVER ? this.last : place, color));
     // A picture in place of what cannot be drawn is in that color too.
     this.told = null;
+  }
+
+  private animate(isAnimated: boolean): void {
+    this.isAnimated = isAnimated;
+    mark(this.element, 'still', !isAnimated);
+    this.parts.animations.show(isAnimated);
   }
 
   // -------------------------------------------------------------------------
@@ -372,7 +402,8 @@ export class DiagramPage {
   }
 }
 
-const isStill = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Whether the reader's device is to show as little that moves as it can. */
+const wantsNoMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** An element that the page has a place for. */
 function placed(element: HTMLElement, place: string): HTMLElement {

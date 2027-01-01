@@ -8,11 +8,6 @@ const TRIANGLE = 'M8 5l11 7-11 7z';
 const BARS = 'M7 5h4v14H7zM13 5h4v14h-4z';
 const AGAIN = 'M4 11V9a3 3 0 0 1 3-3h11M15 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H6M9 21l-3-3 3-3';
 
-const PACES: readonly (readonly [pace: number, text: string])[] = [
-  [1, '1×'],
-  [0.5, '½×'],
-  [0.25, '¼×'],
-];
 /** So near an end it is there. */
 const AT_END = 0.005;
 
@@ -30,10 +25,6 @@ export function foldSlider(player: DiagramPlayer, words: PageWords) {
     icon(AGAIN),
     make('span', {}, words.repeat)
   );
-  const pace = button({ class: styles.pace, title: words.speed }, () => {
-    const k = PACES.findIndex(([one]) => one === player.pace);
-    player.setPace(PACES[(k + 1) % PACES.length]![0]);
-  });
   const element = make(
     'div',
     { class: styles.slider },
@@ -46,7 +37,6 @@ export function foldSlider(player: DiagramPlayer, words: PageWords) {
       make('div', { class: styles.ends }, before, after)
     ),
     again,
-    pace,
     make('p', { class: styles.quiet }, words.isPicture)
   );
 
@@ -74,9 +64,6 @@ export function foldSlider(player: DiagramPlayer, words: PageWords) {
       play.setAttribute('aria-label', playName);
       play.title = playName;
       again.setAttribute('aria-pressed', String(isRepeating));
-      const text = PACES.find(([one]) => one === player.pace)![1];
-      if (pace.textContent !== text) pace.textContent = text;
-      pace.setAttribute('aria-label', `${words.speed}, ${text}`);
     },
   };
 }

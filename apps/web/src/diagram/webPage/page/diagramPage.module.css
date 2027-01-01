@@ -23,6 +23,8 @@ html[data-diagram-page] body {
   --track: #f1ecee;
   --radius: 8px;
   --gutter: clamp(14px, 2.4vw, 32px);
+  /* How long a control takes to show that it is another way. */
+  --glide: 0.15s;
   /* These are set to follow the model's paper (`pageColors.ts`). */
   --paper: #fff;
   --other: #fff;
@@ -49,6 +51,10 @@ html[data-diagram-page] body {
     sans-serif;
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
+}
+
+.page[data-still] {
+  --glide: 0s;
 }
 
 .page,

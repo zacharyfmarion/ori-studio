@@ -7,6 +7,8 @@ import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import {
   layerMoves,
   LEAST_THICKNESS,
+  panelAt,
+  placeOnPanel,
   restingAt,
   STARTS,
   thicknessAt,
@@ -15,7 +17,7 @@ import {
   type LayerWay,
   type RestingPaper,
 } from './layerWays';
-import type { RecordedLayers } from './recordedDiagram';
+import type { RecordedLayers, SheetPlace } from './recordedDiagram';
 
 /** How the layers of a paper at rest are to lie. */
 export interface AskedLayers extends RestingPaper {
@@ -49,12 +51,13 @@ interface Copy {
   as: string;
 }
 
-/** As many as one frame asks for of one paper: the reader's, and those of the two steps it lies between. */
-const MOST_KEPT = 3;
+/** As many as one frame asks for of one paper: its reader's and its author's, for each of the two steps it lies between. */
+const MOST_KEPT = 4;
 
 export class OpenedPapers {
   private readonly copies = new Map<RecordedLayers, Copy>();
   private readonly moves = new WeakMap<RecordedLayers, { key: string; moves: Float32Array }[]>();
+  private readonly onPanels = new WeakMap<FoldMovingPaper, Map<number, SheetPlace>>();
 
   /** How far each vertex goes from where it lies. */
   movesOf(asked: AskedLayers): Float32Array {
@@ -69,6 +72,16 @@ export class OpenedPapers {
     return moves;
   }
 
+  /** The same on the paper of the step beside it, which lies as this one does and can have other panels. */
+  movesOn({ paper, atEnd, layers }: RestingPaper, asked: AskedLayers): Float32Array {
+    if (paper === asked.paper) return this.movesOf(asked);
+    const heldBy: HeldBy = (keep) => {
+      const held = asked.heldBy(keep);
+      return held === null ? null : panelAt(paper, this.placeOn(asked.paper, held));
+    };
+    return this.movesOf({ ...asked, paper, atEnd, layers, heldBy });
+  }
+
   opened({ asked, next, open, turned }: Opening): FoldMovingPaper {
     const copy = this.copyOf(asked);
     const as = [nameOf(asked), next && [nameOf(next.asked), next.share], open, turned].join('|');
@@ -76,7 +89,7 @@ export class OpenedPapers {
     copy.as = as;
     const share = next?.share ?? 0;
     const from = this.movesOf(asked);
-    const to = next ? this.movesOf({ ...next.asked, ...sameRest(asked) }) : from;
+    const to = next ? this.movesOn(asked, next.asked) : from;
     const { places } = copy.from;
     for (let k = 0; k < places.length; k += 1)
       copy.paper.places[k] = places[k]! + open * (from[k]! + share * (to[k]! - from[k]!));
@@ -105,6 +118,14 @@ export class OpenedPapers {
     return [...this.copies.values()].map(({ paper }) => paper);
   }
 
+  private placeOn(paper: FoldMovingPaper, panel: number): SheetPlace {
+    const known = this.onPanels.get(paper) ?? new Map<number, SheetPlace>();
+    this.onPanels.set(paper, known);
+    const place = known.get(panel) ?? placeOnPanel(paper, panel);
+    known.set(panel, place);
+    return place;
+  }
+
   private copyOf({ layers, paper, atEnd }: AskedLayers): Copy {
     const has = this.copies.get(layers);
     if (has) return has;
@@ -114,8 +135,6 @@ export class OpenedPapers {
     return copy;
   }
 }
-
-const sameRest = ({ paper, atEnd, layers }: RestingPaper) => ({ paper, atEnd, layers });
 
 const nameOf = ({ way, apart, rotation }: AskedLayers) =>
   [way.kind, way.keep, ...way.pad, apart, ...rotation].join();

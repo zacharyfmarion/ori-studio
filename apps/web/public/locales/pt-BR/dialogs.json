@@ -1452,6 +1452,7 @@
     "nothingInRange": "Nenhum destes passos tem imagem.",
     "page": {
       "after": "Depois",
+      "animations": "Animações",
       "apart": "Separadas",
       "asDrawn": "Como no desenho",
       "before": "Antes",
@@ -1486,8 +1487,8 @@
       "red": "Vermelho",
       "repeat": "Repetir",
       "repeatEach": "Repetir cada passo",
+      "resetLayers": "Redefinir as camadas deste passo",
       "resetView": "Redefinir vista",
-      "speed": "Velocidade",
       "start": "Começar a dobrar",
       "startOver": "Recomeçar",
       "step": "Passo {{number}}",

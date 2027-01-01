@@ -7,8 +7,7 @@
  * Pure.
  */
 import { facesToHold, type SpreadKeep } from '../../cp-workspace/folded/foldedLayerSpread';
-import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
-import { cornersOf, sheetPlaceOf, showsFront } from '../player/layerWays';
+import { placeOnPanel, showsFront } from '../player/layerWays';
 import type { PlanePoint, SheetPlace } from '../player/recordedDiagram';
 import { pictureUnitIn } from '../video/diagramVideoPicturePlane';
 import type { DrawnCorner } from './drawnFaces';
@@ -61,43 +60,3 @@ export function heldInPicture(
 }
 
 const apart = ([x, y]: PlanePoint, [u, v]: PlanePoint) => Math.hypot(u - x, v - y);
-
-/** How finely a panel is looked through for its roomiest place. */
-const LOOKS = 60;
-
-/** The place on a panel that is farthest from its edges: its middle need not be on it. */
-export function placeOnPanel(paper: FoldMovingPaper, panel: number): SheetPlace {
-  const corners = cornersOf(paper, panel).map((v) =>
-    sheetPlaceOf(paper, [paper.sheet[2 * v]!, paper.sheet[2 * v + 1]!])
-  );
-  const [low, high] = [Math.min, Math.max].map((most) =>
-    [0, 1].map((axis) => most(...corners.map((corner) => corner[axis]!)))
-  );
-  let roomiest = { at: corners[0]!, room: -1 };
-  for (let i = 1; i < LOOKS; i += 1) {
-    for (let j = 1; j < LOOKS; j += 1) {
-      const at: SheetPlace = [
-        low![0]! + ((high![0]! - low![0]!) * i) / LOOKS,
-        low![1]! + ((high![1]! - low![1]!) * j) / LOOKS,
-      ];
-      const room = roomAt(corners, at);
-      if (room > roomiest.room) roomiest = { at, room };
-    }
-  }
-  return roomiest.at;
-}
-
-/** How far a place is from the edges of the ring it is in; below zero off it. */
-function roomAt(ring: readonly SheetPlace[], [x, y]: SheetPlace): number {
-  let isInside = false;
-  let room = Infinity;
-  ring.forEach(([bx, by], k) => {
-    const [ax, ay] = ring.at(k - 1)!;
-    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) isInside = !isInside;
-    const [dx, dy] = [bx - ax, by - ay];
-    const along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1);
-    const t = Math.min(1, Math.max(0, along));
-    room = Math.min(room, Math.hypot(x - ax - t * dx, y - ay - t * dy));
-  });
-  return isInside ? room : -room;
-}

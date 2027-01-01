@@ -22,6 +22,11 @@ const KEYS: Readonly<Record<string, keyof KeyActions>> = {
 };
 
 export function listenForKeys(actions: KeyActions): void {
+  // What a pointer was on keeps no keys: an arrow is for the steps again once a slider has been dragged.
+  document.addEventListener('pointerup', () => {
+    const on = document.activeElement;
+    if (on instanceof HTMLElement) on.blur();
+  });
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const name = KEYS[event.key.toLowerCase()];

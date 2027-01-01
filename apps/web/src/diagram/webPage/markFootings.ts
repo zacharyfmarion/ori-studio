@@ -9,8 +9,8 @@
  */
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import { insideRing, pieceUnder } from '../annotate/pieceUnder';
+import { placeOnPanel } from '../player/layerWays';
 import type { PlanePoint, RecordedFooting, SheetPlace } from '../player/recordedDiagram';
-import { placeOnPanel } from './heldPanel';
 import type { PaperPiece } from './picturedPaper';
 
 /** A mark as it lies on its picture. */

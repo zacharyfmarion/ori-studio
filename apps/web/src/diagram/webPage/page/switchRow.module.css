@@ -18,7 +18,7 @@
   height: 26px;
   border-radius: 13px;
   background: #c9c0c4;
-  transition: background 0.15s;
+  transition: background var(--glide);
 }
 
 .track::after {
@@ -30,7 +30,7 @@
   border-radius: 50%;
   background: #fff;
   content: '';
-  transition: transform 0.15s;
+  transition: transform var(--glide);
 }
 
 .row[aria-checked='true'] .track {
@@ -39,13 +39,6 @@
 
 .row[aria-checked='true'] .track::after {
   transform: translateX(18px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .track,
-  .track::after {
-    transition: none;
-  }
 }
 
 @media (max-width: 700px) and (max-height: 600px) {

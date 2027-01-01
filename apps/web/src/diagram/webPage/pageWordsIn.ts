@@ -34,7 +34,6 @@ export function pageWordsIn(t: TFunction): PageWords {
     folded: t('dialogs:webPage.page.folded', '{{percent}}% folded', LATER),
     repeat: t('dialogs:webPage.page.repeat', 'Repeat'),
     repeatEach: t('dialogs:webPage.page.repeatEach', 'Repeat each step'),
-    speed: t('dialogs:webPage.page.speed', 'Speed'),
     isPicture: t('dialogs:webPage.page.isPicture', 'This step is a picture'),
 
     dragToTurn: t('dialogs:webPage.page.dragToTurn', 'Drag to turn'),
@@ -50,6 +49,16 @@ export function pageWordsIn(t: TFunction): PageWords {
     patternBright: t('dialogs:webPage.page.patternBright', 'This step’s are bright.'),
     swap: t('dialogs:webPage.page.swap', 'Swap the model and the crease pattern'),
 
+    animations: t('dialogs:webPage.page.animations', 'Animations'),
+    speed: t('dialogs:foldVideo.speed', 'Speed'),
+    speeds: {
+      slow: t('dialogs:foldVideo.speedSlow', 'Slow'),
+      normal: t('dialogs:foldVideo.speedNormal', 'Normal'),
+      fast: t('dialogs:foldVideo.speedFast', 'Fast'),
+      custom: t('dialogs:foldVideo.speedCustom', 'Custom'),
+    },
+    ownSpeed: t('dialogs:foldVideo.rate', 'Custom speed'),
+
     paperColor: t('dialogs:webPage.page.paperColor', 'Paper color'),
     paperColors: {
       drawn: t('dialogs:webPage.page.asDrawn', 'As drawn'),
@@ -63,7 +72,8 @@ export function pageWordsIn(t: TFunction): PageWords {
     },
 
     layers: t('dialogs:webPage.page.layers', 'Layers'),
-    asDrawn: t('dialogs:webPage.page.asDrawn', 'As drawn'),
+    reset: t('dialogs:common.reset', 'Reset'),
+    resetLayers: t('dialogs:webPage.page.resetLayers', 'Reset this step’s layers'),
     flat: t('dialogs:webPage.page.flat', 'Flat'),
     apart: t('dialogs:webPage.page.apart', 'Apart'),
     howApart: t('dialogs:webPage.page.howApart', 'How far apart the layers are'),
