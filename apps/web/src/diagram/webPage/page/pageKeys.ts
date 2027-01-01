@@ -1,6 +1,6 @@
 /** What the page's keys do. One that gives false has done nothing, and leaves the key to the browser. */
 export interface KeyActions {
-  next: (isHeld: boolean) => void;
+  next: () => void;
   previous: () => void;
   togglePlay: () => void | boolean;
   turnOver: () => void | boolean;
@@ -37,6 +37,6 @@ export function listenForKeys(actions: KeyActions): void {
     if (!name || isOwn) return;
     // One that is held goes on and on through the steps, and does nothing else twice.
     const isDone = event.repeat && !event.key.startsWith('Arrow');
-    if (isDone || actions[name](event.repeat) !== false) event.preventDefault();
+    if (isDone || actions[name]() !== false) event.preventDefault();
   });
 }

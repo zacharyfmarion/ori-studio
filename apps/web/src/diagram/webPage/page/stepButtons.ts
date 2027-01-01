@@ -11,12 +11,17 @@ export function stepButtons(
   { onPrevious, onNext }: { onPrevious: () => void; onNext: () => void }
 ) {
   const says = make('span');
+  const next = button({ class: styles.next }, onNext, says, icon(RIGHT));
   return {
     previous: button({ class: styles.previous }, onPrevious, icon(LEFT), words.previous),
-    next: button({ class: styles.next }, onNext, says, icon(RIGHT)),
+    next,
     /** What is next. */
     show(text: string) {
       says.textContent = text;
+    },
+    /** Not `disabled`: a browser would take the keys from whoever has just pressed it. */
+    allowNext(isAllowed: boolean) {
+      next.setAttribute('aria-disabled', String(!isAllowed));
     },
   };
 }

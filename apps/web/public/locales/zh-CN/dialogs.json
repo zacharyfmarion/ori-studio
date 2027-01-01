@@ -1407,7 +1407,6 @@
       "resetLayers": "重置此步的纸层",
       "resetView": "重置视图",
       "start": "开始折叠",
-      "startOver": "从头开始",
       "step": "第 {{number}} 步",
       "stepOf": "第 {{number}} 步，共 {{total}} 步",
       "steps": "步骤",

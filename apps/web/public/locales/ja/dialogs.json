@@ -1407,7 +1407,6 @@
       "resetLayers": "このステップの層をリセット",
       "resetView": "表示をリセット",
       "start": "折り始める",
-      "startOver": "最初から",
       "step": "ステップ {{number}}",
       "stepOf": "ステップ {{number}} / {{total}}",
       "steps": "ステップ",

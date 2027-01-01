@@ -178,6 +178,8 @@ async function walk(reader, check) {
     if (share > SAME) others.push(`${names[k]} by ${(100 * share).toFixed(1)}%`);
   };
   const [back, jumped, hurried] = [[], [], []];
+  // Nothing comes after the last one: who asks for more is still there, and goes back from it.
+  for (let more = 0; more < 3; more += 1) await page.keyboard.press('ArrowRight');
   for (let k = steps.length - 2; k >= 0; k -= 1) {
     // Every other one is left while the model is turning.
     if (k % 2 === 0) await page.keyboard.press('f');

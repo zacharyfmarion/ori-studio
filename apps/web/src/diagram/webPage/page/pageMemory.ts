@@ -19,8 +19,6 @@ export interface PageMemory {
   recall: () => number | null;
   /** They are at a step now, for which the address has a number; or at the cover, which is not kept. */
   arriveAt: (step: { place: number; number: number } | null) => void;
-  /** They have begun again. */
-  forget: () => void;
   /** The number of the step that the address asks for. */
   asked: () => number | null;
 
@@ -57,7 +55,6 @@ export function pageMemory(title: string): PageMemory {
         // Some hosts show a page in a frame that may not change its address.
       }
     },
-    forget: () => writeNumber(step, NONE),
     asked: () => {
       const number = /^#step-(\d+)$/.exec(window.location.hash)?.[1];
       return number ? Number(number) : null;
@@ -76,7 +73,6 @@ export function pageMemory(title: string): PageMemory {
 export const NO_MEMORY: PageMemory = {
   recall: () => null,
   arriveAt: () => undefined,
-  forget: () => undefined,
   asked: () => null,
   hasTurned: () => false,
   turned: () => undefined,

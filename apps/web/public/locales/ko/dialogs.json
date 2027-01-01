@@ -1407,7 +1407,6 @@
       "resetLayers": "이 단계의 층 초기화",
       "resetView": "보기 재설정",
       "start": "접기 시작",
-      "startOver": "처음부터",
       "step": "{{number}}단계",
       "stepOf": "{{total}}단계 중 {{number}}단계",
       "steps": "단계",

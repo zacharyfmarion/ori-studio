@@ -152,7 +152,7 @@ export class DiagramPage {
     const slider = foldSlider(player, words);
     const buttons = stepButtons(words, {
       onPrevious: () => this.previous(),
-      onNext: () => (this.isAtCover ? this.go(this.placeKept() ?? 0) : this.next()),
+      onNext: () => (this.isAtCover ? this.go(this.placeKept() ?? 0) : void player.next()),
     });
 
     this.element.append(
@@ -191,7 +191,7 @@ export class DiagramPage {
     }
     const atStep = (act: () => void) => () => (this.isAtCover ? false : act());
     listenForKeys({
-      next: (isHeld) => this.next(isHeld),
+      next: () => (this.isAtCover ? this.go(0) : void player.next()),
       previous: atStep(() => this.previous()),
       togglePlay: atStep(() => parts.slider.togglePlay()),
       turnOver: atStep(() => player.turnOver()),
@@ -225,17 +225,6 @@ export class DiagramPage {
     this.player.showAt(place, 0);
   }
 
-  /** The next card in the strip. After the last it is the cover again: for whoever asks once more, and not by a key that is held. */
-  private next(isHeld = false): void {
-    const { player, memory } = this;
-    if (!this.isAtCover && player.step !== this.last) return void player.next();
-    if (isHeld) return;
-    if (this.isAtCover) return this.go(0);
-    if (!player.hasArrived) return;
-    memory.forget();
-    this.go(COVER);
-  }
-
   private previous(): void {
     if (this.player.goal === 0) this.go(COVER);
     else void this.player.previous();
@@ -264,6 +253,7 @@ export class DiagramPage {
       this.tell(place);
     }
     parts.slider.follow();
+    parts.buttons.allowNext(this.isAtCover || player.canGoOn);
     parts.model.follow();
     if (parts.panel.isOpen) parts.layers.follow();
   };
@@ -287,9 +277,7 @@ export class DiagramPage {
     const was = this.placeKept();
     parts.buttons.show(
       !isCover
-        ? place === this.last
-          ? words.startOver
-          : words.next
+        ? words.next
         : was === null
           ? words.start
           : fillIn(words.continueFrom, { number: this.steps[was]!.near })

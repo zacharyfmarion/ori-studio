@@ -77,29 +77,30 @@ describe('going through a page', () => {
     expect(document.querySelector('[aria-live] img')).not.toBeNull();
   });
 
-  it('leads from the first step back to the cover, and from the last one too', async () => {
+  it('leads from the first step back to the cover', async () => {
     await openPage(pageDataOf(), browser);
     press('Start folding');
     press('Previous');
     expect(place()).toBe('cover');
-    pick('Step 4: The finished model.');
-    expect(place()).toBe(String(LAST));
-    press('Start over');
-    expect(place()).toBe('cover');
-    // They have begun again: it offers no step to go on from.
-    expect(button('Start folding')).toBeTruthy();
   });
 
-  it('leads from the last step to the cover only once that is there', async () => {
+  it('ends at the last step, from where it goes back to the one before', async () => {
     await openPage(pageDataOf(), browser);
+    const isOver = () => button('Next').getAttribute('aria-disabled') === 'true';
     pick('Step 3: Fold it some other way.');
     await browser.frames.pass(2000);
+    expect(isOver()).toBe(false);
     press('Next');
-    press('Start over');
-    expect(place()).toBe(String(LAST));
-    await browser.frames.pass(2000);
-    press('Start over');
-    expect(place()).toBe('cover');
+    for (let k = 0; k < 3; k += 1) {
+      press('Next');
+      key('ArrowRight');
+      await browser.frames.pass(1000);
+      expect([place(), isOver()]).toEqual([String(LAST), true]);
+    }
+    key('ArrowLeft');
+    expect([place(), isOver()]).toEqual([String(LAST - 1), false]);
+    pick('Strip');
+    expect(button('Continue from step 3').getAttribute('aria-disabled')).toBe('false');
   });
 
   it('folds a step before it leads to the next, which whoever asks again has at once', async () => {
@@ -235,8 +236,6 @@ describe('the keys', () => {
   it('go no further than the last step while one is held, and do nothing else again', async () => {
     await openPage(pageDataOf(), browser);
     const hold = (name: string) => key(name, document.body, { repeat: true });
-    expect([hold('ArrowRight'), place()]).toEqual([true, 'cover']);
-    key('ArrowRight');
     for (let k = 0; k < 2 * LAST; k += 1) {
       expect(hold('ArrowRight')).toBe(true);
       await browser.frames.pass(2000);

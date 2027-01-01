@@ -1447,7 +1447,6 @@
       "resetLayers": "Reset this step’s layers",
       "resetView": "Reset view",
       "start": "Start folding",
-      "startOver": "Start over",
       "step": "Step {{number}}",
       "stepOf": "Step {{number}} of {{total}}",
       "steps": "Steps",

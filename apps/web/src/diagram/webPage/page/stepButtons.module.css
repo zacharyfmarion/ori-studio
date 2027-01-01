@@ -24,12 +24,17 @@
   color: #fff;
 }
 
+.next[aria-disabled='true'] {
+  opacity: 0.3;
+  cursor: default;
+}
+
 @media (hover: hover) {
   .previous:hover {
     box-shadow: inset 0 0 0 1.5px var(--ink);
   }
 
-  .next:hover {
+  .next:not([aria-disabled='true']):hover {
     filter: brightness(0.93);
   }
 }

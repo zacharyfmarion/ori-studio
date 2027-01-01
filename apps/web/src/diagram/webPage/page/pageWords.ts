@@ -13,7 +13,6 @@ export interface PageWords {
 
   start: string;
   continueFrom: string;
-  startOver: string;
   next: string;
   previous: string;
   madeWith: string;

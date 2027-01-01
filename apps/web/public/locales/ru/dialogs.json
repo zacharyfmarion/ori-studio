@@ -1527,7 +1527,6 @@
       "resetLayers": "Сбросить слои этого шага",
       "resetView": "Сбросить вид",
       "start": "Начать складывать",
-      "startOver": "Начать заново",
       "step": "Шаг {{number}}",
       "stepOf": "Шаг {{number}} из {{total}}",
       "steps": "Шаги",

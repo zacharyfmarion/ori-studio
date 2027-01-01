@@ -8,7 +8,7 @@ import { DiagramPlayer } from './diagramPlayer';
 import { framesByHand, type HandFrames } from './handFrames.testSupport';
 import { picturesByHand, type HandPictures } from './handPictures.testSupport';
 import type { RecordedDiagram } from './recordedDiagram';
-import { drawingOf, lineAt, recordedStrip, STRIP } from './recordedDiagram.testSupport';
+import { drawingOf, lineAt, recordedOf, recordedStrip, STRIP } from './recordedDiagram.testSupport';
 import { stepParts } from './stepTimeline';
 
 const SIZE = { width: 600, height: 400 };
@@ -150,6 +150,36 @@ describe('going from step to step', () => {
     void player.next();
     await frames.pass(32);
     expect(player.step).toBe(STRIP.jumps);
+  });
+
+  it('folds the last step when it is asked for the next, and stays there', async () => {
+    const diagram = recordedOf(recordedStrip().steps.slice(0, STRIP.folds + 1));
+    const { player } = await open({ diagram });
+    void player.next();
+    await frames.pass(0.5 * foldMs(player));
+    expect([player.isPlaying, player.canGoOn]).toEqual([true, true]);
+    await frames.pass(0.5 * foldMs(player) + 64);
+    expect([player.folded, player.isPlaying, player.canGoOn]).toEqual([1, false, false]);
+    void player.next();
+    await frames.pass(PASS_MS);
+    expect([player.step, player.folded, player.hasArrived]).toEqual([STRIP.folds, 1, true]);
+    player.setFolded(0.4);
+    expect(player.canGoOn).toBe(true);
+    void player.next();
+    void player.next();
+    expect([player.folded, player.isPlaying]).toEqual([1, false]);
+  });
+
+  it('has nothing after a last step that does not fold, and comes to it undisturbed', async () => {
+    const { player } = await open();
+    player.showAt(STRIP.jumps, 1);
+    void player.next();
+    await frames.pass(160);
+    expect([player.step, player.hasArrived, player.canGoOn]).toEqual([STRIP.picture, false, false]);
+    void player.next();
+    expect(player.hasArrived).toBe(false);
+    await frames.pass(PASS_MS);
+    expect([player.step, player.hasArrived]).toEqual([STRIP.picture, true]);
   });
 
   it('shows the step before as it was left, and takes it apart again', async () => {

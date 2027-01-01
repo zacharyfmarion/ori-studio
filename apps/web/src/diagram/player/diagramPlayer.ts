@@ -249,12 +249,19 @@ export class DiagramPlayer {
     if (this.diagram.steps[to] && !isThere) await this.goBy(() => this.cutTo(to), to);
   }
 
-  /** On to the next step, once this one is folded: asked for while it folds, that is skipped. */
+  /** Whether anything comes after what shows: another step, or the fold of this one. */
+  get canGoOn(): boolean {
+    return !this.isLast || (this.canFold && this.folded < 1);
+  }
+
+  /** On to the next step, once this one is folded: asked for while it folds, that is skipped. The last one is folded, and stays. */
   async next(): Promise<void> {
+    if (!this.canGoOn) return;
+    if (this.isLast) return this.foldTo(1);
     const to = this.step + 1;
     const isSkipped = this.isPlaying && this.folded < 1;
     if (isSkipped || !this.canPass) await this.goTo(to);
-    else if (this.diagram.steps[to]) await this.goBy(() => this.passTo(to), to);
+    else await this.goBy(() => this.passTo(to), to);
   }
 
   /** Back to the step before, which is unfolded; while this one folds for the next, to its own start. */
@@ -263,6 +270,10 @@ export class DiagramPlayer {
     if (this.goal > this.step) await this.foldTo(0);
     else if (!this.canPass) await this.goTo(to);
     else if (this.diagram.steps[to]) await this.goBy(() => this.passTo(to), to);
+  }
+
+  private get isLast(): boolean {
+    return this.step === this.diagram.steps.length - 1;
   }
 
   /** Whether there is anything to see on the way from a step to the one beside it. */

@@ -1487,7 +1487,6 @@
       "resetLayers": "Restablecer las capas de este paso",
       "resetView": "Restablecer vista",
       "start": "Empezar a plegar",
-      "startOver": "Empezar de nuevo",
       "step": "Paso {{number}}",
       "stepOf": "Paso {{number}} de {{total}}",
       "steps": "Pasos",

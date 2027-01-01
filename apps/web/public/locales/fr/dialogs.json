@@ -1487,7 +1487,6 @@
       "resetLayers": "Réinitialiser les couches de cette étape",
       "resetView": "Réinitialiser la vue",
       "start": "Commencer à plier",
-      "startOver": "Recommencer",
       "step": "Étape {{number}}",
       "stepOf": "Étape {{number}} sur {{total}}",
       "steps": "Étapes",

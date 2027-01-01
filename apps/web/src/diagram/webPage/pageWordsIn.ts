@@ -21,7 +21,6 @@ export function pageWordsIn(t: TFunction): PageWords {
 
     start: t('dialogs:webPage.page.start', 'Start folding'),
     continueFrom: t('dialogs:webPage.page.continueFrom', 'Continue from step {{number}}', LATER),
-    startOver: t('dialogs:webPage.page.startOver', 'Start over'),
     next: t('dialogs:webPage.page.next', 'Next'),
     previous: t('dialogs:webPage.page.previous', 'Previous'),
     madeWith: t('dialogs:webPage.page.madeWith', 'Made with <a>Ori Studio</a>'),
