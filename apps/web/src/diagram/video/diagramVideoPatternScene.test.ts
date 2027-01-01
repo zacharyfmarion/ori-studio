@@ -93,6 +93,20 @@ describe('stepPatternScene', () => {
     expect(paperOf(scene)).toEqual([sheet]);
   });
 
+  it('joins edges whose ends miss each other by a hair', () => {
+    const scene = stepPatternScene(
+      pattern(
+        crease('edge', [0, 0], [1, 0]),
+        crease('edge', [1 + 1e-14, 0], [1, 1]),
+        crease('edge', [1, 1 - 4e-4], [0, 1]),
+        crease('edge', [3e-4, 1], [0, -1e-14])
+      ),
+      []
+    );
+    expect(paperOf(scene)).toHaveLength(1);
+    expect(paperOf(scene)[0]).toHaveLength(4);
+  });
+
   it('is lines alone where the edges enclose nothing', () => {
     expect(paperOf(stepPatternScene(pattern(crease('edge', [0, 0], [10, 0])), []))).toEqual([]);
   });

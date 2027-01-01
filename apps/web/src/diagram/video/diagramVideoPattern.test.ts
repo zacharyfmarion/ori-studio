@@ -72,6 +72,7 @@ function halfway(pattern: Pattern, foldPercent = 60): DiagramStep {
   return { ...step, source: { ...(source as DiagramCpSource), render } };
 }
 const turn = () => createTurn({ kind: 'turn-over', axis: 'vertical' });
+const upload = (): DiagramStep => ({ ...folded('blank'), source: null });
 /** A picture linked to Fold, its link keeping what the step folds to. */
 function inFold(pattern: Pattern, moment: 'before' | 'after' = 'before'): DiagramStep {
   const at = (value: number) => 100 * (value + 0.5);
@@ -230,9 +231,61 @@ describe('the crease patterns next to steps drawn from crease patterns', () => {
   });
 
   it('are at rest where the next picture is of another design, or has no pattern', () => {
-    const upload = (): DiagramStep => ({ ...folded('blank'), source: null });
     const steps = [folded('rows'), folded('both'), upload(), folded('across'), folded('both')];
     expect(ownIn(...steps)).toEqual([[], [], null, ['mountain down'], []]);
+    // None of them tells what it folds, which does not make them one pattern.
+    expect(ownIn(folded('across'), upload(), folded('both'), upload())).toEqual([
+      [],
+      null,
+      [],
+      null,
+    ]);
+  });
+
+  it('go on past a picture with no pattern from the last that has one', () => {
+    expect(ownIn(shown('across'), upload(), shown('both'), upload(), shown('all'))).toEqual([
+      ['valley across'],
+      null,
+      ['mountain down'],
+      null,
+      ['valley low'],
+    ]);
+    const halves = [folded('across'), upload(), halfway('both'), upload(), halfway('both')];
+    expect(ownIn(...halves, folded('both'))).toEqual([
+      [],
+      null,
+      ['mountain down'],
+      null,
+      ['mountain down'],
+      [],
+    ]);
+  });
+
+  it('have only what is on the sheet, and not a key that is drawn beside it', () => {
+    const key: Drawn = ['valley', [0.7, -0.2], [0.9, -0.2]];
+    const { steps, assets } = diagramOf([folded('across'), folded('keyed')], {
+      ...PATTERNS,
+      keyed: [ACROSS, DOWN, key],
+    });
+    const next = diagramVideoPatterns(steps, assets);
+    for (const entry of steps) {
+      const ends = next(entry)!.items.flatMap((item) =>
+        item.kind === 'line' ? [item.a, item.b] : []
+      );
+      expect(Math.max(...ends.map(([x]) => x))).toBe(0.5);
+    }
+  });
+
+  it('are those the links keep where the steps’ own are gone from the file', () => {
+    const left = (pattern: Pattern): DiagramStep => {
+      const { source, ...step } = folded(pattern);
+      const { thumbnail } = inFold(pattern).source as Pick<DiagramCpSource, 'thumbnail'>;
+      return { ...step, source: { ...(source as DiagramCpSource), pattern: 'gone', thumbnail } };
+    };
+    expect(patternsOf([left('across'), left('both')])).toEqual([
+      { pattern: ['mountain down', 'valley across'], own: ['mountain down'] },
+      { pattern: ['mountain down', 'valley across'], own: [] },
+    ]);
   });
 
   it('are all the steps’ own where they show one pattern all through, turns and all', () => {
@@ -253,6 +306,15 @@ describe('the crease patterns of steps linked to Fold, which keep what they fold
       { pattern: ['valley across'], own: ['valley across'] },
       { pattern: ['valley across'], own: [] },
       { pattern: ['mountain down', 'valley across'], own: ['mountain down'] },
+    ]);
+  });
+
+  it('go on past a picture with no pattern from the last that has one', () => {
+    expect(ownIn(inFold('across'), upload(), inFold('both'), inFold('all'))).toEqual([
+      ['valley across'],
+      null,
+      ['mountain down'],
+      ['valley low'],
     ]);
   });
 

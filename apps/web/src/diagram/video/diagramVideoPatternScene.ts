@@ -2,7 +2,8 @@
  * A crease pattern that a step's link keeps, as a video draws it next to the
  * model: on paper, as those read from Fold are (`foldVideoPatternOf`).
  */
-import type { Ends } from '../../fold/sequence/creaseStretches';
+import { HAIRLINE, type Ends } from '../../fold/sequence/creaseStretches';
+import { BoundsIndex } from '../../lib/boundsIndex';
 import type { Point } from '../../lib/geometry';
 import type {
   PaperItem,
@@ -66,23 +67,28 @@ interface Corner {
   leadsTo: Corner[];
 }
 
+/** The corner that each of `ends` is at: those of exact lines can miss each other by a hair. */
+function cornersAt(ends: readonly ScenePoint[]): Corner[] {
+  const index = new BoundsIndex(ends.map(([x, y]) => ({ minX: x, minY: y, maxX: x, maxY: y })));
+  const corners: Corner[] = [];
+  for (const [k, [x, y]] of ends.entries()) {
+    if (corners[k]) continue;
+    const corner: Corner = { at: [x, y], leadsTo: [] };
+    for (const near of index.at(x, y, HAIRLINE)) corners[near] ??= corner;
+  }
+  return corners;
+}
+
 /**
  * The way round the outside of the sheet, from its topmost corner: at every
  * corner on by the edge that lies furthest out, so past cuts and holes. Null
  * where the edges enclose nothing.
  */
 function outlineOf(edges: readonly PaperLineItem[]): ScenePoint[] | null {
-  const corners = new Map<string, Corner>();
-  const cornerAt = (at: ScenePoint): Corner => {
-    const known = corners.get(at.join());
-    if (known) return known;
-    const corner = { at, leadsTo: [] };
-    corners.set(at.join(), corner);
-    return corner;
-  };
+  const corners = cornersAt(edges.flatMap(({ a, b }) => [a, b]));
   let first: Corner | null = null;
-  for (const { a, b } of edges) {
-    const [from, to] = [cornerAt(a), cornerAt(b)];
+  for (let k = 0; k < corners.length; k += 2) {
+    const [from, to] = [corners[k]!, corners[k + 1]!];
     if (from === to) continue;
     from.leadsTo.push(to);
     to.leadsTo.push(from);
