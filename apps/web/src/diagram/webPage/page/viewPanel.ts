@@ -40,7 +40,7 @@ export function viewPanel(
   const close = () => want(false);
   const panel = make(
     'aside',
-    { class: styles.panel, 'aria-label': words.view, tabindex: -1 },
+    { class: styles.panel, 'aria-label': words.view, tabindex: -1, inert: true },
     make(
       'div',
       { class: styles.head },

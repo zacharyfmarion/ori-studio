@@ -105,11 +105,13 @@
   font-size: 15px;
   line-height: 1.35;
   text-wrap: pretty;
+  hyphens: auto;
+  overflow-wrap: break-word;
 }
 
 .held {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
   margin-top: 14px;
@@ -117,9 +119,11 @@
   font-size: 15px;
 }
 
+.keeps {
+  flex: 1 0 max-content;
+}
+
 .held a {
-  grid-column: 1 / -1;
-  justify-self: start;
   color: inherit;
   font-size: 13px;
 }

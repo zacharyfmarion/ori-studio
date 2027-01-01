@@ -40,7 +40,7 @@ export function layerPanel(player: DiagramPlayer, words: PageWords) {
     'div',
     { class: styles.held },
     make('span', {}, words.keepStill),
-    keeps.element,
+    make('div', { class: styles.keeps }, keeps.element),
     make('a', { href: AFFINE, target: '_blank', rel: 'noopener' }, words.affineCredit)
   );
   const body = make(

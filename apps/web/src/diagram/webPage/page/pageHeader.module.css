@@ -35,6 +35,11 @@
   font-weight: 500;
 }
 
+/* Inside it: on a phone it goes up to the edges of the window. */
+.view:focus-visible {
+  outline-offset: -3px;
+}
+
 .view svg {
   width: 20px;
   height: 20px;

@@ -9,6 +9,7 @@
   border-radius: var(--radius);
   font-size: 18px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .previous {
@@ -37,6 +38,15 @@
   .previous,
   .next {
     height: 54px;
+  }
+}
+
+@media (max-width: 360px) {
+  .previous,
+  .next {
+    gap: 4px;
+    padding-inline: 10px;
+    font-size: 16px;
   }
 }
 

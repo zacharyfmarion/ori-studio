@@ -198,6 +198,8 @@ describe('what can be chosen of the view', () => {
   it('is a drawer on a narrow one, which a button opens, and Escape closes', async () => {
     browser.widen(390);
     await openPage(pageDataOf(), browser);
+    // Out of reach, where nothing of it is to be seen.
+    expect(panel().hasAttribute('inert')).toBe(true);
     press('Start folding');
     expect(isOut()).toBe(false);
     opener().click();

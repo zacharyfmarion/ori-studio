@@ -1,6 +1,7 @@
 .choice {
   --pad: 4px;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--pad);
   padding: var(--pad);
   border-radius: calc(var(--radius) + var(--pad));
@@ -8,7 +9,8 @@
 }
 
 .option {
-  flex: 1;
+  flex: 1 0 0;
+  min-width: max-content;
   height: 40px;
   padding: 0 6px;
   border-radius: var(--radius);

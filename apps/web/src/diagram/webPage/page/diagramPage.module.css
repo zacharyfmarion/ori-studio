@@ -195,7 +195,7 @@ html[data-diagram-page] body {
       'words words' auto
       'slider slider' auto
       'previous next' auto
-      / 2fr 3fr;
+      / auto minmax(0, 1fr);
     gap: 8px 10px;
     padding: 12px var(--gutter) 14px;
   }
