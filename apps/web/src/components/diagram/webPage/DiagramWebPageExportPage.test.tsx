@@ -106,6 +106,7 @@ beforeEach(() => {
   }));
   loadPage.mockImplementation(async () => ({
     script: 'run()',
+    scriptHash: 'sha256-abc=',
     scriptUrl: 'blob:http://localhost/page',
     style: 'p { color: red }',
   }));

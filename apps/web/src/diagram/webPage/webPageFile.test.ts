@@ -16,7 +16,8 @@ const pageOf = (page: Partial<WebPage> = {}): WebPage => {
     ...page,
   };
 };
-const fileOf = (page: Partial<WebPage> = {}, script = 'run()') => webPageFile(pageOf(page), script);
+const CODE = { script: 'run()', scriptHash: 'sha256-abc=' };
+const fileOf = (page: Partial<WebPage> = {}) => webPageFile(pageOf(page), CODE);
 const parsed = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 
 describe('a diagram’s web page as a file', () => {
@@ -53,10 +54,11 @@ describe('a diagram’s web page as a file', () => {
     expect(page.querySelector('li')!.innerHTML).toBe('<p dir="auto">Fold the end over.</p>');
   });
 
-  it('asks nothing of any other place', () => {
+  it('asks nothing of any other place, and runs nothing but its own script', () => {
     const html = fileOf();
     const rules = parsed(html).querySelector('meta[http-equiv]')!.getAttribute('content')!;
     expect(rules).toContain("default-src 'none'");
+    expect(rules).toContain("script-src 'sha256-abc=';");
     expect(rules).not.toMatch(/https?:|\*/);
     const addresses = [...html.matchAll(/(?:src|href)="([^"]*)"/g)].map(([, address]) => address);
     expect(addresses.filter((address) => !address!.startsWith('data:'))).toEqual([]);
@@ -80,14 +82,6 @@ describe('a diagram’s web page as a file', () => {
     expect(page.querySelector('h1')!.textContent).toBe(words);
     expect(page.title).toBe(words.trim());
     expect(unpackPage(page.querySelector('[data-packed]')!.textContent!).cover.title).toBe(HOSTILE);
-  });
-
-  it('keeps the script whole, whatever that has in its strings', () => {
-    const code = 'const a = "</script>", b = "<!--", c = /<\\/SCRIPT/;';
-    const script = parsed(fileOf({}, code)).querySelector('head script')!;
-    expect(script.textContent).toBe('const a = "\\x3c/script>", b = "\\x3c!--", c = /<\\/SCRIPT/;');
-    const run = new Function(`${script.textContent}; return [a, b, c.test('</SCRIPT')];`);
-    expect(run()).toEqual(['</script>', '<!--', true]);
   });
 
   it('is shown in the app with its script at an address, and opens where it is asked to', () => {

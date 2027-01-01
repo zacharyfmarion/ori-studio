@@ -92,7 +92,7 @@ export function useWebPage(
 
   const write = useMemo<Make<MadeWebPage> | null>(() => {
     if (!recorded || !code.made) return null;
-    const { script, scriptUrl, style: styles } = code.made;
+    const { scriptUrl, style: styles, ...inFile } = code.made;
     return async () => {
       const diagram = creasePatterns ? recorded.diagram : withoutPatterns(recorded.diagram);
       const data: PageData = {
@@ -113,7 +113,7 @@ export function useWebPage(
         style: styles,
       };
       return {
-        bytes: new TextEncoder().encode(webPageFile(page, script)),
+        bytes: new TextEncoder().encode(webPageFile(page, inFile)),
         preview: (preview) => webPagePreview(page, scriptUrl, preview),
         steps: recorded.ids,
         patterns: !hasPatterns(recorded.diagram.steps) ? 'none' : creasePatterns ? 'on' : 'off',

@@ -8,6 +8,7 @@
 import { escapeXml, xmlText } from '../../lib/xmlEscape';
 import type { PageData } from './page/pageData';
 import type { PagePreview } from './page/pagePreview';
+import type { WebPageCode } from './webPageServices';
 
 export interface WebPage {
   data: PageData;
@@ -22,11 +23,14 @@ export interface WebPage {
   style: string;
 }
 
-/** The page as a file, with the code of its script in it. */
-export const webPageFile = (page: WebPage, script: string): string =>
+/** The page as a file, with the code of its script in it, which is all that it runs. */
+export const webPageFile = (
+  page: WebPage,
+  { script, scriptHash }: Pick<WebPageCode, 'script' | 'scriptHash'>
+): string =>
   written(page, {
-    script: `<script>${insideScript(script)}</script>`,
-    scripts: "'unsafe-inline'",
+    script: `<script>${script}</script>`,
+    scripts: `'${scriptHash}'`,
     root: '',
   });
 
@@ -100,9 +104,6 @@ function plainPage({ data, cards, plainNote }: WebPage): string {
 }
 
 const text = (value: string) => escapeXml(xmlText(value));
-
-/** Code that does not end the element it is in: the same to the script, in its strings and its patterns. */
-const insideScript = (code: string) => code.replace(/<(?=\/script|!--)/gi, '\\x3c');
 
 function insideStyle(style: string): string {
   if (/<\/style/i.test(style)) throw new Error('The page’s styles would end their own element');

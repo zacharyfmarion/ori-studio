@@ -189,10 +189,11 @@ async function walk(reader, check) {
     await reader.jumpTo(k);
     await isAsBefore(k, jumped);
     const isNearEnd = k + HURRIED >= steps.length;
-    for (let step = 0; step < HURRIED; step += 1) {
+    const by = isNearEnd ? Math.min(HURRIED, k) : HURRIED;
+    for (let step = 0; step < by; step += 1) {
       await page.keyboard.press(isNearEnd ? 'ArrowLeft' : 'ArrowRight');
     }
-    k += isNearEnd ? -HURRIED : HURRIED;
+    k += isNearEnd ? -by : by;
     await arrive(k);
     await isAsBefore(k, hurried);
   }
@@ -243,8 +244,16 @@ async function choose(reader, count, check) {
     await unfold();
     for (const [what, choice] of Object.entries(choices)) await putBack(what, k, choice);
   }
+  const inStrip = 'another color in the strip';
+  const cards = () =>
+    page.locator('nav li img').evaluateAll((all) => all.map(({ src }) => src).join());
+  const drawn = await cards();
+  await press(button('Blue'));
+  if ((await cards()) !== drawn) shown.add(inStrip);
+  await asDrawn(0)();
+  if ((await cards()) !== drawn) unlike.push('the strip');
   check('what is put back is as it was', ...listed(unlike));
-  return Object.keys(choices).filter((what) => !shown.has(what));
+  return [...Object.keys(choices), inStrip].filter((what) => !shown.has(what));
 }
 
 /** The pictures and the words that the file has for who runs no scripts. */

@@ -4,8 +4,10 @@
  *
  * They are a page of their own and not a part of the app's, so they are bundled
  * by themselves, as the service worker is. They come to the app as text, in a
- * chunk that is loaded with the export.
+ * chunk that is loaded with the export, and with the script's hash, by which the
+ * file says that it runs no other.
  */
+import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { build, type Plugin } from 'vite';
 import { generateScopedName } from '../scripts/cssModuleNames.mjs';
@@ -23,13 +25,15 @@ export function diagramPage(entry: string): Plugin {
     resolveId: (id) => (id === ID ? RESOLVED : null),
     async load(id) {
       if (id !== RESOLVED) return null;
-      const { script, style, modules } = await bundlePage(entry);
+      const { modules, ...page } = await bundlePage(entry);
       for (const file of modules) {
         if (file.includes('/node_modules/')) continue;
         bundled.add(file);
         this.addWatchFile(file);
       }
-      return `export const script = ${JSON.stringify(script)};\nexport const style = ${JSON.stringify(style)};\n`;
+      return Object.entries(page)
+        .map(([name, text]) => `export const ${name} = ${JSON.stringify(text)};\n`)
+        .join('');
     },
     configureServer({ watcher, moduleGraph }) {
       // None of them is a module of the app's, so that a change to one reloads nothing by itself.
@@ -40,6 +44,9 @@ export function diagramPage(entry: string): Plugin {
     },
   };
 }
+
+/** Code that does not end the element it is in: the same to the script, in its strings and its patterns. */
+export const insideScript = (code: string) => code.replace(/<(?=\/script|!--)/gi, '\\x3c');
 
 /** `modules` are the files that are in it, those of packages too. */
 export async function bundlePage(entry: string) {
@@ -63,8 +70,10 @@ export async function bundlePage(entry: string) {
       `The diagram page has to be one script and one stylesheet, and came out as ${built.output.map(({ fileName }) => fileName).join(', ')}`
     );
   }
+  const script = insideScript(chunks[0]!.code);
   return {
-    script: chunks[0]!.code,
+    script,
+    scriptHash: `sha256-${createHash('sha256').update(script).digest('base64')}`,
     style: String(styles[0]!.source),
     modules: chunks[0]!.moduleIds.map((file) => file.split('?')[0]!).filter(isAbsolute),
   };

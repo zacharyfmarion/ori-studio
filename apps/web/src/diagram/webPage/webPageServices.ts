@@ -14,7 +14,9 @@ import type { SolveSpread } from './recordLayers';
 
 /** What runs in the page, as its own build wrote it (`vite/diagramPage.ts`). */
 export interface WebPageCode {
+  /** As it can stand in an element of a page, and the hash that says it is that one. */
   script: string;
+  scriptHash: string;
   /** Where the script can also be had, for as long as the app is open. */
   scriptUrl: string;
   style: string;
@@ -33,9 +35,9 @@ export interface WebPageServices {
 }
 
 const code = lazyModule<WebPageCode>(async () => {
-  const { script, style } = await import('virtual:diagram-page');
+  const { script, scriptHash, style } = await import('virtual:diagram-page');
   const scriptUrl = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
-  return { script, scriptUrl, style };
+  return { script, scriptHash, scriptUrl, style };
 });
 
 export function webPageServices(t: TFunction): WebPageServices {

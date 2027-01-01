@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { bundlePage } from './diagramPage';
+import { bundlePage, insideScript } from './diagramPage';
 
 /** In characters, which are bytes for nearly all of it. It is in every file that is exported. */
 const MOST = { script: 230_000, style: 30_000 };
@@ -25,6 +25,14 @@ describe('the page that goes into every exported file', () => {
   it('runs as it is, anywhere', () => {
     expect(page.script).not.toMatch(/\bprocess\.env\b|\bimport\.meta\b|\bimport\(/);
     expect(page.style).not.toMatch(/@import|url\(/);
+    expect(page.script).not.toMatch(/<\/script|<!--/i);
+  });
+
+  it('is whole in an element of a file, whatever it has in its strings', () => {
+    const code = insideScript('const a = "</script>", b = "<!--", c = /<\\/SCRIPT/;');
+    expect(code).toBe('const a = "\\x3c/script>", b = "\\x3c!--", c = /<\\/SCRIPT/;');
+    const run = new Function(`${code}; return [a, b, c.test('</SCRIPT')];`);
+    expect(run()).toEqual(['</script>', '<!--', true]);
   });
 
   it('is no larger than it has to be', () => {
