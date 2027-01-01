@@ -108,8 +108,8 @@ that is held goes through the steps and stops at the last one. What a pointer wa
 no keys: once a slider has been dragged, the arrows are for the steps again.
 
 **Browsers.** Safari 15.4, Chrome and Edge 105, Firefox 110, and later ones: whoever folds
-may have an older phone than the author. Those versions were not at hand to try. What the
-oldest do not know (`inert`, container queries) the page does without.
+may have an older phone than the author. Of the older ones only Safari 17.2 was at hand to
+try. What the oldest do not know (`inert`, container queries) the page does without.
 
 ### One file, with everything in it
 
@@ -335,8 +335,10 @@ the file's name and size, and Export.
   differs no more than two exports of one build do.
 - Turning the largest model holds the display's full rate with the processor slowed six
   times; that model then takes 2.7 s to open. The graphics chip was not slowed.
-- On the iPhone simulator, in Safari: the cover, steps, links, the drawer, its slider
-  and kinds, turning, zooming with two fingers, Play and Reset view work by touch.
+- On the iPhone simulator, by touch in Safari: the prototype with iOS 26.2 (the cover, steps,
+  links, the drawer, its slider and kinds, turning, zooming with two fingers, Play, Reset
+  view), and the page as it is now with iOS 17.2 (the strip, the fold's slider, Next, the
+  drawer and its layers, turning, zooming, the crease pattern's tile, the phone on its side).
 - One case of 50 fails: a fold line along a crease whose two halves are spread out of
   line cannot follow both. Accepted.
 
