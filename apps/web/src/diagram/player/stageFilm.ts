@@ -67,22 +67,19 @@ export interface StageState extends ReaderLayers {
   covered: number;
 }
 
-/** A mark of a step, by its place in the step's drawing, and where the plane it lies in is seen from. */
-export interface StageMark {
-  step: number;
-  mark: number;
-  shot: FoldVideoShot;
-}
-
 /** One of the pictures that what is on the stage is made up of (`FoldVideoLayer`), from where the reader sees it. */
 export interface StageLayer extends Pick<FoldVideoLayer, 'share' | 'paper' | 'window'> {
-  /** A step as its author drew its paper, in place of the paper itself. */
-  picture: { step: number; shot: FoldVideoShot } | null;
-  marks: readonly StageMark[];
+  /** The step it is of. */
+  step: number;
+  /** Where the step's own picture of its paper is seen from; null where the paper itself shows, or nothing. */
+  picture: FoldVideoShot | null;
+  /** Where each of the step's marks is seen from, in the order of its drawing; none where they do not show. */
+  marks: readonly FoldVideoShot[];
 }
 
 /** One of the film's layers, as the reader has it before they turn it. */
 interface OpenLayer extends FoldVideoLayer {
+  step: number;
   /** How much smaller it is drawn for all of it to stay on the stage. */
   room: number;
   /** Where its marks go; null where they are as they were drawn. */
@@ -159,7 +156,8 @@ export class StageFilm {
     // What a close-up cuts off comes back as it is turned, and the flat picture goes.
     const whole = own.map((layer) => ({ ...layer, window: null }));
     const over = turned < 1 && drawn?.layers.length === 1 ? drawn.layers[0]! : null;
-    return see(over ? [...whole, { ...over, share: 1 - turned, room: 1, shifts: null }] : whole);
+    const overAll = over && { ...over, step, share: 1 - turned, room: 1, shifts: null };
+    return see(overAll ? [...whole, overAll] : whole);
   }
 
   /** How the layers are that the reader sees, or those of the end that a fold is nearer to; null where nothing is known of them. */
@@ -333,7 +331,7 @@ export class StageFilm {
   ): OpenLayer {
     const { step } = moment;
     const { paper, drawing, window } = layer;
-    const asDrawn = { ...layer, room: 1, shifts: null };
+    const asDrawn = { ...layer, step, room: 1, shifts: null };
     if (!paper) return asDrawn;
     /** What its marks are over, where that is this paper and not its author's picture of it. */
     const plane = drawing?.marks && !drawing.paper ? drawing.shot : null;
@@ -363,28 +361,24 @@ export class StageFilm {
     }
     const lies = liesIn(plane, shown.shot);
     const shifts = this.marks.shiftsOn(step, shown.paper, lies, authors);
-    return { ...layer, paper: under(shown, shifts), room, shifts };
+    return { ...asDrawn, paper: under(shown, shifts), room, shifts };
   }
 
   /** From where the reader sees it. */
   private seenLayer(
-    { share, paper, drawing, window, room, shifts }: OpenLayer,
+    { step, share, paper, drawing, window, room, shifts }: OpenLayer,
     { view, covered }: StageState
   ): StageLayer {
     const eye = { ...view, zoom: view.zoom * room, x: view.x - covered / 2 };
     const shot = drawing && seenFrom(drawing.shot, eye);
-    const step = drawing ? this.places.indexOf(drawing.drawing) : -1;
     const marks = drawing?.marks ? this.steps[step]!.drawing!.marks : [];
     return {
+      step,
       share,
       paper: paper && { ...paper, shot: seenFrom(paper.shot, eye) },
-      picture: drawing?.paper ? { step, shot: shot! } : null,
+      picture: drawing?.paper ? shot : null,
       window: window && { ...window, shot: seenFrom(window.shot, eye) },
-      marks: marks.map((_, mark) => ({
-        step,
-        mark,
-        shot: shifts ? shotShifted(shot!, shifts[mark]!) : shot!,
-      })),
+      marks: marks.map((_, mark) => (shifts ? shotShifted(shot!, shifts[mark]!) : shot!)),
     };
   }
 }

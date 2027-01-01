@@ -25,8 +25,9 @@ export class PlayerClock {
   private tracks = 0;
   private asked = 0;
   private last: number | null = null;
+  private stale = false;
 
-  /** `onFrame` is called once in each frame that was asked for, after everything under way has moved on. */
+  /** `onFrame` is called once in a frame that is to be drawn, after everything under way has moved on. */
   constructor(private readonly onFrame: () => void) {}
 
   track(): ClockTrack {
@@ -53,15 +54,16 @@ export class PlayerClock {
             },
             end: () => done(false),
           });
-          this.ask();
+          this.goOn();
         });
       },
     };
   }
 
-  /** Has the next frame drawn. */
+  /** Has the next frame drawn, or the one that is under way. */
   ask(): void {
-    if (this.asked === 0) this.asked = requestAnimationFrame(this.frame);
+    this.stale = true;
+    this.goOn();
   }
 
   dispose(): void {
@@ -70,16 +72,22 @@ export class PlayerClock {
     this.runs.clear();
   }
 
+  private goOn(): void {
+    if (this.asked === 0) this.asked = requestAnimationFrame(this.frame);
+  }
+
   private readonly frame = (now: number): void => {
     this.asked = 0;
     // The first frame of what was at rest is its start, however long ago the last one was.
     const since = this.last === null ? 0 : Math.min(MOST_MS, now - this.last);
     try {
       for (const { tick } of [...this.runs.values()]) tick(since);
-      this.onFrame();
+      const { stale } = this;
+      this.stale = false;
+      if (stale) this.onFrame();
     } finally {
       this.last = this.runs.size > 0 ? now : null;
-      if (this.runs.size > 0) this.ask();
+      if (this.runs.size > 0) this.goOn();
     }
   };
 }

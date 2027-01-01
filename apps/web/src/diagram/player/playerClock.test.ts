@@ -19,6 +19,18 @@ describe('a player’s clock', () => {
     expect(frames.isAsked).toBe(false);
   });
 
+  it('draws nothing for what only takes time', async () => {
+    const onFrame = vi.fn();
+    const clock = new PlayerClock(onFrame);
+    let isMoving = false;
+    void clock.track().run(1000, () => isMoving && clock.ask());
+    await frames.pass(160);
+    expect(onFrame).not.toHaveBeenCalled();
+    isMoving = true;
+    await frames.pass(160);
+    expect(onFrame).toHaveBeenCalledTimes(10);
+  });
+
   it('tells how much of a time has passed, and when it is over', async () => {
     const clock = new PlayerClock(() => undefined);
     const shares: number[] = [];

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { foldVideoGl, type FoldVideoGl } from '../../fold/video/foldVideoGl.testSupport';
+import { FoldPaperTooDeepError, FoldVideoPainter } from '../../fold/video/foldVideoPainter';
 import { DiagramPlayer } from './diagramPlayer';
 import { framesByHand, type HandFrames } from './handFrames.testSupport';
 import { picturesByHand, type HandPictures } from './handPictures.testSupport';
 import type { RecordedDiagram } from './recordedDiagram';
-import { recordedStrip, STRIP } from './recordedDiagram.testSupport';
+import { drawingOf, lineAt, recordedStrip, STRIP } from './recordedDiagram.testSupport';
 
 const SIZE = { width: 600, height: 400 };
 
@@ -33,13 +34,15 @@ interface Opened {
 }
 
 async function open({ isStill = false, hasGl = true, diagram = recordedStrip() }: Opened = {}) {
-  const listeners = new Map<string, () => void>();
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+  const listenersOf = (kind: string) =>
+    listeners.get(kind) ?? listeners.set(kind, new Set()).get(kind)!;
   const canvas = {
     width: 0,
     height: 0,
     getContext: () => (hasGl ? gl.gl : null),
-    addEventListener: (kind: string, listener: () => void) => listeners.set(kind, listener),
-    removeEventListener: (kind: string) => listeners.delete(kind),
+    addEventListener: (kind: string, listener: () => void) => listenersOf(kind).add(listener),
+    removeEventListener: (kind: string, listener: () => void) => listenersOf(kind).delete(listener),
   } as unknown as HTMLCanvasElement;
   const onChange = vi.fn();
   const player = new DiagramPlayer(canvas, diagram, {
@@ -52,7 +55,10 @@ async function open({ isStill = false, hasGl = true, diagram = recordedStrip() }
   player.showAt(0, 0);
   await pictures.settle();
   await frames.pass(32);
-  return { player, onChange, canvas, listeners };
+  const tell = (kind: string) => {
+    for (const listener of [...listenersOf(kind)]) listener({ preventDefault: () => undefined });
+  };
+  return { player, onChange, canvas, listenersOf, tell };
 }
 
 /** Where the last paper that was drawn has the sheet's first corner, in the canvas's pixels from its top left. */
@@ -62,6 +68,13 @@ function cornerDrawn(): readonly [number, number] {
     (name) => uniforms.get(name) as number[]
   ) as [number[], [number], [number, number]];
   return [SIZE.width / 2 + right - scale * center[0]!, SIZE.height / 2 + down + scale * center[1]!];
+}
+
+/** How much has been made for the graphics card since then, and how much of it is still there. */
+function texturesFromNow() {
+  const [made, gone] = [vi.spyOn(gl.gl, 'createTexture'), vi.spyOn(gl.gl, 'deleteTexture')];
+  const count = ({ mock }: { mock: { calls: readonly unknown[] } }) => mock.calls.length;
+  return { made: () => count(made), held: () => count(made) - count(gone) };
 }
 
 describe('going from step to step', () => {
@@ -108,6 +121,27 @@ describe('going from step to step', () => {
     const { player } = await open();
     void player.goTo(STRIP.jumps);
     expect([player.step, player.folded]).toEqual([STRIP.jumps, 0]);
+  });
+
+  it('has the pictures of the one it comes from until that is gone', async () => {
+    const { player } = await open();
+    player.showAt(STRIP.stands, 0);
+    await pictures.settle();
+    const { closed } = pictures;
+    void player.goTo(STRIP.picture);
+    await frames.pass(96);
+    expect(pictures.closed).toBe(closed);
+    await frames.pass(400);
+    expect(pictures.closed).toBeGreaterThan(closed);
+  });
+
+  it('is as its author shows it where it is shown at once, though it was being turned', async () => {
+    const { player } = await open();
+    player.turnOver();
+    await frames.pass(96);
+    player.showAt(STRIP.stands, 0);
+    await frames.pass(800);
+    expect(player.isAuthorsView).toBe(true);
   });
 
   it('stays at either end', async () => {
@@ -169,6 +203,17 @@ describe('folding a step', () => {
     expect(folded).toBeGreaterThan(0);
     await frames.pass(900);
     expect([player.folded, player.isPlaying]).toEqual([folded, false]);
+  });
+
+  it('draws nothing while it waits to fold it again', async () => {
+    const { player, onChange } = await open();
+    player.setRepeating(true);
+    await frames.pass(1900);
+    expect(player.folded).toBe(1);
+    onChange.mockClear();
+    await frames.pass(800);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(player.isPlaying).toBe(true);
   });
 
   it('plays over and over while it is asked to', async () => {
@@ -281,6 +326,27 @@ describe('opening the layers', () => {
     expect(player.layers!.apart).toBeLessThan(0.8);
   });
 
+  it('holds no more of the paper for every way its layers have been', async () => {
+    const strip = recordedStrip();
+    // Along the start of the strip, whose own edge is cut out of the paper for it.
+    const mark = { ...lineAt(0, null), line: [0, 0, 0, 1] as const };
+    const steps = strip.steps.map((step, k) =>
+      k === STRIP.stands ? { ...step, drawing: drawingOf([mark], { left: -1, right: 0 }) } : step
+    );
+    const { player, listenersOf } = await open({ diagram: { ...strip, steps } });
+    player.showAt(STRIP.stands, 0);
+    const textures = texturesFromNow();
+    const openTo = async (apart: number) => {
+      const before = textures.made();
+      player.setApart(apart);
+      await frames.pass(16);
+      expect(textures.made()).toBeGreaterThan(before);
+      return [textures.held(), listenersOf('webglcontextlost').size];
+    };
+    const first = await openTo(0.1);
+    for (let k = 2; k < 10; k += 1) expect(await openTo(k / 10)).toEqual(first);
+  });
+
   it('has them no further apart than a reader can take them, whatever the picture has', async () => {
     const diagram = recordedStrip();
     const stands = diagram.steps[STRIP.stands]!;
@@ -330,14 +396,64 @@ describe('the canvas', () => {
     expect(player.step).toBe(STRIP.turns);
   });
 
-  it('draws again once it has the canvas back that was taken from it', async () => {
-    const { player, listeners } = await open();
-    const lost = vi.spyOn(gl.gl, 'isContextLost').mockReturnValue(true);
+  /** The painter as it is, but for what it does with the paper that the strip's end is folded over with. */
+  function failOn(diagram: RecordedDiagram, error: Error) {
+    const { draw } = FoldVideoPainter.prototype;
+    const fold = diagram.steps[STRIP.folds]!.read.legs[0]!.paper;
+    vi.spyOn(FoldVideoPainter.prototype, 'draw').mockImplementation(function (
+      this: FoldVideoPainter,
+      paper,
+      ...how
+    ) {
+      if (paper === fold) throw error;
+      draw.call(this, paper, ...how);
+    });
+  }
+
+  it('leaves a step that is too deep to draw to its picture, and no other', async () => {
+    const diagram = recordedStrip();
+    const { player } = await open({ diagram });
+    failOn(diagram, new FoldPaperTooDeepError());
     player.setFolded(0.5);
     await frames.pass(16);
     expect(player.isDrawn).toBe(false);
+    void player.goTo(STRIP.picture);
+    await frames.pass(64);
+    expect([player.step, player.isDrawn]).toEqual([STRIP.picture, true]);
+    await frames.pass(400);
+    expect(player.isDrawn).toBe(true);
+  });
+
+  it('draws a step alone where the one it comes from turns out not to be drawn', async () => {
+    const diagram = recordedStrip();
+    const { player } = await open({ diagram });
+    player.setFolded(0.5);
+    await frames.pass(16);
+    failOn(diagram, new FoldPaperTooDeepError());
+    void player.goTo(STRIP.picture);
+    await frames.pass(64);
+    expect([player.step, player.isDrawn]).toEqual([STRIP.picture, true]);
+  });
+
+  it('tells of a step that it fails to draw in any other way, for its picture to show', async () => {
+    const diagram = recordedStrip();
+    const { player, onChange } = await open({ diagram });
+    failOn(diagram, new Error('Broken'));
+    onChange.mockClear();
+    player.setFolded(0.5);
+    await expect(frames.pass(16)).rejects.toThrow('Broken');
+    expect(player.isDrawn).toBe(false);
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('draws again once it has the canvas back that was taken from it', async () => {
+    const { player, tell } = await open();
+    const lost = vi.spyOn(gl.gl, 'isContextLost').mockReturnValue(true);
+    tell('webglcontextlost');
+    await frames.pass(16);
+    expect(player.isDrawn).toBe(false);
     lost.mockReturnValue(false);
-    listeners.get('webglcontextrestored')!();
+    tell('webglcontextrestored');
     await frames.pass(16);
     expect(player.isDrawn).toBe(true);
   });

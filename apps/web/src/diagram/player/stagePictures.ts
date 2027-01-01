@@ -76,6 +76,8 @@ export class StagePictures {
   want(steps: ReadonlySet<number>, paint: PaperPaint): void {
     this.wanted = { steps, paint };
     for (const step of this.made.keys()) if (!steps.has(step)) this.letGo(step);
+    // It may only have been short of memory: they are tried again once the step is near again.
+    for (const step of this.broken) if (!steps.has(step)) this.broken.delete(step);
     for (const step of steps) void this.make(step);
   }
 

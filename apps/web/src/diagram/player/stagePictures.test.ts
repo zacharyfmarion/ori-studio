@@ -104,5 +104,10 @@ describe('the pictures of a step', () => {
     pictures.want(new Set([0]), BLUE);
     await hand.settle();
     expect(hand.opened).toHaveLength(2);
+    // It may have been short of memory: the step is given another chance as it comes by again.
+    pictures.want(new Set([2]), BLUE);
+    pictures.want(new Set([0]), BLUE);
+    await hand.settle();
+    expect(hand.opened.length).toBeGreaterThan(2);
   });
 });

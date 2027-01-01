@@ -13,6 +13,7 @@ interface FakeGl {
   createBuffer: () => object;
   bindBuffer: () => void;
   bufferData: () => void;
+  deleteBuffer: () => void;
 }
 
 /** A canvas whose getContext yields a minimally viable fake WebGL2 context. */
@@ -26,6 +27,7 @@ function fakeCanvas(options: { lost?: boolean } = {}) {
     createBuffer: () => ({}),
     bindBuffer: () => {},
     bufferData: () => {},
+    deleteBuffer: () => {},
   };
   const canvas = {
     getContext: () => gl,
@@ -39,6 +41,7 @@ function fakeCanvas(options: { lost?: boolean } = {}) {
   };
   return {
     canvas: canvas as unknown as HTMLCanvasElement,
+    listenerCount: () => [...listeners.values()].reduce((sum, { size }) => sum + size, 0),
     /** Dispatch a loss event of the given name, as the browser would. */
     fire(type: string) {
       const prevented = { value: false };
@@ -115,6 +118,18 @@ describe('GlCore context loss', () => {
     harness.fire('webglcontextlost');
 
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  // One canvas has a core for each mesh that is drawn on it, one after another.
+  it('leaves nothing on the canvas once it is disposed', () => {
+    const harness = fakeCanvas();
+    const before = harness.listenerCount();
+    const core = GlCore.create(harness.canvas);
+    expect(harness.listenerCount()).toBeGreaterThan(before);
+
+    core!.dispose();
+
+    expect(harness.listenerCount()).toBe(before);
   });
 
   it('throws on the first GL touch after loss instead of no-opping', () => {

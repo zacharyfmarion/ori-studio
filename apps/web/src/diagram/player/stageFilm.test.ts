@@ -40,7 +40,7 @@ const leftOf = ({ paper }: StageLayer) => boxOf(paper!.shot, paper!.paper.places
 describe('a step as its author has it', () => {
   it('is their own picture of it, and its marks', () => {
     const layer = only(shownBy(drawnStrip())());
-    expect(layer.picture?.step).toBe(STRIP.folds);
+    expect(layer).toMatchObject({ step: STRIP.folds, picture: expect.anything() });
     expect(layer.paper).toBeNull();
     expect(layer.marks).toHaveLength(1);
   });
@@ -85,7 +85,7 @@ describe('a step that is turned by hand', () => {
   it('stays its picture where there is no paper to turn', () => {
     const at = shownBy(recordedStrip());
     const layer = only(at({ step: STRIP.picture, view: TURNED }));
-    expect(layer.picture?.step).toBe(STRIP.picture);
+    expect(layer).toMatchObject({ step: STRIP.picture, picture: expect.anything() });
   });
 
   it('has layers that lie over each other apart in depth', () => {
@@ -106,7 +106,7 @@ describe('layers that a reader opens', () => {
     const diagram = recordedStrip();
     const at = shownBy(diagram);
     const state = { step: STRIP.stands, view: TURNED };
-    const shotOfMark = (apart: number) => only(at({ ...state, way, apart })).marks[0]!.shot;
+    const shotOfMark = (apart: number) => only(at({ ...state, way, apart })).marks[0]!;
     // It is drawn on the strip's end, which from behind is the deep one of its two layers.
     expect(shotOfMark(0.8).centre).not.toEqual(shotOfMark(0).centre);
   });
@@ -153,7 +153,8 @@ describe('the way from one step to another', () => {
     const at = shownBy(recordedStrip());
     const pass = { kind: 'fades', from: STRIP.folds, folded: 0.6 } as const;
     const [came, went] = at({ step: STRIP.picture, pass: { ...pass, share: 0.25 } });
-    expect(came!.picture?.step).toBe(STRIP.picture);
+    expect(came).toMatchObject({ step: STRIP.picture, picture: expect.anything() });
+    expect(went!.step).toBe(STRIP.folds);
     expect(went!.paper!.progress).toBeGreaterThan(0);
     expect(went!.share).toBeGreaterThan(0.5);
   });
@@ -172,7 +173,7 @@ describe('a stage that something lies over the right of', () => {
   /** Where the sheet's own rectangle is, by each of the shots there are of it. */
   const sheetsIn = (layers: readonly StageLayer[]) =>
     layers.flatMap(({ paper, picture }) =>
-      [paper?.shot, picture?.shot].flatMap((shot) => (shot ? boxOf(shot, [0, 0, 0, 1, 1, 0]) : []))
+      [paper?.shot, picture].flatMap((shot) => (shot ? boxOf(shot, [0, 0, 0, 1, 1, 0]) : []))
     );
 
   it('has the model beside that, in the middle of what is left', () => {

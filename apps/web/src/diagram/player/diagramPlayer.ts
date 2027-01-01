@@ -27,7 +27,7 @@ import {
   type PlayerView,
 } from './playerView';
 import type { PlanePoint, RecordedDiagram, RecordedStep } from './recordedDiagram';
-import { isTouched, StageFilm, type StageState } from './stageFilm';
+import { isTouched, StageFilm, type StagePass, type StageState } from './stageFilm';
 import { StagePictures } from './stagePictures';
 import { LEAD_MS, TAIL_MS, type StepMotion, type StepTimeline } from './stepTimeline';
 
@@ -227,6 +227,7 @@ export class DiagramPlayer {
   /** At once, with nothing in between. */
   showAt(step: number, folded: number): void {
     this.stop();
+    this.turning.stop();
     this.set({ view: AUTHORS_VIEW });
     this.arrive(step, folded);
   }
@@ -261,9 +262,9 @@ export class DiagramPlayer {
     const { step: from, folded } = this.state;
     this.turning.stop();
     this.set({ view: AUTHORS_VIEW });
+    if (!this.options.isStill()) return this.passWith(FAR_FADE_MS, to, 0, fadesFrom(from, folded));
     this.arrive(to, 0);
-    if (this.options.isStill()) return true;
-    return this.fadeFrom(from, folded, FAR_FADE_MS);
+    return true;
   }
 
   private async passTo(to: number): Promise<boolean> {
@@ -280,53 +281,43 @@ export class DiagramPlayer {
       const left = 1 - this.folded;
       if (!(await this.fold(1, FINISH_MS.least + FINISH_MS.whole * left, settle))) return false;
     }
-    const wasFolded = this.folded;
     const { motion } = this.film.timelines[to]!;
-    this.arrive(to, !ahead && motion === 'moves' ? 1 : 0);
+    const folded = !ahead && motion === 'moves' ? 1 : 0;
     const joins =
       !this.diagram.steps[late]!.apart && [early, late].every((k) => this.film.canTurn(k));
+    const passAt = joins ? joinsAt(early, ahead) : fadesFrom(from, this.folded);
     const turnsHome = (share: number) => !folds && settle(share);
-    const passed = joins
-      ? await this.joinAt(early, ahead, turnsHome)
-      : await this.fadeFrom(from, wasFolded, FADE_MS, turnsHome);
-    if (!passed) return false;
+    if (!(await this.passWith(joins ? JOIN_MS : FADE_MS, to, folded, passAt, turnsHome)))
+      return false;
     this.set({ view: AUTHORS_VIEW });
     return ahead || motion !== 'moves' || this.fold(0, UNFOLD_MS);
   }
 
-  private async joinAt(
-    early: number,
-    ahead: boolean,
-    each: (share: number) => void
-  ): Promise<boolean> {
-    const passAt = (share: number) =>
-      this.set({ pass: { kind: 'joins', early, share: ahead ? share : 1 - share } });
-    passAt(0);
-    const done = await this.folding.run(JOIN_MS, (share) => {
-      passAt(share);
-      each(share);
-    });
-    if (done) this.set({ pass: null });
-    return done;
-  }
-
-  private async fadeFrom(
-    from: number,
-    folded: number,
+  /** The step comes up, and what was there goes. */
+  private async passWith(
     ms: number,
+    step: number,
+    folded: number,
+    passAt: (share: number) => StagePass,
     each: (share: number) => void = () => undefined
   ): Promise<boolean> {
-    this.set({ pass: { kind: 'fades', from, folded, share: 0 } });
+    this.arrive(step, folded, passAt(0));
     const done = await this.folding.run(ms, (share) => {
-      this.set({ pass: { kind: 'fades', from, folded, share } });
+      this.set({ pass: passAt(share) });
       each(share);
     });
-    if (done) this.set({ pass: null });
+    if (done) this.endPass();
     return done;
   }
 
-  private arrive(step: number, folded: number): void {
-    this.set({ step, folded, pass: null });
+  private endPass(): void {
+    if (!this.state.pass) return;
+    this.set({ pass: null });
+    this.keepNear();
+  }
+
+  private arrive(step: number, folded: number, pass: StagePass | null = null): void {
+    this.set({ step, folded, pass });
     this.keepNear();
     this.options.onChange();
   }
@@ -442,7 +433,7 @@ export class DiagramPlayer {
     this.settling = false;
     this.heading = null;
     this.folding.stop();
-    if (this.state.pass) this.set({ pass: null });
+    this.endPass();
   }
 
   // -------------------------------------------------------------------------
@@ -549,17 +540,30 @@ export class DiagramPlayer {
   }
 
   private keepNear(): void {
-    const { step, style } = this.state;
+    const { step, pass, style } = this.state;
     const last = this.diagram.steps.length - 1;
+    const going = pass?.kind === 'fades' ? pass.from : step;
     // The last is the model itself, which a page shows before the first.
-    const near = [step - 1, step, step + 1, last].filter((k) => k >= 0 && k <= last);
+    const near = [step - 1, step, step + 1, going, last].filter((k) => k >= 0 && k <= last);
     const steps = new Set(near);
     this.pictures.want(steps, { side: this.side, color: style.paper[this.side] });
     this.stage.keep(steps);
   }
 
   private readonly drawFrame = (): void => {
-    this.drawn = this.stage.draw(this.state);
-    this.options.onChange();
+    this.drawn = false;
+    try {
+      this.drawn = this.stage.draw(this.state);
+    } finally {
+      this.options.onChange();
+    }
   };
 }
+
+const joinsAt =
+  (early: number, ahead: boolean) =>
+  (share: number): StagePass => ({ kind: 'joins', early, share: ahead ? share : 1 - share });
+
+const fadesFrom =
+  (from: number, folded: number) =>
+  (share: number): StagePass => ({ kind: 'fades', from, folded, share });

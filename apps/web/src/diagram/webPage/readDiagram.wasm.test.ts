@@ -398,10 +398,10 @@ describe.skipIf(!hasFoldEngine || !existsSync(SOLVER))('a diagram read for a pag
           yes
         );
         const [picture, ...others] = layer!.marks;
-        for (const [m, { shot }] of others.entries()) {
+        for (const [m, shot] of others.entries()) {
           const goal = fromPicture(move.point(points[m]!), next);
-          const off = apartBy(seenAt(shot, marks[m]!.points[0]!), seenAt(picture!.shot, goal));
-          expect(off / picture!.shot.scale, `step ${k + 1}, ${points[m]}`).toBeLessThan(2e-3);
+          const off = apartBy(seenAt(shot, marks[m]!.points[0]!), seenAt(picture!, goal));
+          expect(off / picture!.scale, `step ${k + 1}, ${points[m]}`).toBeLessThan(2e-3);
           compared += 1;
         }
       }
