@@ -2,22 +2,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordedStrip } from '../player/recordedDiagram.testSupport';
 import { browserOf, pageDataOf, picturesOf } from './page/diagramPage.testSupport';
-import { packPage, unpackPage } from './page/pagePack';
+import { unpackPage } from './page/pagePack';
 import { previewAsked } from './page/pagePreview';
-import { webPageFile, webPagePreview, type WebPage } from './webPageFile';
+import { fileHead, pageBody, previewHead, type WebPage } from './webPageFile';
 
 const HOSTILE = '</script><script>alert("&1")</script><!-- \u0000';
 
 const pageOf = (page: Partial<WebPage> = {}): WebPage => {
   const data = page.data ?? pageDataOf();
   return {
-    ...{ data, packed: packPage(data), cards: picturesOf(data) },
+    ...{ data, cards: picturesOf(data) },
     ...{ lang: 'en', plainNote: 'These are the pictures only.', style: 'p { color: red }' },
     ...page,
   };
 };
 const CODE = { script: 'run()', scriptHash: 'sha256-abc=' };
-const fileOf = (page: Partial<WebPage> = {}) => webPageFile(pageOf(page), CODE);
+const fileOf = (own: Partial<WebPage> = {}) => {
+  const page = pageOf(own);
+  return fileHead(page, CODE) + pageBody(page);
+};
 const parsed = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 
 describe('a diagram’s web page as a file', () => {
@@ -42,7 +45,10 @@ describe('a diagram’s web page as a file', () => {
     expect(steps.map((step) => step.hasAttribute('data-turn'))).toEqual([
       ...[false, true, false, false, false],
     ]);
-    expect(steps.every((step) => step.querySelector('img')!.src.startsWith('data:'))).toBe(true);
+    const pictures = steps.map((step) => step.querySelector('img')!);
+    expect(pictures.every(({ src }) => src.startsWith('data:'))).toBe(true);
+    // A browser opens them as it hides them otherwise, all before anything is to be seen.
+    expect(pictures.every((one) => one.getAttribute('loading') === 'lazy')).toBe(true);
   });
 
   it('has no picture where a step has none, and no numbers where they are hidden', () => {
@@ -86,7 +92,8 @@ describe('a diagram’s web page as a file', () => {
 
   it('is shown in the app with its script at an address, and opens where it is asked to', () => {
     const preview = { place: 3, hasPattern: true };
-    const page = parsed(webPagePreview(pageOf(), 'blob:http://localhost/1', preview));
+    const head = previewHead(pageOf(), 'blob:http://localhost/1', preview);
+    const page = parsed(head + pageBody(pageOf()));
     const script = page.querySelector('head script')!;
     expect([script.getAttribute('src'), script.textContent]).toEqual([
       ...['blob:http://localhost/1', ''],
@@ -143,6 +150,7 @@ describe('the file as it is opened', () => {
     window.removeEventListener('error', failed);
     expect(failed).toHaveBeenCalledOnce();
     expect(document.querySelectorAll('article li')).toHaveLength(5);
+    expect(document.querySelectorAll('article img[src^="data:"]')).toHaveLength(5);
     const { documentElement: root } = document;
     expect([root.hasAttribute('data-diagram-page'), root.className]).toEqual([false, '']);
   });

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FoldVideoFilm } from '../../fold/video/foldVideoFilm';
 import { legOf } from '../../fold/video/foldVideoPaper.fixtures';
 import { DEFAULT_DOCUMENT_PAPER_STYLE } from '../../lib/paper/documentPaperStyle';
-import { face, line, SQUARE } from '../../lib/paper/paperScene.fixtures';
+import { face, line, sceneOf, SQUARE } from '../../lib/paper/paperScene.fixtures';
 import { annotation, NO_ASSETS, sceneStep, uploadStep } from '../annotate/pictureSnap.fixtures';
 import {
   createTurn,
@@ -12,6 +12,7 @@ import {
   type DiagramSvgAsset,
 } from '../document/diagramDocument';
 import { withPaperColor } from '../player/paperFills';
+import { patternScene } from '../player/recordedPatterns';
 import { NO_SPREAD } from '../player/recordedDiagram.testSupport';
 import { diagramVideoDrawing } from '../video/diagramVideoDrawing';
 import { diagramVideoPose, diagramVideoTurnPose } from '../video/diagramVideoPose';
@@ -104,6 +105,18 @@ describe('a diagram drawn for a page', () => {
     ]);
     expect(valley!.line).toEqual([left, across, middle, across]);
     expect(label!.line).toBeNull();
+  });
+
+  it('has the crease patterns of its steps apart from them', async () => {
+    const pattern = sceneOf([face([SQUARE]), line('valley', [0, 50], [100, 50])]);
+    const reading = readingOf([CREASED, CREASED]);
+    const [first, second] = reading.steps as [StepReading, StepReading];
+    const steps = [first, { ...second, read: { ...second.read, pattern } }];
+    const { diagram } = await recordingOf({ ...reading, steps });
+    expect(diagram.steps.some(({ read }) => 'pattern' in read)).toBe(false);
+    expect(diagram.patterns!.steps.map((step) => step !== null)).toEqual([false, true]);
+    expect(patternScene(diagram.patterns!, 1)).toEqual(pattern);
+    expect((await recordingOf(reading)).diagram.patterns).toBeNull();
   });
 
   it('says what each mark is on, where the layers under it are known', async () => {

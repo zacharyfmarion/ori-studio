@@ -6,6 +6,7 @@
 import type { Hex } from '../../../lib/paper/paperStyle';
 import { onDensityChange } from '../../../lib/screenDensity';
 import { DiagramPlayer } from '../../player/diagramPlayer';
+import { patternScene } from '../../player/recordedPatterns';
 import { coloredSide } from '../../player/paperFills';
 import { cover } from './cover';
 import styles from './diagramPage.module.css';
@@ -124,9 +125,8 @@ export class DiagramPage {
       hasTurned: memory.hasTurned(),
       onTurn: () => memory.turned(),
     });
-    const hasPatterns = diagram.steps.some(({ read }) => read.pattern);
     const pattern = patternView(words);
-    const toggle = hasPatterns
+    const toggle = diagram.patterns
       ? switchRow(words.pattern, () => this.showPattern(!this.hasPattern))
       : null;
     const animations = switchRow(words.animations, () => {
@@ -270,7 +270,7 @@ export class DiagramPage {
 
   private tell(place: number): void {
     const { player, parts, memory } = this;
-    const { words, cover: about } = this.data;
+    const { words, cover: about, diagram } = this.data;
     const isCover = place === COVER;
     const step = isCover ? null : this.steps[place]!;
     this.element.dataset.place = isCover ? 'cover' : String(place);
@@ -283,7 +283,7 @@ export class DiagramPage {
     });
     if (step) this.showWords(place);
     parts.slider.show();
-    parts.pattern.show(this.data.diagram.steps[player.step]!.read.pattern ?? null);
+    parts.pattern.show(diagram.patterns && patternScene(diagram.patterns, player.step));
     const was = this.placeKept();
     parts.buttons.show(
       !isCover

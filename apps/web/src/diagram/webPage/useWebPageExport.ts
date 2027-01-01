@@ -71,7 +71,7 @@ export function useWebPageExport({
     try {
       const saved = await services.fileService().saveBinaryFile({
         title: 'Export Web Page',
-        bytes: page.bytes,
+        bytes: new Uint8Array(await page.file.arrayBuffer()),
         suggestedName: filename,
         path: null,
         extensions: ['html'],
@@ -88,7 +88,7 @@ export function useWebPageExport({
         patterns: page.patterns,
         ...paperStyle.counted(),
         steps: page.steps.length,
-        bytes: page.bytes.length,
+        bytes: page.file.size,
       });
       toast.success(t('toasts:paperExport.saved', 'Exported {{name}}', { name: saved.name }));
       close();

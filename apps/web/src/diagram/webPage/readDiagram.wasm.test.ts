@@ -208,6 +208,7 @@ const recordedOf = ({ script, steps }: DiagramReading): RecordedDiagram => ({
     drawing: null,
     spread,
   })),
+  patterns: null,
 });
 
 /** Where a place of a step's paper is in the plane of its picture, which shows what is nearer larger where it is in perspective. */

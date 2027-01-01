@@ -11,6 +11,7 @@ import type {
   ReadFoldVideo,
 } from '../../fold/video/foldVideo';
 import { unlessStopped } from '../../fold/video/unlessStopped';
+import { nextTask } from '../capture/stepViewWalk';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import { flatSceneOf, type FoldScene, type FoldStateScene } from '../../fold/engine/foldEngineWire';
 import { isStep, posedRenderOf, type DiagramEntry } from '../document/diagramDocument';
@@ -108,6 +109,8 @@ export async function readDiagram({
       steps.push({ entry, read: reads[k]!, folds, apart, ...openedIn(entry, reads[k]!, papers) });
       lies = papers.left;
       onProgress(READING + ((1 - READING) * (k + 1)) / sources.length);
+      // The window goes on answering meanwhile.
+      await wait(nextTask());
     }
   } catch (error) {
     if (signal.aborted) return null;

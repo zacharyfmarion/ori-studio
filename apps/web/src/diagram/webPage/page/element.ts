@@ -67,5 +67,6 @@ export function measure(element: HTMLElement, values: Readonly<Record<string, nu
   }
 }
 
-/** An `<img>` of something that is told in words beside it. */
-export const picture = (src: string) => make('img', { src, alt: '', draggable: 'false' });
+/** An `<img>` of something that is told in words beside it. A lazy one is opened once it comes into view. */
+export const picture = (src: string, loading: 'eager' | 'lazy' = 'eager') =>
+  make('img', { loading, src, alt: '', draggable: 'false' });

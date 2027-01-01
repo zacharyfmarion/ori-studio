@@ -104,6 +104,7 @@ export const recordedOf = (steps: readonly RecordedStep[]): RecordedDiagram => {
       })),
     },
     steps,
+    patterns: null,
   };
 };
 

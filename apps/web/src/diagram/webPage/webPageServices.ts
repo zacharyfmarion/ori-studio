@@ -11,6 +11,7 @@ import { diagramVideoReaders } from '../video/diagramVideoReader';
 import { openDiagramToRead } from '../video/diagramVideoServices';
 import { readDiagram, type DiagramReading } from './readDiagram';
 import type { SolveSpread } from './recordLayers';
+import { writeWebPage, type WriteWebPage } from './writeWebPage';
 
 /** What runs in the page, as its own build wrote it (`vite/diagramPage.ts`). */
 export interface WebPageCode {
@@ -31,6 +32,7 @@ export interface WebPageServices {
     onProgress: (share: number) => void
   ) => Promise<DiagramReading | null>;
   loadPage: () => Promise<WebPageCode>;
+  write: WriteWebPage;
   fileService: () => FileService;
 }
 
@@ -53,6 +55,7 @@ export function webPageServices(t: TFunction): WebPageServices {
       }),
     // A reload by itself would close the diagram.
     loadPage: () => code.load({ reload: false }),
+    write: writeWebPage,
     fileService: getFileService,
   };
 }

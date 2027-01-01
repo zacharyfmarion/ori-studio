@@ -14,6 +14,7 @@ import {
   type RecordedDrawing,
   type RecordedStep,
 } from '../player/recordedDiagram';
+import { recordPatterns } from '../player/recordedPatterns';
 import { diagramVideoTurnPose } from '../video/diagramVideoPose';
 import type { DiagramReading } from './readDiagram';
 import { recordDrawing } from './recordDrawing';
@@ -55,9 +56,10 @@ export async function recordDiagram(
           ? null
           : await wait(recordDrawing({ ...asked, hanStyle: document.hanStyle }, footings));
       const nothing = { ...pose.box, paper: null, marks: [], reach: 0 };
+      const { pattern: _pattern, ...own } = read;
       steps.push({
         isTurn: isTurn(entry),
-        read,
+        read: own,
         folds,
         apart,
         drawing: drawing ?? (isAlone ? nothing : null),
@@ -72,5 +74,6 @@ export async function recordDiagram(
     if (signal.aborted) return null;
     throw error;
   }
-  return { diagram: { version: RECORDED_DIAGRAM_VERSION, style, script, steps }, cards };
+  const patterns = recordPatterns(readings.map(({ read }) => read.pattern));
+  return { diagram: { version: RECORDED_DIAGRAM_VERSION, style, script, steps, patterns }, cards };
 }

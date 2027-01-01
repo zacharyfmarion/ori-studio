@@ -8,10 +8,8 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { isTurn } from '../document/diagramDocument';
-import type { RecordedDiagram } from '../player/recordedDiagram';
 import { chooseSteps } from './chooseSteps';
-import { PAGE_FORMAT, type PageData } from './page/pageData';
-import { packPage } from './page/pagePack';
+import { PAGE_FORMAT } from './page/pageData';
 import type { PagePreview } from './page/pagePreview';
 import { pageCoverOf } from './pageCover';
 import { pageWordsIn } from './pageWordsIn';
@@ -19,7 +17,7 @@ import type { DiagramReading } from './readDiagram';
 import { recordDiagram, type DiagramRecording } from './recordDiagram';
 import { reportWebPageFailure } from './reportWebPageFailure';
 import { useMade, type Made, type Make } from './useMade';
-import { webPageFile, webPagePreview, type WebPage } from './webPageFile';
+import { previewHead, type WebPage } from './webPageFile';
 import type { WebPageServices } from './webPageServices';
 
 /** The steps from one number through another. */
@@ -37,8 +35,7 @@ export interface WebPageChoices {
 }
 
 export interface MadeWebPage {
-  /** What is written. */
-  bytes: Uint8Array;
+  file: Blob;
   /** The same page for a frame of the app's window. */
   preview: (preview: PagePreview) => string;
   /** The diagram's steps that are in it, by their IDs. */
@@ -72,7 +69,7 @@ export function useWebPage(
   { range, style, creasePatterns }: WebPageChoices
 ): WebPageMaking {
   const { t, i18n } = useTranslation();
-  const { document } = services;
+  const { document, write: writePage } = services;
   const lang = i18n.resolvedLanguage ?? 'en';
   const code = useMade(services.loadPage, (cause) => reportWebPageFailure('load', cause));
   const reading = useMade(services.read, (cause) => reportWebPageFailure('read', cause));
@@ -92,19 +89,17 @@ export function useWebPage(
 
   const write = useMemo<Make<MadeWebPage> | null>(() => {
     if (!recorded || !code.made) return null;
-    const { scriptUrl, style: styles, ...inFile } = code.made;
-    return async () => {
-      const diagram = creasePatterns ? recorded.diagram : withoutPatterns(recorded.diagram);
-      const data: PageData = {
-        format: PAGE_FORMAT,
-        cover: pageCoverOf(document, t),
-        words: pageWordsIn(t),
-        diagram,
-      };
+    const { scriptUrl, style: styles, ...script } = code.made;
+    const { diagram, cards, ids } = recorded;
+    return async (signal) => {
       const page: WebPage = {
-        data,
-        packed: packPage(data),
-        cards: recorded.cards,
+        data: {
+          format: PAGE_FORMAT,
+          cover: pageCoverOf(document, t),
+          words: pageWordsIn(t),
+          diagram: creasePatterns ? diagram : { ...diagram, patterns: null },
+        },
+        cards,
         lang,
         plainNote: t(
           'dialogs:webPage.page.plain',
@@ -112,14 +107,15 @@ export function useWebPage(
         ),
         style: styles,
       };
+      const { file, body } = await writePage(page, script, signal);
       return {
-        bytes: new TextEncoder().encode(webPageFile(page, inFile)),
-        preview: (preview) => webPagePreview(page, scriptUrl, preview),
-        steps: recorded.ids,
-        patterns: !hasPatterns(recorded.diagram.steps) ? 'none' : creasePatterns ? 'on' : 'off',
+        file,
+        preview: (preview) => previewHead(page, scriptUrl, preview) + body,
+        steps: ids,
+        patterns: !diagram.patterns ? 'none' : creasePatterns ? 'on' : 'off',
       };
     };
-  }, [recorded, code.made, creasePatterns, document, t, lang]);
+  }, [recorded, code.made, creasePatterns, document, t, lang, writePage]);
   const writing = useMade(write, (cause) => reportWebPageFailure('write', cause));
 
   const parts = [code, reading, recording, writing];
@@ -136,7 +132,7 @@ export function useWebPage(
     failure: code.hasFailed ? 'load' : hasFailed ? 'make' : null,
     retry: () => parts.forEach((part) => part.hasFailed && part.again()),
     numbers: useMemo(() => read && numbersOf(read), [read]),
-    hasPatterns: useMemo(() => read && hasPatterns(read.steps), [read]),
+    hasPatterns: useMemo(() => read && read.steps.some((step) => step.read.pattern), [read]),
     isEmpty,
   };
 }
@@ -147,9 +143,6 @@ interface RecordedSteps extends DiagramRecording {
 
 const shareOf = (reading: Made<unknown>, recording: Made<unknown>) =>
   reading.made ? READING + (1 - READING) * recording.share : READING * reading.share;
-
-const hasPatterns = (steps: readonly { read: { pattern?: unknown } }[]) =>
-  steps.some(({ read }) => read.pattern);
 
 function numbersOf({ script }: DiagramReading): StepRange | null {
   const numbers = script.steps.flatMap(({ number }) => (number === null ? [] : [number]));
@@ -162,14 +155,4 @@ function stepsIn(reading: DiagramReading, { from, to }: StepRange): DiagramReadi
     number !== null && number >= from && number <= to ? [place] : []
   );
   return chooseSteps(reading, places[0] ?? 0, places.length === 0 ? 0 : places.at(-1)! + 1);
-}
-
-function withoutPatterns(diagram: RecordedDiagram): RecordedDiagram {
-  return {
-    ...diagram,
-    steps: diagram.steps.map(({ read, ...step }) => ({
-      ...step,
-      read: { ...read, pattern: undefined },
-    })),
-  };
 }

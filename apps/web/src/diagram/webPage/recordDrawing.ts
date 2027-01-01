@@ -31,6 +31,7 @@ import { inDiagramFonts } from '../video/diagramVideoPictureText';
 import { viewOfStep } from '../zoom/stepView';
 import { fromBox } from '../zoom/zoomFrames';
 import type { MarkFootings } from './markFootings';
+import { withPensShared } from './sharedPens';
 
 /** Null for a step with nothing to draw. `footings` says what marks are on; null where nothing is known of the layers. */
 export async function recordDrawing(
@@ -140,7 +141,7 @@ async function pictureOf(
   within: PictureBox,
   hanStyle: DiagramHanStyle
 ): Promise<string> {
-  const { markup, fonts } = await inDiagramFonts(layer.markup, hanStyle);
+  const { markup, fonts } = await inDiagramFonts(withPensShared(layer.markup), hanStyle);
   const page = scaled(within, layer.px);
   return svgDocument({
     widthPt: page.width,

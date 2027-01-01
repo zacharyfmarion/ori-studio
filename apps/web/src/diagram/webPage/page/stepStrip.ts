@@ -47,12 +47,13 @@ export function stepStrip(
 
   return {
     element,
-    /** `pictureAt` has the picture for a card that leads to a place. */
+    /** `pictureAt` has the picture for a card that leads to a place. A card that has one already shows it until the new one is there. */
     draw(pictureAt: (place: number) => string | null) {
       cards.forEach(({ place }, k) => {
-        buttons[k]!.querySelector('img')?.remove();
         const src = pictureAt(place);
-        if (src) buttons[k]!.append(picture(src));
+        const shown = buttons[k]!.querySelector('img');
+        if (src && shown) shown.src = src;
+        else if (src) buttons[k]!.append(picture(src, 'lazy'));
       });
     },
     show(place: number) {

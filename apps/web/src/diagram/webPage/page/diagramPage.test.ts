@@ -458,6 +458,15 @@ describe('what can be chosen of the view', () => {
     expect(isPressed('Green')).toBe(true);
   });
 
+  it('keeps a small picture where it is until it is there in the other color', async () => {
+    await openPage(pageDataOf(), browser);
+    const shown = [...document.querySelectorAll<HTMLImageElement>('nav img')];
+    expect(shown.some(({ src }) => src.includes('4f9e63'))).toBe(false);
+    press('Green');
+    expect([...document.querySelectorAll('nav img')]).toEqual(shown);
+    expect(shown.every(({ src }) => src.includes('4f9e63'))).toBe(true);
+  });
+
   it('does not have a step read out again for another color', async () => {
     await openPage(pageDataOf(), browser);
     press('Start folding');

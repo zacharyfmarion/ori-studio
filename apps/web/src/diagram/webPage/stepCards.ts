@@ -11,6 +11,7 @@ import { isTurn, type DiagramDocument, type DiagramEntry } from '../document/dia
 import { stepCardUrl } from '../pictures/useStepPictureUrl';
 import { FINDING_COLORS, withPaperMarked, type PaperColors } from '../player/paperFills';
 import { inDiagramFonts } from '../video/diagramVideoPictureText';
+import { withPensShared } from './sharedPens';
 
 /** A turn's symbol is seen small, so most of the room around it is left out. */
 const SYMBOL = 0.66;
@@ -31,7 +32,8 @@ export async function stepCard(
   // A photo is an address already.
   if (!card) return url;
   const found = svgOf(cardIn(FINDING_COLORS)) ?? card;
-  const { markup, fonts } = await inDiagramFonts(withPaperMarked(card, found), hanStyle);
+  const drawn = withPensShared(withPaperMarked(card, found));
+  const { markup, fonts } = await inDiagramFonts(drawn, hanStyle);
   return urlOfSvg(
     fonts === '' ? markup : markup.replace(/<svg\b[^>]*>/, `$&<style>${fonts}</style>`)
   );

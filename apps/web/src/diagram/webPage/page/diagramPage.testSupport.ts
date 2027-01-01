@@ -6,6 +6,8 @@ import { sheetWithCrease } from '../../../lib/paper/paperScene.fixtures';
 import { framesByHand, type HandFrames } from '../../player/handFrames.testSupport';
 import { recordedStrip } from '../../player/recordedDiagram.testSupport';
 import type { RecordedDiagram } from '../../player/recordedDiagram';
+import { recordPatterns } from '../../player/recordedPatterns';
+import { coloredSide } from '../../player/paperFills';
 import { svgDataUrl } from '../../player/svgBitmap';
 import { stubDevice } from '../../../test/device';
 import { pageWordsIn } from '../pageWordsIn';
@@ -20,15 +22,15 @@ export const COVER_WORDS: PageCover = {
   credits: [{ label: 'Author', value: 'Nobody' }],
 };
 
-/** Two of the strip's steps, each with a crease across its sheet. */
-export function stripWithPatterns(): RecordedDiagram {
-  const diagram = recordedStrip();
-  const pattern = sheetWithCrease();
-  const steps = diagram.steps.map((step, k) =>
-    k === 0 || k === 2 ? { ...step, read: { ...step.read, pattern } } : step
-  );
-  return { ...diagram, steps };
-}
+/** The crease patterns of the strip's steps: two of them have one, a crease across its sheet. */
+export const STRIP_PATTERNS = recordedStrip().steps.map((_, k) =>
+  k === 0 || k === 2 ? sheetWithCrease() : undefined
+);
+
+const stripWithPatterns = (): RecordedDiagram => ({
+  ...recordedStrip(),
+  patterns: recordPatterns(STRIP_PATTERNS),
+});
 
 export const pageDataOf = (data: Partial<PageData> = {}): PageData => ({
   format: PAGE_FORMAT,
@@ -39,10 +41,14 @@ export const pageDataOf = (data: Partial<PageData> = {}): PageData => ({
 });
 
 /** A picture for each step, with paper in the color the strip is in. */
-export const picturesOf = ({ diagram }: PageData) =>
-  diagram.steps.map((_, k) =>
-    svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" id="step-${k}"></svg>`)
+export const picturesOf = ({ diagram }: PageData) => {
+  const { paper } = diagram.style;
+  const side = coloredSide(paper);
+  const sheet = `<path data-paper="${side} 100" d="M0,0H9V9Z" fill="${paper[side]}"/>`;
+  return diagram.steps.map((_, k) =>
+    svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" id="step-${k}">${sheet}</svg>`)
   );
+};
 
 export interface Browser {
   frames: HandFrames;

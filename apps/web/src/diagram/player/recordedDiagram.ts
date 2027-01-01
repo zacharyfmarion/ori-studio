@@ -15,6 +15,7 @@ import type {
   FoldVideoStepRead,
 } from '../../fold/video/foldVideo';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
+import type { RecordedPatterns } from './recordedPatterns';
 
 export type PlanePoint = readonly [x: number, y: number];
 export type SheetPlace = readonly [across: number, down: number];
@@ -28,12 +29,14 @@ export interface RecordedDiagram {
   script: FoldVideoScript;
   /** One for each step of the script. */
   steps: readonly RecordedStep[];
+  /** What goes beside them; null where there is none, or its author left them out. */
+  patterns: RecordedPatterns | null;
 }
 
 export interface RecordedStep {
   /** Whether it is a turn of the model, and not a step of its own. */
   isTurn: boolean;
-  read: FoldVideoStepRead;
+  read: Omit<FoldVideoStepRead, 'pattern'>;
   /** How long each of its legs takes to fold, in ms. */
   folds: readonly number[];
   /** Whether its picture is not where the step before leaves the paper. */
