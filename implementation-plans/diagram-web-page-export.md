@@ -292,9 +292,13 @@ the file's name and size, and Export.
   graphics card.
 - 268 random runs of 50 or 60 actions each, on more than twenty diagrams, all come to rest
   as they should, and leave no picture in memory once closed.
-- On all five diagrams, what is bright in the crease pattern is what the paper folds in
-  that step. Before the change, 0.5% to 7% of the folds made were bright on the four that
-  are drawn from crease patterns.
+- On all five diagrams, everything that is bright in the crease pattern is a fold that the
+  paper makes in that step, and every fold made is bright. The ten steps that say to crease
+  only part of a fold have that part bright. Before the change, 0.5% to 7% of the folds
+  made were bright on the four that are drawn from crease patterns.
+- The video draws the model as it did. Exported without the crease pattern before and
+  after this change, two diagrams are the same in each of 5,804 frames, and the crane
+  differs no more than two exports of one build do.
 - Turning the largest model holds the display's full rate with the processor slowed six
   times; that model then takes 2.7 s to open. The graphics chip was not slowed.
 - On the iPhone simulator, in Safari: the cover, steps, links, the drawer, its slider
