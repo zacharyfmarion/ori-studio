@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { foldVideoGl, type FoldVideoGl } from '../../fold/video/foldVideoGl.testSupport';
 import { FoldPaperTooDeepError, FoldVideoPainter } from '../../fold/video/foldVideoPainter';
+import { FOLD_VIDEO_PASS_MS } from '../../fold/video/foldVideoPlan';
 import { DiagramPlayer } from './diagramPlayer';
 import { framesByHand, type HandFrames } from './handFrames.testSupport';
 import { picturesByHand, type HandPictures } from './handPictures.testSupport';
@@ -11,7 +12,7 @@ import { stepParts } from './stepTimeline';
 
 const SIZE = { width: 600, height: 400 };
 /** From one step to the next, as in a video at normal speed. */
-const PASS_MS = 740;
+const PASS_MS = FOLD_VIDEO_PASS_MS;
 /** Longer than it takes to go straight to a step. */
 const CUT_MS = 240;
 

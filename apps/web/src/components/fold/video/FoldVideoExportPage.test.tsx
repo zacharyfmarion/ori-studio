@@ -14,7 +14,13 @@ import type {
   ReadFoldVideo,
   ReadFoldVideoDrawings,
 } from '../../../fold/video/foldVideo';
-import { foldVideoMomentAt, planFoldVideo } from '../../../fold/video/foldVideoPlan';
+import {
+  FOLD_VIDEO_END_MS,
+  FOLD_VIDEO_LEAD_MS,
+  FOLD_VIDEO_REST_MS,
+  foldVideoMomentAt,
+  planFoldVideo,
+} from '../../../fold/video/foldVideoPlan';
 import type { FoldVideoServices } from '../../../fold/video/foldVideoServices';
 import {
   DEFAULT_FOLD_VIDEO_SETTINGS,
@@ -50,7 +56,7 @@ vi.mock('../../../analytics/runtime', async (importOriginal) => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
 
-/** Three steps of one second's fold: they start at 0, 1740 and 3480 ms, and it all lasts 6820. */
+/** Three steps of one second's fold. */
 const READING: FoldVideoReading = {
   script: { steps: [1, 2, 3].map((number) => ({ number, folds: [1000] })) },
   style: DEFAULT_DOCUMENT_PAPER_STYLE,
@@ -59,6 +65,9 @@ const READING: FoldVideoReading = {
   draws: true,
 };
 const ALL = { first: 0, last: 2 };
+/** How long each of them plays at normal speed, and all of it. */
+const STEP_MS = FOLD_VIDEO_LEAD_MS + 1000 + FOLD_VIDEO_REST_MS;
+const LENGTH_MS = 3 * STEP_MS + FOLD_VIDEO_END_MS;
 const planAt = (rate: number) => planFoldVideo(READING.script.steps, { rate, diagram: 0 });
 /** The Diagram draws nothing on the second. */
 const MARKED = [true, false, true];
@@ -467,7 +476,7 @@ describe('the preview', () => {
     expectPictureOf(3000);
     expect(time()).toBe('0:03 / 0:06');
     await playFor(9000);
-    expectPictureOf(6820);
+    expectPictureOf(LENGTH_MS);
     expect(button('Play')).toBeDefined();
     expect(clock.pendingFrames).toBe(0);
     await choose('Play');
@@ -503,16 +512,16 @@ describe('the preview', () => {
     expect((await press(' ')).defaultPrevented).toBe(true);
     expect(button('Play')).toBeDefined();
     await press('ArrowRight');
-    expectPictureOf(1740);
+    expectPictureOf(STEP_MS);
     await press('ArrowRight');
     await press('ArrowLeft');
-    expectPictureOf(1740);
+    expectPictureOf(STEP_MS);
     expect(button('Play')).toBeDefined();
     await press(' ');
     expect(button('Pause')).toBeDefined();
     // A chord is not the player's.
     await press('ArrowRight', { altKey: true });
-    expectPictureOf(1740);
+    expectPictureOf(STEP_MS);
   });
 
   it('leaves Space to a button or a color the keyboard is on, and the arrows to the slider', async () => {
@@ -636,7 +645,7 @@ describe('the choices', () => {
     expect(studio.picture.look).toMatchObject({ captions: false, background: '#102030' });
     await choose('Fast');
     expectPictureOf(2000);
-    expect(time()).toBe('0:01 / 0:04');
+    expect(time()).toBe('0:01 / 0:03');
     expect(button('Pause')).toBeDefined();
     await playFor(1000);
     expectPictureOf(3700);
@@ -748,10 +757,10 @@ describe('the choices', () => {
     await choose('Fast');
     await choose('Custom');
     expect(field('Custom speed').value).toBe('1.7');
-    expect(time()).toBe('0:00 / 0:04');
+    expect(time()).toBe('0:00 / 0:03');
     await fill('Custom speed', '0.333');
     expect(field('Custom speed').value).toBe('0.33');
-    expect(time()).toBe('0:00 / 0:20');
+    expect(time()).toBe('0:00 / 0:19');
     // It is custom already.
     await choose('Custom');
     expect(field('Custom speed').value).toBe('0.33');
@@ -781,7 +790,7 @@ describe('the diagram of each step', () => {
     expect(host.textContent).toContain('Box.mp4 · 1080 × 1080');
     expect(isOff(exportButton())).toBe(false);
     // Two seconds and the fade, for the two steps that have one.
-    expect(time()).toBe('0:04 / 0:11');
+    expect(time()).toBe('0:04 / 0:10');
     expect(button('Pause')).toBeDefined();
   });
 
@@ -793,7 +802,7 @@ describe('the diagram of each step', () => {
     expect(time()).toBe('0:00 / 0:06');
     expect(at().diagrams).toBe(false);
     await toggle('Diagram first');
-    expect(time()).toBe('0:00 / 0:11');
+    expect(time()).toBe('0:00 / 0:10');
     expect(isOff(exportButton())).toBe(false);
     expect(diagrams.requests).toHaveLength(1);
   });
@@ -812,7 +821,7 @@ describe('the diagram of each step', () => {
 
     await diagrams.finish();
     expect(button('Pause')).toBeDefined();
-    expect(time()).toBe('0:00 / 0:11');
+    expect(time()).toBe('0:00 / 0:10');
     await playFor(1000);
     expect(at()).toEqual({ step: 0, marks: 1, diagrams: true });
   });
@@ -896,13 +905,13 @@ describe('the paper style', () => {
     expect(host.textContent).toContain('Drawing the diagrams…');
     expect(isOff(exportButton())).toBe(true);
     await playFor(1000);
-    expect(time()).toBe('0:04 / 0:11');
+    expect(time()).toBe('0:04 / 0:10');
     expect(studio.picture.look).toMatchObject({ diagrams: true, style: PLAIN });
 
     await diagrams.finish();
     expect(host.textContent).toContain('Box.mp4 · 1080 × 1080');
     expect(isOff(exportButton())).toBe(false);
-    expect(time()).toBe('0:04 / 0:11');
+    expect(time()).toBe('0:04 / 0:10');
     expect(button('Pause')).toBeDefined();
   });
 

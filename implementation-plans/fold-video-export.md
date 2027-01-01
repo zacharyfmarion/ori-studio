@@ -143,16 +143,21 @@ is that the paper moves under it:
 
 ### 3. When and from where (`foldVideoPlan.ts`, `foldVideoCamera.ts`)
 
-A step is 420 ms for its words and the camera, its folds, and 320 ms at rest.
-Lengths at Normal: a fold 1.05 s, a turn 1.4 s, a fold and unfold 2 × 0.95 s, a
-petal, squash or rabbit ear 1.9 s, a reverse fold 2.6 s, a Repeat its own folds
-quickened to 4 s at most. A fold that cuts to its result takes at least 2.2 s,
-because there is no motion to say what changed. A fold that also turns the model
-is played as the fold and then the turn. Slow is 0.6 of that speed, Fast 1.7,
-and your own anything from 0.25 to 4.
+A step is 336 ms for its words and the camera, its folds, and 256 ms at rest.
+Lengths at Normal: a fold 0.84 s, a turn 1.12 s, a fold and unfold 2 × 0.76 s, a
+petal, squash or rabbit ear 1.52 s, a reverse fold 2.08 s, a Repeat its own folds
+quickened to 3.2 s at most, but none of them so much that it only flickers. A fold
+that cuts to its result takes at least 1.76 s, because there is no motion to say
+what changed. A fold that also turns the model is played as the fold and then the
+turn. Slow is 0.6 of that speed, Fast 1.7, and your own anything from 0.25 to 4.
+
+Since 2027-01-01 all of this is 25% faster than it was before, here and in the web
+page a diagram is exported as. What is there to be looked at keeps its time: a step
+whose paper does not move (2.2 s) and the last picture (1.6 s). The app's own
+playback in the Fold pane has times of its own (`lib/foldMotion/foldPlayback.ts`).
 
 With Diagram first, a step's marks come up as the camera settles on it, stand for
-the time you set whatever the speed, and fade over 300 ms before the paper moves.
+the time you set whatever the speed, and fade over 240 ms before the paper moves.
 The step a video opens on has them up from its first picture, which many places
 show for the whole video. A step with none (a turn, a Repeat, 3D paper) starts at
 once.
@@ -414,7 +419,8 @@ On an M1 Max shared with other work (a load average of 3 to 12 on ten cores), in
 the window of the built site and in a debug build of the Mac app. The sequence is the
 flapping bird: 26 steps, 68 s, and 98 s where each step opens with its diagram. The
 two diagrams are private ones with zooms and 3D steps: A has 41 steps and lasts 3:30,
-B has 50 and lasts 3:47.
+B has 50 and lasts 3:47. All these lengths are from before 2027-01-01, when everything
+that moves became 25% faster.
 
 | What | Result |
 | --- | --- |

@@ -15,15 +15,15 @@ import {
 } from './foldVideo';
 
 /** From a step's words coming up to its marks being there or its first fold. */
-export const FOLD_VIDEO_LEAD_MS = 420;
+export const FOLD_VIDEO_LEAD_MS = 336;
 /** Between two folds of one step. */
-export const FOLD_VIDEO_BETWEEN_MS = 170;
+export const FOLD_VIDEO_BETWEEN_MS = 136;
 /** From a step's last fold landing to the next step. */
-export const FOLD_VIDEO_REST_MS = 320;
+export const FOLD_VIDEO_REST_MS = 256;
 /** How long the last picture stays. */
 export const FOLD_VIDEO_END_MS = 1600;
 /** How long a step's marks take to come up, as its lead ends, and to go once they have stood. */
-export const FOLD_VIDEO_FADE_MS = 300;
+export const FOLD_VIDEO_FADE_MS = 240;
 /** How long a step whose paper does not move stands, or longer where its marks do. */
 export const FOLD_VIDEO_STILL_MS = 2200;
 /** What only comes up on paper that lies still plays: a frame, as there is no motion to follow. */

@@ -189,10 +189,10 @@ describe('reading a sequence for a video', () => {
     await reading.read();
     expect(reading.readings).toHaveLength(1);
     expect(reading.readings[0]!.script.steps).toEqual([
-      { number: 1, folds: [1050] },
-      { number: null, folds: [1400] },
-      { number: 2, folds: [1050] },
-      { number: 3, folds: [950, 950] },
+      { number: 1, folds: [840] },
+      { number: null, folds: [1120] },
+      { number: 2, folds: [840] },
+      { number: 3, folds: [760, 760] },
     ]);
   });
 
@@ -298,10 +298,10 @@ describe('reading a sequence for a video', () => {
     });
     await reading.read();
     expect(reading.found.map(({ folds }) => folds)).toEqual([
-      [1050],
-      [1400],
-      [1050, 1400],
-      [950, 950],
+      [840],
+      [1120],
+      [840, 1120],
+      [760, 760],
     ]);
     expect(reading.legs.map((made) => made.length)).toEqual([1, 1, 2, 2]);
   });

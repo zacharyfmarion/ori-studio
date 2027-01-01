@@ -63,10 +63,10 @@ const SEEN_APART = 0.35;
 const LEAST_APART = 0.05;
 
 /** A step that is gone straight to comes up over the one that was there in this long. */
-const CUT_MS = 200;
-const TURN_MS = 520;
+const CUT_MS = 160;
+const TURN_MS = 416;
 /** How long a fold half made takes to its nearer end, for its layers to be opened there. */
-const SETTLE_MS = 350;
+const SETTLE_MS = 280;
 /** For how long nothing may change before the author's pictures are made as fine as they show. */
 const REST_MS = 150;
 

@@ -2,17 +2,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeFoldClock } from '../../lib/foldMotion/foldTransport.fixtures';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import type { FoldVideoPace, FoldVideoPicture } from './foldVideo';
-import { FOLD_VIDEO_LEAD_MS, foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
+import {
+  FOLD_VIDEO_END_MS,
+  FOLD_VIDEO_LEAD_MS,
+  FOLD_VIDEO_REST_MS,
+  foldVideoMomentAt,
+  planFoldVideo,
+} from './foldVideoPlan';
 import { lookOf } from './foldVideoPaper.fixtures';
 import { FoldVideoPlayer, type FoldVideoProgramme } from './foldVideoPlayer';
 
-/** Three steps of one 1000 ms fold: they start at 0, 1740 and 3480, and it all lasts 6820. */
+/** Three steps of one 1000 ms fold. */
 const planAt = (pace: FoldVideoPace) =>
   planFoldVideo(
     [1, 2, 3].map((number) => ({ number, folds: [1000], marked: true })),
     pace
   );
-const LENGTH = 6820;
+/** How long each of them plays, and all of it. */
+const STEP = FOLD_VIDEO_LEAD_MS + 1000 + FOLD_VIDEO_REST_MS;
+const LENGTH = 3 * STEP + FOLD_VIDEO_END_MS;
 
 const LOOK = lookOf();
 const ALL: FoldVideoProgramme = {
@@ -239,7 +247,7 @@ describe('FoldVideoPlayer', () => {
     expect(studio.last.moment).toMatchObject({ step: 1, marks: 1, progress: 0 });
     await studio.answer();
     player.setProgramme(ALL);
-    expect(player.position().frame).toBe(Math.round(((1740 + FOLD_VIDEO_LEAD_MS) * 30) / 1000));
+    expect(player.position().frame).toBe(Math.round(((STEP + FOLD_VIDEO_LEAD_MS) * 30) / 1000));
   });
 
   it('starts other steps from their beginning', async () => {
@@ -280,11 +288,11 @@ describe('FoldVideoPlayer', () => {
       await studio.answer();
       return studio.last.moment;
     };
-    expect(await at(1)).toEqual(momentAt(1740));
-    expect(await at(1)).toEqual(momentAt(3480));
+    expect(await at(1)).toEqual(momentAt(STEP));
+    expect(await at(1)).toEqual(momentAt(2 * STEP));
     expect(await at(1)).toEqual(momentAt(LENGTH));
-    expect(await at(-1)).toEqual(momentAt(3480));
-    expect(await at(-1)).toEqual(momentAt(1740));
+    expect(await at(-1)).toEqual(momentAt(2 * STEP));
+    expect(await at(-1)).toEqual(momentAt(STEP));
     expect(await at(-1)).toEqual(momentAt(0));
     expect(player.playing()).toBe(false);
     player.play();
@@ -292,7 +300,7 @@ describe('FoldVideoPlayer', () => {
     player.skip(-1);
     expect(player.playing()).toBe(true);
     await studio.answer();
-    expect(studio.last.moment).toEqual(momentAt(1740));
+    expect(studio.last.moment).toEqual(momentAt(STEP));
   });
 
   it('asks again when the screen changes its size', async () => {

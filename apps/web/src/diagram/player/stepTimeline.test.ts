@@ -44,7 +44,7 @@ describe('what can be done with a step', () => {
       stepOf({ legs, words: '' }, { folds: [1400, 1400] })
     );
     expect(motion).toBe('moves');
-    expect(times.map(({ ms }) => ms)).toEqual([1400, 700]);
+    expect(times.map(({ ms }) => ms)).toEqual([1400, 560]);
   });
 });
 

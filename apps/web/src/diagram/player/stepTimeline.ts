@@ -37,11 +37,11 @@ export interface StepMoment extends FoldVideoStepAt {
   open: number;
 }
 
-const LEAD_MS = 450;
-const TAIL_MS = 350;
+const LEAD_MS = 360;
+const TAIL_MS = 280;
 /** How long a fold that is not shown takes among others that are. */
-const JUMP_MS = 700;
-const FOLD_MS = 1000;
+const JUMP_MS = 560;
+const FOLD_MS = 800;
 
 const clamp = (share: number) => Math.min(1, Math.max(0, share));
 

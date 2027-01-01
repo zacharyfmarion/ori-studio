@@ -466,7 +466,7 @@ describe.skipIf(!hasFoldEngine)('steps drawn from crease patterns', () => {
     book: [BOOK_CREASE],
     star: [star([0.5, -0.5]), star([0.5, 0.5]), star([-0.5, 0.5])],
   });
-  const [CREASED, FOLDED, MOVED, TURNED] = [[950, 950], [1050], [1900], [1400]];
+  const [CREASED, FOLDED, MOVED, TURNED] = [[760, 760], [840], [1520], [1120]];
   const COMES_UP = 1000 / 30;
 
   it.each<{ cards: (keyof typeof CARDS)[]; folds: number[][] }>([
@@ -591,7 +591,7 @@ describe.skipIf(!hasFoldEngine)('steps drawn from crease patterns', () => {
     const { pictures, read } = await picturesOfStates(sequence, () => 'drawn', cards);
     const { reads, found } = await read();
     expectOnePaper('grid', pictures, reads);
-    expect(found.map(({ folds }) => folds)).toEqual([[1000 / 30], [1050], []]);
+    expect(found.map(({ folds }) => folds)).toEqual([[1000 / 30], [840], []]);
   });
 
   it.each([
