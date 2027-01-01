@@ -600,6 +600,7 @@ npm run diagram-corpus
 npm run diagram-corpus -- --base <ref>          # another "before"
 npm run diagram-corpus -- --case <slug>,<slug>  # some files only
 npm run diagram-corpus -- --with-big            # adds the files over 400 MB
+npm run diagram-corpus -- --web-pages           # adds the web pages they are exported as
 ```
 
 Run it before opening a PR that changes how diagram pictures are captured,
@@ -609,6 +610,17 @@ pictures,pages,document,fold}`, `cp-workspace/{folded,regions,sheets}`,
 `packages/{origami-simulator,layer-spread}`, and the CP, fold and layer-spread
 crates. Say its one-line summary in the PR (`diagram corpus: 0 of 420 steps
 changed`), never a file name, a picture or the page.
+
+Add `--web-pages` when the change can reach a diagram exported as a web page:
+`apps/web/src/diagram/{player,webPage,video}`, `fold/video`, `pose`, or any of
+the above. Each side's app is built, exports every diagram from its Web page
+tab, and Chromium opens each file and draws every step before it, after it and
+with its layers apart (`scripts/diagram-dataset/webPages.mjs`). No clock is
+involved, so the same code gives the same pixels, and the report's
+`web-pages.html` lists every picture that is another, and every error that is
+new. It takes about four minutes a side and most of the processor. Its line goes
+in the PR too (`web pages: 36 of 38 diagrams exported, 0 of 1092 pictures
+changed, 0 new problems`).
 
 How the two sides run (`scripts/diagram-dataset/run.mjs`):
 

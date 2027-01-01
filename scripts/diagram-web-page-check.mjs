@@ -38,6 +38,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium, webkit } from 'playwright';
+import { faultsOf, openWebPageTab, readerOf, saveWebPage } from './lib/diagram-web-page.mjs';
 import { servePagesLike } from './lib/serve-dist.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,8 +46,6 @@ const distDir = path.join(repoRoot, 'apps/web/dist');
 
 /** Wide enough for the panel to be beside the steps, and half as sharp as a screen: CI has no graphics card. */
 const SCREEN = { viewport: { width: 1040, height: 620 }, deviceScaleFactor: 0.5 };
-/** How far on each frame is. The page takes a longer wait for a pause. */
-const FRAME_MS = 100;
 /** The model is looked at this small. */
 const LOOK = { width: 176, height: 112 };
 /** Two pictures of one thing: no more than this share of them differs, where a line is from a sharper copy. */
@@ -62,145 +61,6 @@ const HURRIED = 2;
 /** As many steps as have their layers opened in every way. */
 const OPENED = 4;
 
-/** Runs before the page's own script: draws its frames one after another, and looks at each. */
-function driveFrames({ frameMs, look: { width, height } }) {
-  const asked = new Map();
-  const { port1, port2 } = new MessageChannel();
-  let count = 0;
-  let time = 0;
-  let isPosted = false;
-  let pictures = 0;
-  const post = () => {
-    if (isPosted || asked.size === 0) return;
-    isPosted = true;
-    port2.postMessage(null);
-  };
-  port1.onmessage = () => {
-    isPosted = false;
-    time += frameMs;
-    const due = [...asked.values()];
-    asked.clear();
-    for (const draw of due) draw(time);
-    post();
-  };
-  window.requestAnimationFrame = (draw) => {
-    count += 1;
-    asked.set(count, draw);
-    post();
-    return count;
-  };
-  window.cancelAnimationFrame = (id) => void asked.delete(id);
-
-  // Pictures are all else that the page waits for.
-  const counted = (make) =>
-    function (...given) {
-      pictures += 1;
-      const made = make.apply(this, given);
-      const done = () => void (pictures -= 1);
-      made.then(done, done);
-      return made;
-    };
-  HTMLImageElement.prototype.decode = counted(HTMLImageElement.prototype.decode);
-  window.createImageBitmap = counted(window.createImageBitmap);
-
-  // A canvas that WebGL draws on is emptied once it has been shown, unless it is asked to keep it.
-  let drawn = null;
-  const { getContext } = HTMLCanvasElement.prototype;
-  HTMLCanvasElement.prototype.getContext = function (kind, given) {
-    if (!String(kind).startsWith('webgl')) return getContext.call(this, kind, given);
-    const context = getContext.call(this, kind, { ...given, preserveDrawingBuffer: true });
-    if (context) drawn ??= this;
-    return context;
-  };
-  const look = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', {
-    willReadFrequently: true,
-  });
-  const pixels = () => {
-    const shown = drawn ?? document.querySelector('main img:not([hidden])');
-    const [across, down] = [shown.naturalWidth ?? width, shown.naturalHeight ?? height];
-    const by = Math.min(width / across, height / down);
-    look.fillStyle = '#fff';
-    look.fillRect(0, 0, width, height);
-    look.drawImage(shown, 0, 0, by * across, by * down);
-    return look.getImageData(0, 0, width, height).data;
-  };
-
-  const apart = (a, b, k, j) =>
-    Math.max(...[0, 1, 2].map((channel) => Math.abs(a[k + channel] - b[j + channel])));
-  /** What share of two pictures is further apart than `most`, of 255. */
-  const shareOf = (now, then, most) => {
-    let others = 0;
-    for (let k = 0; k < now.length; k += 4) if (apart(now, then, k, k) > most) others += 1;
-    return (4 * others) / now.length;
-  };
-  /** Where a picture is anything but its first pixel's color: `x, y, width, height`. */
-  const boxOf = (data, width, height) => {
-    let [left, top, right, bottom] = [width, height, 0, 0];
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        if (apart(data, data, 4 * (y * width + x), 0) <= 24) continue;
-        [left, right] = [Math.min(left, x), Math.max(right, x + 1)];
-        [top, bottom] = [Math.min(top, y), Math.max(bottom, y + 1)];
-      }
-    }
-    return [left, top, right - left, bottom - top];
-  };
-
-  const seen = new Map();
-  window.__check = {
-    isDrawn: () => drawn !== null,
-    isAtRest: () => asked.size === 0 && !isPosted && pictures === 0,
-    note: (name) => void seen.set(name, pixels()),
-    /** What share of the model's picture is another than when it was noted. */
-    differs(name) {
-      return shareOf(pixels(), seen.get(name), 32);
-    },
-    /**
-     * What share of the model's picture is another than its card in the strip, which is the
-     * author's picture drawn by the browser: each at the size that makes them equal.
-     */
-    differsFromCard(card) {
-      const now = pixels();
-      const [ground, box] = [now.slice(0, 3), boxOf(now, width, height)];
-      const image = document.querySelectorAll('nav li button')[card].querySelector('img');
-      const sheet = Object.assign(document.createElement('canvas'), { width: 800, height: 800 });
-      const context = sheet.getContext('2d', { willReadFrequently: true });
-      const by = Math.min(800 / image.naturalWidth, 800 / image.naturalHeight);
-      const fill = (to, { width, height }) => {
-        to.fillStyle = `rgb(${ground.join(' ')})`;
-        to.fillRect(0, 0, width, height);
-      };
-      fill(context, sheet);
-      context.drawImage(image, 0, 0, by * image.naturalWidth, by * image.naturalHeight);
-      const from = boxOf(context.getImageData(0, 0, 800, 800).data, 800, 800);
-      const same = Object.assign(document.createElement('canvas'), { width, height });
-      const other = same.getContext('2d', { willReadFrequently: true });
-      fill(other, same);
-      other.imageSmoothingQuality = 'high';
-      other.drawImage(sheet, ...from, ...box);
-      return shareOf(now, other.getImageData(0, 0, width, height).data, 96);
-    },
-    /** Whether anything is drawn on the crease pattern's canvas. */
-    hasPattern() {
-      const canvas = document.querySelector('figure canvas');
-      if (canvas.width === 0 || canvas.height === 0) return false;
-      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-      return data.some((value, k) => k % 4 === 3 && value > 0);
-    },
-  };
-}
-
-/** What a page does that nobody should see; `site` leaves out what other sites answer it. */
-function faultsOf(page, site = '') {
-  const faults = [];
-  page.on('pageerror', (error) => faults.push(error.message));
-  page.on('console', (message) => {
-    const isOwn = message.location().url.startsWith(site);
-    if (message.type() === 'error' && isOwn) faults.push(message.text());
-  });
-  return faults;
-}
-
 const listed = (faults) => [faults.length === 0, faults.join(' | ')];
 
 // ---------------------------------------------------------------------------
@@ -215,19 +75,7 @@ async function exportExample(browser, url, folder, check) {
   });
   const page = await context.newPage();
   const faults = faultsOf(page, url);
-  await page.goto(`${url}diagram`);
-  const exports = page.getByRole('button', { name: 'Export…' });
-  const example = page.getByRole('button', { name: 'Open the example crane' });
-  // Before its engine is there the app says so, and the example is to be asked for again.
-  const until = Date.now() + 60_000;
-  while (!(await exports.isEnabled())) {
-    if (Date.now() > until) throw new Error('The example never opened');
-    await example.click({ timeout: 1000 }).catch(() => undefined);
-    await page.waitForTimeout(200);
-  }
-  await exports.click();
-  const dialog = page.getByRole('dialog', { name: 'Export diagram' });
-  await dialog.getByRole('tab', { name: /^Web page/ }).click();
+  const dialog = await openWebPageTab(page, url);
 
   // The preview is the page itself. Made again in another paper style, it opens where it was.
   const shown = dialog.frameLocator('iframe:not([data-coming])');
@@ -241,60 +89,16 @@ async function exportExample(browser, url, folder, check) {
   const place = await shown.locator('[data-place]').getAttribute('data-place');
   check('the preview opens where the last one was', place === '1', place);
 
-  const downloading = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Export web page' }).click();
-  const download = await downloading;
-  check('the tab saves the file', download.suggestedFilename() === 'Crane.html');
-  check('nothing goes wrong in the app', ...listed(faults));
   const file = path.join(folder, `${browser.browserType().name()}.html`);
-  await download.saveAs(file);
+  const name = await saveWebPage(page, dialog, file);
+  check('the tab saves the file', name === 'Crane.html', name);
+  check('nothing goes wrong in the app', ...listed(faults));
   await context.close();
   return file;
 }
 
 // ---------------------------------------------------------------------------
 // The file
-
-/** A reader of the file: a page that is at rest whenever it is asked for anything. */
-async function readerOf(context, address) {
-  const page = await context.newPage();
-  const faults = faultsOf(page);
-  const asked = [];
-  page.on('request', (request) => asked.push(request.url()));
-  await page.addInitScript(driveFrames, { frameMs: FRAME_MS, look: LOOK });
-  await page.goto(address);
-  const button = (name) => page.getByRole('button', { name, exact: true });
-  const toRest = () => page.waitForFunction(() => window.__check.isAtRest(), null, { polling: 5 });
-  const arrive = async (place) => {
-    await page.locator(`[data-place="${place}"]`).waitFor();
-    await toRest();
-  };
-  return {
-    ...{ page, faults, asked, button, toRest, arrive },
-    press: async (one) => {
-      await one.click();
-      await toRest();
-    },
-    jumpTo: async (place) => {
-      await page
-        .locator('nav li button')
-        .nth(place + 1)
-        .click();
-      await arrive(place);
-    },
-    /** As it is before its step, a turn too, which is made of itself as it comes up. */
-    unfold: async () => {
-      const before = button('Before');
-      if (!(await before.isVisible())) return;
-      await before.click();
-      await toRest();
-    },
-    note: (name) => page.evaluate((name) => window.__check.note(name), name),
-    differs: (name) => page.evaluate((name) => window.__check.differs(name), name),
-    differsFromCard: (place) =>
-      page.evaluate((card) => window.__check.differsFromCard(card), place + 1),
-  };
-}
 
 /** From the first step to the last, back, and by jumps, with the crease pattern beside the model. */
 async function walk(reader, check) {
@@ -466,7 +270,7 @@ async function readPlain(browser, address, count, check) {
 async function foldFile(browser, file, check) {
   const address = pathToFileURL(file).href;
   const context = await browser.newContext(SCREEN);
-  const reader = await readerOf(context, address);
+  const reader = await readerOf(context, address, LOOK);
   const { count, numbers, patterns } = await walk(reader, check);
   const isDrawn = await reader.page.evaluate(() => window.__check.isDrawn());
   const unseen = isDrawn ? await choose(reader, count, check) : [];
@@ -476,7 +280,7 @@ async function foldFile(browser, file, check) {
   check('nothing is asked of a network', ...listed(outside));
 
   const number = numbers[Math.floor(numbers.length / 2)];
-  const sent = await readerOf(context, `${address}#step-${number}`);
+  const sent = await readerOf(context, `${address}#step-${number}`, LOOK);
   const says = await sent.page.locator('header p').textContent();
   check('an address opens at its step', says.startsWith(`Step ${number} of`), says);
   await context.close();

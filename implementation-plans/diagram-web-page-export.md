@@ -83,8 +83,8 @@ F for the other side, C for the crease pattern, R to reset the view, V for View.
 
 ### One file, with everything in it
 
-The player is about 200 KB, and the rest is the model. Hosting the player would save
-those 200 KB, and in return the file would need a connection, stop working if the
+The page's code and styles are 240 KB, and the rest is the model. Hosting them would save
+those 240 KB, and in return the file would need a connection, stop working if the
 address ever changes, and break when an old file meets a new player. So the player goes
 in the file.
 
@@ -170,32 +170,31 @@ Three parts, each used by the one after it:
 | Part | What it does | What it may use |
 | --- | --- | --- |
 | The player, `diagram/player/` | Takes a recorded model and a canvas. Told a step, how far it is folded, the view and the layers, it draws that, and says when something has changed | The app's drawing code. No React, store, engine, translations or analytics |
-| The page, `diagram/webPage/page/` | The strip, slider, sidebar and gestures, in whatever box it is given. Its words are handed to it | The player |
+| The page, `diagram/webPage/page/` | The strip, slider, sidebar and gestures, as a page of its own. Its words are handed to it | The player |
 | The export, `diagram/webPage/` | Records the open diagram and writes the file | The reader, the engine and the solver |
 
 - **The file** is the page and the player in one script, with the model.
-- **The tab's preview** puts the same page in a box of the export window. It cannot show
-  the file itself in a frame: the desktop app's security rules forbid scripts written into
-  a page. Tried in Chromium and WebKit with those rules, not in the desktop app itself.
-  With the web app's rules it works.
+- **The tab's preview** is the exported page itself, in a frame of the export window, so an
+  author sees what readers get. The desktop app's security rules forbid scripts written
+  into a page, so in the preview the page's script comes from a `blob:` address that the
+  app makes once. Nothing else is different. It works under those rules in Chromium and
+  WebKit.
 - **A view for folding along inside Ori Studio**, if it is wanted, is the player with the
   app's own controls, shortcuts and translations.
 
-What this starts from, in the prototype:
+How the page's code gets into a file: a plugin of the app's build
+(`apps/web/vite/diagramPage.ts`) bundles the page on its own, with its CSS modules, and
+gives the app the two as text, `virtual:diagram-page`. It is a chunk of its own, fetched
+when the tab opens. The same plugin serves the dev server and the unit tests, so there is
+nothing to build first and nothing generated to go stale.
 
-- The page runs 76 of the app's files (about 20,000 lines) exactly as they are, with no
-  React, store, engine or wasm among them. All that they name outside themselves is types.
-- Its own code is about 2,000 lines in three files. In the largest, some 1,000 lines hold
-  the state and draw, and about 600 are buttons and gestures. About ten lines cross from
-  the first to the second, so that is where to cut.
-- Three things in it are copies of the app's: Affine's formula, how a mark goes with its
-  layer, and the crease pattern's colors and widths. Each becomes one function or value
-  that both use.
+What was shared instead of copied: Affine's formula, how a mark goes with its layer, and
+the crease pattern's colors and widths. Each is one function or value that both use.
 
 **A folder, not a package.** The drawing code would have to move into the package with it,
 and 743 other files and 725 tests import something from those 76 files, while twenty
 open pull requests change the drawing's folders. A fence gives the same guarantee without the
-move: an ESLint rule like the one `src/paper3d/` has, and a check of the built player. The
+move: an ESLint rule like the one `src/paper3d/` has, and a check of the built page. The
 folder can become a package later if something outside this repository needs it.
 
 ### Keeping both from breaking
@@ -205,15 +204,18 @@ folder can become a package later if something outside this repository needs it.
 | The app's drawing changes, and the page breaks with it | There is one copy, so the tests of the video, the paper and the simulator are the page's too | CI, today |
 | The recorded model and the player disagree | One type for both, so that changing one alone does not compile | CI, typecheck |
 | The page's layers, marks or bright folds drift from the app's | Unit tests: layers equal the app's in all three kinds from both sides, a mark goes with its layer, and what is bright is what moves | CI, `web-tests` |
-| The player picks up React, the store or the engine | The fence, and a check of the built player: none of these in it, and no larger than a set size | CI, `web-client` |
-| A step throws, or never arrives | The built app exports the example crane, and a browser walks the file: every step forward, back and in jumps | CI, `web-client` |
-| Everything runs, and looks different | `npm run diagram-corpus` also draws the page's Before and After of every step, on the base and on the branch, and lists the steps that changed | By hand, before the PR |
+| The page picks up React, the store or the engine | The fence, and a test that bundles the page: none of these in it, and no larger than a set size | CI, lint and `web-tests` |
+| A step throws, never arrives, or leaves something behind in the next | The built app exports the example crane, and two browsers fold it from the file: every step forward, back and in jumps (`scripts/diagram-web-page-check.mjs`) | CI, `web-client` |
+| Everything runs, and looks different | `npm run diagram-corpus -- --web-pages` exports every diagram of the private corpus with the base and with the branch, draws each step before it, after it and with its layers apart, and lists the pictures that changed | By hand, before the PR |
 | A new version breaks a file someone already has | It cannot: each file has its own player | |
 
 - The walk is a step in the job that already installs both browsers, not a job of its own.
-  It takes 36 s on this Mac without a graphics card, and will take longer on CI.
+  It takes about 25 s on a Mac. Of seven faults put into the page to try it, it finds all
+  seven.
 - Browser checks wait until nothing moves, never for a fixed time. The prototype's checks
-  used fixed waits, and ten of them failed when the machine was busy.
+  used fixed waits, and ten of them failed when the machine was busy. All that the page
+  waits for is animation frames and pictures, so a script that hands out the frames knows
+  when it is at rest.
 - Little of the app itself changes: which folds the reader lights, the states it gives
   out, Affine's formula taken out of its scene, and the pattern's style exported. The rest
   is new files.
@@ -271,23 +273,24 @@ Not tried: a real iPhone or any Android phone, Firefox, and screen readers.
 ## Affected Areas
 
 - `apps/web/src/diagram/player/` (new): the player, and the type of what is recorded.
-- `apps/web/src/diagram/webPage/` (new): recording, the format and writing the file. The
-  page is in `page/`, with its own build, run by the hooks that build the wasm, and its
-  output untracked under `src/generated/`.
+- `apps/web/src/diagram/webPage/` (new): reading, recording, the format and writing the
+  file. The page is in `page/`.
+- `apps/web/vite/diagramPage.ts` (new): bundles the page into the app, as text.
 - `apps/web/eslint.config.js`: the fence round the player and the page.
-- `apps/web/src/components/diagram/DiagramExportModal.tsx`: the tab. New
-  `DiagramWebPagePage.tsx` beside `DiagramVideoPage.tsx`, with a CSS module.
+- `apps/web/src/components/diagram/DiagramExportModal.tsx`: the tab, whose parts are in
+  `components/diagram/webPage/` (new). It is loaded with Fold's code, as the Video tab is
+  (`DiagramFoldPage.tsx`).
 - `apps/web/src/diagram/video/`, `apps/web/src/fold/video/`: reused. The reader decides
-  which folds are bright, for the video as well, and has to give out the states it folds
+  which folds are bright, for the video as well, and gives out the states it folds
   between, for the layers.
 - `apps/web/src/cp-workspace/folded/foldedLayerSpread.ts`, `layerSpreadSettings.ts`,
   `packages/layer-spread`: the kinds, their ranges and defaults come from here, so that
   the page and the app cannot drift apart.
 - `apps/web/src/analytics/events.ts`, `docs/analytics.md`: exported, dismissed and failed,
   as the video has, with bucketed counts. The page itself reports nothing.
-- `scripts/diagram-dataset/`, `apps/web/src/diagram/dataset/`: the page's pictures in the
-  corpus run.
-- `.github/workflows/ci.yml`: the walk and the built player's check, in `web-client`.
+- `apps/web/vite.config.ts`: the page's code is not fetched ahead of use.
+- `scripts/diagram-web-page-check.mjs` (new), `.github/workflows/ci.yml`: the walk.
+- `scripts/diagram-dataset/webPages.mjs` (new): the page's pictures in the corpus run.
 - Translations: the tab's words and the page's.
 
 ## Checklist
@@ -300,15 +303,15 @@ Not tried: a real iPhone or any Android phone, Firefox, and screen readers.
 - [x] Work out how the file and Ori Studio share one player, and what guards both
 - [x] Agree the design
 - [x] The reader lights the folds a step makes, in the video too
-- [ ] The player in its folder, fenced, with Affine's formula, marks and the pattern's style
+- [x] The player in its folder, fenced, with Affine's formula, marks and the pattern's style
       shared with the app instead of copied
-- [ ] Record the layers and marks at export, with tests against the app's own spreads
-- [ ] The format, with a number, and the file's writer: every word from the author escaped
-- [ ] The page as its own build, in any box: strip, slider, words, sidebar and drawer
-- [ ] The walk and the built player's check in CI, and the page's pictures in the corpus run
-- [ ] The plain pictures for where no script runs
+- [x] Record the layers and marks at export, with tests against the app's own spreads
+- [x] The format, with a number, and the file's writer: every word from the author escaped
+- [x] The page as its own build: strip, slider, words, sidebar and drawer
+- [x] The walk and the built page's check in CI, and the page's pictures in the corpus run
+- [x] The plain pictures for where no script runs
 - [ ] The tab: preview, options, size, Export, on the web and in the desktop app
-- [ ] Analytics and translations
+- [x] Analytics and translations
 - [ ] Check with the diagram corpus, a real iPhone and an Android phone, Firefox, the
       keyboard, a screen reader, and with reduced motion
 - [ ] Later: a link from Ori Studio

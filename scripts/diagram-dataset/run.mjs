@@ -4,7 +4,7 @@
  * that shows only the steps that changed. See tests/corpus/README.md
  * ("Diagram corpus") and implementation-plans/diagram-regression-corpus.md.
  *
- *   npm run diagram-corpus -- [--base <ref>] [--case <slug>[,<slug>...]] [--with-big]
+ *   npm run diagram-corpus -- [--base <ref>] [--case <slug>[,<slug>...]] [--with-big] [--web-pages]
  *   npm run diagram-corpus -- --remove-checkouts
  *
  * "Before" is the merge-base with origin/main, or --base: a second checkout of
@@ -13,6 +13,9 @@
  * working copy, uncommitted edits included. Everything written lands in the
  * corpus folder (results/, reports/) or the checkout cache, never in a
  * checkout of the repository.
+ *
+ * --web-pages adds the pages that the diagrams are exported as: each side's
+ * app is built, and Chromium exports and draws every one (webPages.mjs).
  *
  * Every child runs on this script's own Node (22, as CI), and vitest is
  * started from each checkout's own node_modules, so no PATH lookup can pick
@@ -32,6 +35,7 @@ import {
 } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { compareWebPages, drawWebPages, hasWebPages } from './webPages.mjs';
 
 /** The harness: copied from the working copy into the "before" checkout, so both sides check alike. */
 const HARNESS = [
@@ -51,6 +55,18 @@ const BRIDGES = [
   { crate: 'oristudio-cp-wasm', script: 'build:oristudio-cp-wasm' },
   { crate: 'oristudio-layer-spread-wasm', script: 'build:oristudio-layer-spread-wasm' },
 ];
+/** An exported page is read from Fold's steps too. */
+const WEB_PAGE_BRIDGES = [
+  ...BRIDGES,
+  { crate: 'oristudio-fold-wasm', script: 'build:oristudio-fold-wasm' },
+];
+/** What draws the exported pages, and the app's own that makes them: a commit older than it exports none. */
+const WEB_PAGE_HARNESS = [
+  'scripts/diagram-dataset/webPages.mjs',
+  'scripts/lib/diagram-web-page.mjs',
+  'scripts/lib/canvasShots.mjs',
+];
+const WEB_PAGE_SOURCE = 'apps/web/vite/diagramPage.ts';
 const SUITE = 'src/diagram/dataset/diagramDataset.test.ts';
 const REPORT = 'src/diagram/dataset/diagramDatasetReport.test.ts';
 
@@ -87,7 +103,13 @@ function step(message) {
 }
 
 function parseArgs(argv) {
-  const options = { base: null, cases: [], withBig: false, removeCheckouts: false };
+  const options = {
+    base: null,
+    cases: [],
+    withBig: false,
+    webPages: false,
+    removeCheckouts: false,
+  };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const value = () => {
@@ -104,10 +126,11 @@ function parseArgs(argv) {
           .filter(Boolean)
       );
     else if (arg === '--with-big') options.withBig = true;
+    else if (arg === '--web-pages') options.webPages = true;
     else if (arg === '--remove-checkouts') options.removeCheckouts = true;
     else if (arg === '--help' || arg === '-h') {
       console.log(
-        'usage: npm run diagram-corpus -- [--base <ref>] [--case <slug>[,<slug>...]] [--with-big]\n' +
+        'usage: npm run diagram-corpus -- [--base <ref>] [--case <slug>[,<slug>...]] [--with-big] [--web-pages]\n' +
           '       npm run diagram-corpus -- --remove-checkouts'
       );
       process.exit(0);
@@ -258,10 +281,10 @@ function removeCheckouts(repo) {
 }
 
 /** The working copy, rebuilt where it is stale: the "after" side, and the source of every bridge "before" reuses. */
-function prepareWorkingCopy(repo, sourcesByBridge) {
+function prepareWorkingCopy(repo, bridges, sourcesByBridge) {
   step('Building the simulator and layer-spread packages in the working copy');
   npm(repo, ['--workspace', '@treemaker/web', 'run', 'build:simulator']);
-  for (const { crate, script } of BRIDGES) {
+  for (const { crate, script } of bridges) {
     const wasm = bridgeWasm(repo, crate);
     const built = existsSync(wasm) ? statSync(wasm).mtimeMs : 0;
     if (built > newestSource(repo, sourcesByBridge.get(crate))) {
@@ -274,7 +297,7 @@ function prepareWorkingCopy(repo, sourcesByBridge) {
 }
 
 /** A detached checkout of `commit`, made ready to run the harness: the "before" side. */
-function prepareBaseCheckout(repo, commit, reuse) {
+function prepareBaseCheckout(repo, commit, bridges, reuse) {
   const checkout = join(cacheRoot(), 'checkouts', commit.slice(0, 12));
   git(repo, 'worktree', 'prune');
   if (existsSync(checkout)) {
@@ -303,7 +326,7 @@ function prepareBaseCheckout(repo, commit, reuse) {
   const copied = run('cp', ['-cRp', generated, join(checkout, 'apps/web/src/generated')]);
   if (copied.status !== 0)
     cpSync(generated, join(checkout, 'apps/web/src/generated'), { recursive: true });
-  for (const { crate, script } of BRIDGES) {
+  for (const { crate, script } of bridges) {
     if (reuse.get(crate)) {
       console.log(`    ${crate}: the same Rust on both sides; reusing the working copy's build`);
       continue;
@@ -342,7 +365,27 @@ function vitest(checkout, file, env) {
   return result.status === 0;
 }
 
-function main() {
+const digestWebPageHarness = (repo) => digestFiles(repo, WEB_PAGE_HARNESS).slice(0, 8);
+
+/** The app as `vite build` makes it, which the web pages are exported from. */
+function buildApp(checkout) {
+  step(`Building the app in ${checkout}`);
+  const vite = join(checkout, 'node_modules/vite/bin/vite.js');
+  const cwd = join(checkout, 'apps/web');
+  const built = run(process.execPath, [vite, 'build', '--logLevel', 'error'], { cwd });
+  if (built.status !== 0) fail(`vite build failed in ${checkout}:\n${built.stderr}`);
+  return join(cwd, 'dist');
+}
+
+/** The corpus's files that this run takes, as the suite selects them (`datasetCorpus.ts`). */
+function corpusModels(corpus, { cases, withBig }) {
+  const { cases: all } = JSON.parse(readFileSync(join(corpus, 'manifest.json'), 'utf8'));
+  const isTaken = ({ slug, run }) =>
+    cases.length > 0 ? cases.includes(slug) : run !== 'on-request' || withBig;
+  return all.filter(isTaken).map(({ slug, file }) => ({ slug, file: join(corpus, file) }));
+}
+
+async function main() {
   const options = parseArgs(process.argv.slice(2));
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   if (options.removeCheckouts) return removeCheckouts(repo);
@@ -381,25 +424,27 @@ function main() {
   );
 
   // The working copy first: "before" reuses its bridges, so they must be fresh before they are copied.
-  const sourcesByBridge = new Map(BRIDGES.map(({ crate }) => [crate, bridgeSources(repo, crate)]));
-  prepareWorkingCopy(repo, sourcesByBridge);
+  const bridges = options.webPages ? WEB_PAGE_BRIDGES : BRIDGES;
+  const sourcesByBridge = new Map(bridges.map(({ crate }) => [crate, bridgeSources(repo, crate)]));
+  prepareWorkingCopy(repo, bridges, sourcesByBridge);
   const reuse = new Map(
-    BRIDGES.map(({ crate }) => [crate, sameAsCommit(repo, base, sourcesByBridge.get(crate))])
+    bridges.map(({ crate }) => [crate, sameAsCommit(repo, base, sourcesByBridge.get(crate))])
   );
   // What "before" runs on is part of its results' name: the bridges it reuses, by content, or built from its own sources.
-  const provenance = createHash('sha256')
-    .update(
-      JSON.stringify({
-        node: process.versions.node.split('.')[0],
-        cases: [...options.cases].sort(),
-        withBig: options.withBig,
-        bridges: BRIDGES.map(({ crate }) =>
-          reuse.get(crate) ? sha256File(bridgeWasm(repo, crate)) : 'built-from-base'
-        ),
-      })
-    )
-    .digest('hex')
-    .slice(0, 8);
+  const provenanceOn = (run) =>
+    createHash('sha256')
+      .update(
+        JSON.stringify({
+          node: process.versions.node.split('.')[0],
+          cases: [...options.cases].sort(),
+          withBig: options.withBig,
+          bridges: run.map(({ crate }) =>
+            reuse.get(crate) ? sha256File(bridgeWasm(repo, crate)) : 'built-from-base'
+          ),
+        })
+      )
+      .digest('hex')
+      .slice(0, 8);
   const caseEnv = {
     ORI_DIAGRAM_DATASET_DIR: corpus,
     ORI_DIAGRAM_DATASET_REQUIRED: '1',
@@ -408,11 +453,13 @@ function main() {
   };
 
   const results = join(corpus, 'results');
-  const before = join(results, `${base.slice(0, 12)}-h${harness}-c${manifest}-r${provenance}`);
+  const named = (by, run) =>
+    join(results, `${base.slice(0, 12)}-${by}-c${manifest}-r${provenanceOn(run)}`);
+  const before = named(`h${harness}`, BRIDGES);
   if (existsSync(join(before, 'results.json'))) {
     step(`Reusing "before" results: ${before}`);
   } else {
-    const checkout = prepareBaseCheckout(repo, base, reuse);
+    const checkout = prepareBaseCheckout(repo, base, bridges, reuse);
     const pending = `${before}.partial`;
     rmSync(pending, { recursive: true, force: true });
     step(`Running "before" in ${checkout}`);
@@ -454,6 +501,26 @@ function main() {
   }
   console.log(`\n${readFileSync(join(report, 'summary.txt'), 'utf8').trim()}`);
   console.log(`Report (local only; never attach it to a PR): ${join(report, 'index.html')}`);
+  if (!options.webPages) return;
+
+  const hasPages = run('git', ['cat-file', '-e', `${base}:${WEB_PAGE_SOURCE}`], { cwd: repo });
+  const pages = {
+    before:
+      hasPages.status === 0 ? named(`w${digestWebPageHarness(repo)}`, WEB_PAGE_BRIDGES) : null,
+    after: join(results, `working-${basename(repo)}-web-pages`),
+    report,
+  };
+  const models = corpusModels(corpus, options);
+  if (pages.before && !hasWebPages(pages.before)) {
+    const checkout = prepareBaseCheckout(repo, base, bridges, reuse);
+    step(`Exporting web pages on "before" in ${checkout}`);
+    await drawWebPages({ dist: buildApp(checkout), models, out: pages.before });
+  }
+  rmSync(pages.after, { recursive: true, force: true });
+  step('Exporting web pages on "after" in the working copy');
+  await drawWebPages({ dist: buildApp(repo), models, out: pages.after });
+  console.log(`\n${await compareWebPages(pages)}`);
+  console.log(`Report (local only; never attach it to a PR): ${join(report, 'web-pages.html')}`);
 }
 
-main();
+await main();

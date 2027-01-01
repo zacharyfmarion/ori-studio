@@ -415,7 +415,9 @@ in `implementation-plans/angle-restricted-endpoint-snap.md`.)
 - Changes to how diagram pictures are captured, painted, laid out or marked out
   of date need `npm run diagram-corpus` (Node 22) before the PR; put its one-line
   summary in the PR and nothing else from it (`tests/corpus/README.md`,
-  "Diagram corpus").
+  "Diagram corpus"). Changes to the web page a diagram is exported as, or to the
+  video code it is made of (`apps/web/src/diagram/{player,webPage,video}`,
+  `fold/video`), need it with `-- --web-pages`.
 - Docs-only and workflow-only changes can usually be validated with
   `git diff --check`.
 
@@ -431,8 +433,9 @@ the same way (`.github/actions/setup-web`, `.github/actions/build-wasm`):
   check, builds the wasm, and runs the ReferenceFinder oracle and cross-check,
   typecheck, and the simulator and script tests. Then it builds and prerenders
   the site, and checks the result in real browsers: the landing's JS/CSS
-  budget, the WebKit PWA lane, and the static first paint lane
-  (`scripts/static-paint-check.mjs`).
+  budget, the WebKit PWA lane, the static first paint lane
+  (`scripts/static-paint-check.mjs`), and a diagram exported as a web page,
+  folded from its file (`scripts/diagram-web-page-check.mjs`).
 - `web-tests`: the web unit tests, with `--ignore-scripts` so they do not
   rebuild what the wasm step just built.
 - `native-oracle`: installs Tauri Linux dependencies, runs Rust format, clippy,
