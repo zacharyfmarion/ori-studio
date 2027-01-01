@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { flapOver } from '../../fold/video/foldMovingPaper.testSupport';
 import { legOf } from '../../fold/video/foldVideoPaper.fixtures';
-import { recordedStrip, stepOf, STRIP } from './recordedDiagram.testSupport';
+import { FOLD_VIDEO_UNMOVED_MS } from '../../fold/video/foldVideoPlan';
+import { drawingOf, lineAt, recordedStrip, stepOf, STRIP } from './recordedDiagram.testSupport';
 import { stepMomentAt, stepParts, stepTimeline } from './stepTimeline';
 
 const { steps } = recordedStrip();
@@ -35,6 +36,19 @@ describe('what can be done with a step', () => {
     expect(stepParts(timelines[STRIP.turns]!)).toEqual([
       { from: 0, to: 1, ms: 1000, isFold: true },
     ]);
+  });
+
+  it('ends with its last fold where no layers open after it, to the last digit', () => {
+    const leg = legOf({ paper: flapOver(3) });
+    const drawing = drawingOf([lineAt(0.6)]);
+    // Added up in another order, these come to a hair more.
+    for (const folds of [
+      [840, FOLD_VIDEO_UNMOVED_MS],
+      [FOLD_VIDEO_UNMOVED_MS, 840],
+    ]) {
+      const step = stepOf({ legs: [leg, leg], words: '' }, { folds, drawing });
+      expect(stepTimeline(step).legs.at(-1)!.to).toBe(1);
+    }
   });
 
   it('shortens a fold that is not shown among others that are', () => {

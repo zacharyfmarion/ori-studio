@@ -57,17 +57,15 @@ export function stepTimeline(step: RecordedStep): StepTimeline {
   const lead = isDrawn || (spread.before && !isTurn) ? LEAD_MS : 0;
   const tail = spread.after && !isTurn ? TAIL_MS : 0;
   const times = legs.map((leg, k) => (leg.cut ? JUMP_MS : (step.folds[k] ?? FOLD_MS)));
-  const whole = lead + times.reduce((sum, ms) => sum + ms, 0) + tail;
   let passed = lead;
+  const spans = times.map((ms) => ({ from: passed, to: (passed += ms), ms }));
+  // Not added up again: in another order, the last fold could end a hair before the step does.
+  const whole = passed + tail;
   return {
     motion: 'moves',
     lead: lead / whole,
     tail: tail / whole,
-    legs: times.map((ms) => {
-      const from = passed / whole;
-      passed += ms;
-      return { from, to: passed / whole, ms };
-    }),
+    legs: spans.map(({ from, to, ms }) => ({ from: from / whole, to: to / whole, ms })),
   };
 }
 
