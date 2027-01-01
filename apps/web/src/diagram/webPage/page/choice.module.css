@@ -25,3 +25,11 @@
   color: var(--ink);
   font-weight: 600;
 }
+
+/* Of four, a phone has room for three in a row: two and two, so that none is left by itself. */
+@media (max-width: 480px) {
+  .option:first-child:nth-last-child(4),
+  .option:first-child:nth-last-child(4) ~ .option {
+    flex-basis: 34%;
+  }
+}

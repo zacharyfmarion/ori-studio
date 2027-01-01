@@ -1,8 +1,10 @@
 # Export a diagram as a web page
 
 Status: built, 2026-12-31: the player, the page, the "Web page" tab, and the Video tab's
-bright folds. What is left is at the end of the checklist. "The prototype" below is the
-page that the design was tried on first; none of its code is in the app.
+bright folds. Changed on 2027-01-01 after it was first tried out: the speed, the layers of
+each step, and what was found on the way. What is left is at the end of the checklist. "The
+prototype" below is the page that the design was tried on first; none of its code is in the
+app.
 
 ## Goal
 
@@ -31,8 +33,10 @@ comes back. Then, from top to bottom:
 3. The model, as large as the space allows.
 4. The step's number and words. Their room is the same on every step, so that nothing
    moves from one to the next.
-5. Play, the slider from Before to After, Repeat and speed (1×, ½×, ¼×).
-6. Previous and Next. Next finishes the fold, then goes on. Previous unfolds back.
+5. Play, the slider from Before to After, and Repeat.
+6. Previous and Next. Next folds what is left of the step, then goes on; asked again while
+   it folds, it goes on at once. Previous unfolds back. A tap in the strip goes straight to
+   that step, as does Next from the cover, to step 1.
 
 **The slider.** At Before, the picture is exactly the author's, arrows included. As it
 moves, the arrows fade and the paper folds. A step of several folds has a mark between
@@ -49,6 +53,10 @@ them. What a step can do depends on what is known of it:
 side" shows the back. "Reset view" appears once the view has changed. The author's view
 comes back at each step.
 
+The arrows and lines of a step are in the plane of its picture. On a flat model they follow
+the paper when it is turned. A model that stands out of that plane would have them hang
+beside it, so there they go as the turn begins, and come back with the author's view.
+
 **View options are in a sidebar, never over the model.**
 
 - At 1001 px and wider: a sidebar at the right, open from the start. View hides it.
@@ -56,8 +64,13 @@ comes back at each step.
   into the space beside it, so that you see what you change. The ✕, a tap outside or
   Escape closes it. Nothing of it is on a phone's screen while it is closed.
 
-It holds, in this order: the Crease pattern switch; Paper color, eight of them, with
-the page's own colors following the paper; and Layers.
+It holds, in this order: a switch for the crease pattern and one for animations; Speed;
+Paper color, eight of them, with the page's own colors following the paper; and Layers.
+
+**Speed.** A fold takes as long as it does in a video, and the choice is the video's own:
+Slow, Normal, Fast, or Custom from 0.25× to 4×. With Animations off, only Play moves
+anything by itself: a step, a side and the layers are there at once. It is off at first
+where the device asks for less motion. The page remembers both.
 
 **Layers.**
 
@@ -65,11 +78,13 @@ the page's own colors following the paper; and Layers.
 - "Spread by": Default, Affine or Depth, the app's three kinds, each with a round pad
   for its direction. Affine also has "Keep still": Top or Bottom, and the credit the app
   shows for it.
-- "As drawn" goes back to the author's, and is there only when something has changed.
-- Changing how far keeps each step's own way of spreading. Changing the way applies to
-  every step. Both stay from step to step.
+- What a reader changes is that step's and no other's. It is as they left it when they come
+  back to it. "Reset" goes back to the author's, and is there only when something has
+  changed.
 - Layers close before the paper moves and open again once it lies still.
-- Marks go with the layer they are on. A close-up keeps its subject in its circle.
+- Marks go with the layer they are on. None grows by more than half, however far its layers
+  part, and a fold line gets longer and not thicker. A close-up keeps its subject in its
+  circle.
 
 **The model keeps clear of what lies over the stage.** With the drawer out, or the small
 crease pattern in the corner, it is placed in the part that is left, as if that were all
@@ -89,7 +104,8 @@ pattern.
 **While folding.** The screen stays on where the browser allows it. The page remembers
 the step. `#step-12` in the address opens that step. Keys: ← → to go, Space to play,
 F for the other side, C for the crease pattern, R to reset the view, V for View. A key
-that is held goes through the steps and stops at the last one.
+that is held goes through the steps and stops at the last one. What a pointer was on keeps
+no keys: once a slider has been dragged, the arrows are for the steps again.
 
 **Browsers.** Safari 15.4, Chrome and Edge 105, Firefox 110, and later ones: whoever folds
 may have an older phone than the author. Those versions were not at hand to try. What the
@@ -265,6 +281,20 @@ Found while it was reviewed, and to keep:
 - A step that cannot be drawn shows its card's picture, and is left out of a fade instead
   of spoiling the step beside it.
 
+Found when it was first tried out, and to keep:
+
+- What a step's marks are on is worked out in the picture they were drawn on, whatever is on
+  the stage when that is first asked for. A close-up that was reached from another close-up
+  took it from that one's picture: its arrows were up to 19 times their size, and its paper
+  slid off the stage.
+- A layer is known from one step to the next by its place on the sheet. The same number is
+  another layer in the next step's paper, and the model jumped on its way there.
+- A stylesheet none of whose classes the code names is left out of the bundle without a word.
+  That was the plain list's: it was seen for a moment as the page opened, and had no layout
+  where no script runs. A test of the built page looks for its rules.
+- Whatever can start a fold or a turn asks first whether the step has one. F on a step that
+  is only a picture left the stage empty.
+
 ### The tab
 
 A live preview of the page at the left, with a switch between computer and phone. At the
@@ -292,6 +322,10 @@ the file's name and size, and Export.
   graphics card.
 - 268 random runs of 50 or 60 actions each, on more than twenty diagrams, all come to rest
   as they should, and leave no picture in memory once closed.
+- Some 3,700 random actions by mouse and key, in Chrome and WebKit, at seven sizes of window
+  and on nine diagrams: the place, the buttons, the layers and the address are right after
+  each, and a step put back is the picture it was at first. They found two of the faults
+  above. What a reader does by touch was gone through once, with a phone's touch events.
 - On all five diagrams, everything that is bright in the crease pattern is a fold that the
   paper makes in that step, and every fold made is bright. The ten steps that say to crease
   only part of a fold have that part bright. Before the change, 0.5% to 7% of the folds
@@ -354,6 +388,8 @@ Not tried: a real iPhone, any Android phone, a screen reader, and the Windows ap
 - [x] The tab: preview, options, size, Export, on the web and in the desktop app
 - [x] Analytics and translations
 - [x] Check with the diagram corpus, Firefox, the keyboard, and with reduced motion
+- [x] First round of trying it out: the video's speeds, Animations, layers for each step,
+      no marks beside a turned 3D step, no list while it loads, and no more giant arrows
 - [ ] Check on a real iPhone and an Android phone, which need the page at an address, and
       with a screen reader
 - [ ] Later: a link from Ori Studio
