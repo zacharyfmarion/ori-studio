@@ -12,8 +12,8 @@
  * things look never fails it:
  *
  * - A step looks the same however its reader got there: on, back, by a jump, or in a hurry
- *   with the model still turned by hand. What one step leaves behind in the next is the kind
- *   of fault that hides here.
+ *   with the model still turned by hand, and with the layers of another step open. What one
+ *   step leaves behind in the next is the kind of fault that hides here.
  * - It shows its author's picture, which its card in the strip has too.
  * - A step that folds looks different after it, and so does one whose layers, side or color
  *   are changed; put back, each is as it was.
@@ -21,7 +21,7 @@
  *   shows.
  * - Nothing is thrown or logged as an error, and nothing is asked of a network.
  * - Without scripts, as on an iPhone that opens the file from Files, every step is there as
- *   a picture with its words.
+ *   a picture with its words. Nobody else gets to see that list.
  *
  * A browser with no WebGL shows its reader the steps as still pictures, and is held to the
  * rest of it. One of the two has to draw.
@@ -56,7 +56,7 @@ const SAME_AS_CARD = 0.05;
 const OTHER = 0.0005;
 /** As many jumps as take in near and far, on and back. */
 const JUMPS = 6;
-/** As many steps as are taken in a hurry after a jump. */
+/** As many times as the next step is asked for in a hurry after a jump, while one folds too. */
 const HURRIED = 2;
 /** As many steps as have their layers opened in every way. */
 const OPENED = 4;
@@ -122,6 +122,9 @@ async function walk(reader, check) {
   let near = 1;
   let patterns = 0;
   await button('Start folding').click();
+  // As fast as it goes, so that fewer pictures are to be drawn.
+  await button('Custom').click();
+  await page.getByRole('slider', { name: 'Custom speed' }).fill('1000');
   // Only a diagram with crease patterns has the switch.
   const creasePatterns = page.getByRole('switch', { name: 'Crease pattern' });
   const hasPatterns = (await creasePatterns.count()) > 0;
@@ -183,7 +186,10 @@ async function walk(reader, check) {
     await isAsBefore(k, back);
   }
   check('going back shows each step as it was', ...listed(back));
+  const animations = page.getByRole('switch', { name: 'Animations' });
   for (let jump = 1, k = 0; jump <= JUMPS; jump += 1) {
+    // Half of them with nothing that moves by itself.
+    if (2 * jump === JUMPS + 2) await animations.click();
     k = (k + Math.round(steps.length * 0.38) + jump) % steps.length;
     await page.keyboard.press('f');
     await reader.jumpTo(k);
@@ -193,10 +199,13 @@ async function walk(reader, check) {
     for (let step = 0; step < by; step += 1) {
       await page.keyboard.press(isNearEnd ? 'ArrowLeft' : 'ArrowRight');
     }
-    k += isNearEnd ? -by : by;
-    await arrive(k);
+    await reader.toRest();
+    const from = k;
+    k = Number(await page.locator('[data-place]').getAttribute('data-place'));
+    if (isNearEnd ? k >= from : k <= from) hurried.push(`${names[from]} leads to ${names[k]}`);
     await isAsBefore(k, hurried);
   }
+  await animations.click();
   check('a jump shows a step as it was', ...listed(jumped));
   check('so do several steps in a hurry', ...listed(hurried));
   if (hasPatterns) await creasePatterns.click();
@@ -226,10 +235,13 @@ async function choose(reader, count, check) {
   };
   const ways = ['Affine', 'Depth', 'Default'].map((way) => () => press(button(way)));
   const canOpen = () => apart.evaluate((slider) => !slider.closest('[inert]'));
-  const asDrawn = (section) => () => press(button('As drawn').nth(section));
+  const asDrawn = () => press(button('As drawn'));
   const choices = {
-    'another color': { changes: [() => press(button('Blue'))], restore: asDrawn(0) },
-    'layers apart': { changes: [slideApart, ...ways], restore: asDrawn(1) },
+    'another color': { changes: [() => press(button('Blue'))], restore: asDrawn },
+    'layers apart': {
+      changes: [slideApart, ...ways],
+      restore: () => press(button('Reset this step’s layers')),
+    },
     'the other side': {
       changes: [() => press(button('Other side'))],
       restore: () => press(button('Reset view')),
@@ -237,20 +249,35 @@ async function choose(reader, count, check) {
   };
 
   let opened = 0;
+  const touched = [];
   for (let k = 0; k < count && opened < OPENED; k += 1) {
     await reader.jumpTo(k);
     if (!(await canOpen())) continue;
     opened += 1;
     await unfold();
     for (const [what, choice] of Object.entries(choices)) await putBack(what, k, choice);
+    // Left open, they are this step's and not the next one's.
+    if (k + 1 === count) continue;
+    const next = async () => {
+      await reader.jumpTo(k + 1);
+      await unfold();
+    };
+    await next();
+    await note('next');
+    await reader.jumpTo(k);
+    await slideApart();
+    await next();
+    const share = await differs('next');
+    if (share > SAME) touched.push(`${k + 1} by ${(100 * share).toFixed(1)}%`);
   }
+  check('layers that are left open change no other step', ...listed(touched));
   const inStrip = 'another color in the strip';
   const cards = () =>
     page.locator('nav li img').evaluateAll((all) => all.map(({ src }) => src).join());
   const drawn = await cards();
   await press(button('Blue'));
   if ((await cards()) !== drawn) shown.add(inStrip);
-  await asDrawn(0)();
+  await asDrawn();
   if ((await cards()) !== drawn) unlike.push('the strip');
   check('what is put back is as it was', ...listed(unlike));
   return [...Object.keys(choices), inStrip].filter((what) => !shown.has(what));
@@ -262,6 +289,9 @@ async function readPlain(browser, address, count, check) {
   const page = await context.newPage();
   await page.goto(address);
   const items = page.locator('article li');
+  const isLaidOut = await items
+    .first()
+    .evaluate((item) => getComputedStyle(item.parentElement).display === 'grid');
   const withPictures = page.locator('article li:has(img)');
   const broken = await page
     .locator('article img')
@@ -269,8 +299,8 @@ async function readPlain(browser, address, count, check) {
   const found = [await items.count(), await withPictures.count(), broken];
   check(
     'without scripts every step is a picture with its words',
-    found[0] === count && found[1] > 0 && found[2] === 0,
-    `${found[0]} of ${count} steps, ${found[1]} pictures, ${found[2]} of them broken`
+    isLaidOut && found[0] === count && found[1] > 0 && found[2] === 0,
+    `${found[0]} of ${count} steps, ${found[1]} pictures, ${found[2]} of them broken${isLaidOut ? '' : ', without their styles'}`
   );
   await context.close();
 }
@@ -280,6 +310,8 @@ async function foldFile(browser, file, check) {
   const address = pathToFileURL(file).href;
   const context = await browser.newContext(SCREEN);
   const reader = await readerOf(context, address, LOOK);
+  const isListSeen = await reader.page.evaluate(() => window.__check.isListSeen());
+  check('who can run the page is not shown its list first', !isListSeen);
   const { count, numbers, patterns } = await walk(reader, check);
   const isDrawn = await reader.page.evaluate(() => window.__check.isDrawn());
   const unseen = isDrawn ? await choose(reader, count, check) : [];

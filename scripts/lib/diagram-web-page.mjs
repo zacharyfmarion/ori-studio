@@ -166,9 +166,17 @@ function driveFrames({ frameMs, look: { width, height } }) {
     return [left, top, right - left, bottom - top];
   };
 
+  // Before the page's own, which takes the list's place.
+  let isListSeen = false;
+  document.addEventListener('DOMContentLoaded', () => {
+    isListSeen = document.querySelector('article').getClientRects().length > 0;
+  });
+
   const seen = new Map();
   window.__check = {
     isDrawn: () => drawn !== null,
+    /** Whether the steps for who runs no scripts could be seen before the page was there. */
+    isListSeen: () => isListSeen,
     isAtRest: () => asked.size === 0 && !isPosted && waits === 0,
     /** The model's picture, as the bytes of a PNG in base64. */
     picture() {
