@@ -155,6 +155,8 @@ import {
   releaseOristudioCpDocument,
   runOristudioCpCheckCommand,
   setOristudioCpFoldedFigureModel as setRuntimeOristudioCpFoldedFigureModel,
+  reopenOristudioCpDocument,
+  setOristudioCpShownDocument,
 } from '../oristudioCpRuntime';
 import { FOLD_RUN_NONE, foldCancellationAvailable } from '../../../lib/foldCancellation';
 import {
@@ -175,6 +177,7 @@ import type {
   OristudioCpPressedFigure,
   OristudioCpSelectionLayerOrderOpening,
   OristudioCpFoldRunKind,
+  OristudioCpHistoryEntry,
   WorkspaceSliceCreator,
   WorkspaceState,
 } from '../types';
@@ -188,6 +191,7 @@ import {
   foldedFigureHandleEpoch,
   releaseFoldedFigureHandle,
   releaseFoldedFigureHandles,
+  forgetFoldedFigureHandles,
   resetFoldedFigureHandles,
   retainFoldedFigureHandles,
   setFoldedFigureHandleFree,
@@ -235,6 +239,7 @@ import {
   holdFoldedFigureAtRest,
   holdFoldedPlaceholderAtRest,
 } from '../../../cp-workspace/folded/foldedFiguresAtRest';
+import { foldedFiguresWithoutEngine } from '../../../cp-workspace/folded/foldedFiguresWithoutEngine';
 import { nextFoldedFigureId } from '../../../cp-workspace/folded/foldedFigureIds';
 import { foldPressMoved, markFoldPress } from '../../../cp-workspace/folded/foldPress';
 import {
@@ -499,12 +504,62 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
   // "Folding…" toast whose Stop writes into a dead worker's buffer. A run on an
   // engine of its own is not on the one that went, and stays to be stopped.
   stopListeningForCpEngineLoss?.();
-  stopListeningForCpEngineLoss = onEngineLost(({ engine }) => {
+  stopListeningForCpEngineLoss = onEngineLost(({ engine, failure }) => {
     if (engine !== 'oristudio-cp') return;
     const runs = Object.entries(get().oristudioCpFoldRuns);
     const going = runs.filter(([, run]) => run.ownEngine);
     if (going.length < runs.length) set({ oristudioCpFoldRuns: Object.fromEntries(going) });
+    letGoOfLostFolds();
+    // An engine the browser could not fetch is not there to open anything in.
+    if (!failure?.loadFailed) void reopenShownDocument();
   });
+
+  // What an engine that replaces a crashed one is given to open.
+  setOristudioCpShownDocument(() => get().oristudioCpDocument);
+
+  /**
+   * The engine went, and every fold with it: no figure on the canvas or in
+   * undo's reach may name one, since the next engine numbers its own from 0.
+   */
+  function letGoOfLostFolds(): void {
+    const state = get();
+    const left = foldedFiguresWithoutEngine();
+    const withoutFolds = (entry: OristudioCpHistoryEntry): OristudioCpHistoryEntry => ({
+      ...entry,
+      foldedFigures: left(entry.foldedFigures ?? []),
+    });
+    const lost = {
+      oristudioCpFoldedFigures: left(state.oristudioCpFoldedFigures),
+      oristudioCpHistoryPast: state.oristudioCpHistoryPast.map(withoutFolds),
+      oristudioCpHistoryFuture: state.oristudioCpHistoryFuture.map(withoutFolds),
+    };
+    forgetFoldedFigureHandles();
+    lastWrittenKernelModel.clear();
+    set(lost);
+  }
+
+  let reopeningShownDocument = false;
+
+  /**
+   * Open the pattern in the engine that replaces a crashed one, for the store to
+   * name it by the handle it has there. Once for a crash: a pattern that crashes
+   * the new engine as it opens waits for the user's next command to try again.
+   */
+  async function reopenShownDocument(): Promise<void> {
+    const shown = get().oristudioCpDocument;
+    if (!shown || reopeningShownDocument) return;
+    reopeningShownDocument = true;
+    try {
+      const handle = await reopenOristudioCpDocument();
+      const live = get().oristudioCpDocument;
+      if (handle !== null && live?.loadSerial === shown.loadSerial && live.handle !== handle)
+        set({ oristudioCpDocument: { ...live, handle } });
+    } catch (error) {
+      console.error('[ori-studio] the crease pattern did not reopen in a new engine', error);
+    } finally {
+      reopeningShownDocument = false;
+    }
+  }
 
   // Handles are owned by reachability (live list + history), not by the delete
   // action — see cp-workspace/foldedFigureHandles.

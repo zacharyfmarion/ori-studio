@@ -225,6 +225,17 @@ describe('the crease-pattern tools over a pattern that is not Edit’s', () => {
     expect(useWorkspaceStore.getState()).toBe(edit);
   });
 
+  it('keep their zoom under a kernel that replaces a crashed one, and not under another pattern', async () => {
+    open();
+    const fitted = cpOverlayViewStore.get()!.model.ex[0];
+    await press(/^Zoom In/);
+    const zoomed = cpOverlayViewStore.get()!.model.ex[0];
+    act(() => editor.setState({ document: { ...editor.getState().document!, handle: 7 } }));
+    expect(cpOverlayViewStore.get()!.model.ex[0]).toBe(zoomed);
+    act(() => editor.setState({ document: { ...editor.getState().document!, loadSerial: 7 } }));
+    expect(cpOverlayViewStore.get()!.model.ex[0]).toBe(fitted);
+  });
+
   it.each([
     ['its field', false, [/^Crease angle/]],
     [

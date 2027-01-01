@@ -181,6 +181,90 @@ describe.skipIf(!wasmAvailable)('createCpDocumentBinding', () => {
     expect(replacement.calls).toEqual([]);
   });
 
+  describe('in an engine that replaced a crashed one', () => {
+    let replacement: Editor;
+    let shown: OristudioCpDocumentState | null;
+    let binding: CpDocumentBinding;
+    const crash = () => editor.connect.mockImplementation(async () => replacement.client);
+    const load = (title: string) =>
+      binding.load((api) => api.loadDocument(createStarterOristudioCpDocument(title)), SOURCE);
+
+    beforeEach(async () => {
+      // Kernels of their own: the new one has nothing the old one held.
+      vi.resetModules();
+      editor = editorOver(await startCpKernel());
+      vi.resetModules();
+      replacement = editorOver(await startCpKernel());
+      binding = createCpDocumentBinding({
+        client: editor.connect,
+        isConnected: () => true,
+        shown: () => shown,
+      });
+      await load('the first');
+      shown = await load('case');
+      shown = await binding.execute('CreaseMakeValley', { line_ids: [1] });
+    });
+
+    it.each([...changes, ...questions])('carries on with %s', async (_, call) => {
+      const kept = structuredClone(shown!.document);
+      crash();
+      await call(binding, shown!);
+      expect(replacement.calls.filter((name) => name === 'loadDocument')).toHaveLength(1);
+      expect(replacement.calls[0]).toBe('loadDocument');
+      expect(binding.handle).toBe(0);
+
+      const undone = await binding.restoreDocument(kept);
+      expect(undone.document).toEqual(kept);
+      expect(undone.loadSerial).toBe(shown!.loadSerial);
+    });
+
+    it('opens the pattern once for calls made together', async () => {
+      crash();
+      const [state] = await Promise.all([binding.refresh(), binding.sheetIndex()]);
+      expect(state?.document).toEqual(shown!.document);
+      expect(replacement.calls.filter((name) => name === 'loadDocument')).toHaveLength(1);
+    });
+
+    it('keeps nothing of a pattern closed as it was opened again', async () => {
+      const { client } = replacement;
+      const closedMeanwhile = Object.assign(Object.create(client) as CpClient, {
+        loadDocument: async (document: OristudioCpDocumentSnapshot) => {
+          const opened = await client.loadDocument(document);
+          await binding.release();
+          return opened;
+        },
+      });
+      editor.connect.mockImplementation(async () => closedMeanwhile);
+      await expect(binding.refresh()).resolves.toBeNull();
+      expect(replacement.calls).toEqual(['loadDocument', 'freeDocument']);
+      expect(binding.handle).toBeNull();
+    });
+
+    it('still has the pattern it shows when opening another crashed', async () => {
+      const failing = {
+        ...inProcessClient(editor.wasm),
+        documentGeometry: () => Promise.reject(new Error('The engine was lost')),
+      } as unknown as CpClient;
+      editor.connect.mockImplementation(async () => failing);
+      await expect(load('another')).rejects.toThrow('The engine was lost');
+      crash();
+      expect((await binding.refresh())?.document).toEqual(shown!.document);
+    });
+
+    it('tries again after a pattern that would not open', async () => {
+      const refuses = {
+        ...inProcessClient(replacement.wasm),
+        loadDocument: vi.fn(() => Promise.reject(new Error('Not this time'))),
+      };
+      editor.connect.mockImplementation(async () => refuses as unknown as CpClient);
+      await expect(binding.refresh()).rejects.toThrow('Not this time');
+      await expect(binding.refresh()).rejects.toThrow('Not this time');
+      expect(refuses.loadDocument).toHaveBeenCalledTimes(2);
+      crash();
+      expect((await binding.refresh())?.document).toEqual(shown!.document);
+    });
+  });
+
   it('opens in a new engine after one that was lost as it opened', async () => {
     editor.connect.mockResolvedValue({
       ...inProcessClient(wasm),

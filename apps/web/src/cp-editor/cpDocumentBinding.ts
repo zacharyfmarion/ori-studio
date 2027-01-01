@@ -30,6 +30,11 @@ export interface CpEngineAccess {
   client(): Promise<CpClient>;
   /** Whether there is an engine to free a document in. */
   isConnected(): boolean;
+  /**
+   * The state the editor shows, which is opened again in an engine that replaces
+   * a crashed one. An editor without it opens its own.
+   */
+  shown?(): OristudioCpDocumentState | null;
 }
 
 export type CpDocumentBinding = ReturnType<typeof createCpDocumentBinding>;
@@ -123,6 +128,8 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
   let handle: number | null = null;
   /** The engine `handle` is in. In the one that replaces it, the same number is another document. */
   let handleEngine: CpClient | null = null;
+  /** The shown document on its way into an engine that replaced the one it was in. */
+  let reopening: { engine: CpClient; opened: Promise<void> } | null = null;
   let descriptors: {
     engine: CpClient;
     answer: Promise<OristudioCpOperationDescriptor[]>;
@@ -134,6 +141,8 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
   // keys its auto-fit on this so restoring history does not read as "a new
   // document was opened" and reset the viewport.
   let documentLoadSerial = 0;
+  /** The load serial of the document `handle` names, which a load that fails leaves as it was. */
+  let openSerial = 0;
   // How many changes to the open document have been asked for: every edit,
   // in-place restore, insert, replace and merge, but not a change in which lines
   // are selected. Each state is stamped with it as it is read (`changeSerial`),
@@ -145,6 +154,42 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
   function openHandle(): number {
     if (handle === null) throw new Error(NO_CP_DOCUMENT);
     return handle;
+  }
+
+  /**
+   * Open the shown document in `api` when that is not the engine it was in: one
+   * that crashed took the document with it. The load serial stays, as this is the
+   * document already open.
+   */
+  function reopenIn(api: CpClient): Promise<void> | null {
+    if (handle === null || handleEngine === api) return null;
+    if (reopening?.engine === api) return reopening.opened;
+    const shown = engine.shown?.();
+    if (shown?.loadSerial !== openSerial) return null;
+    const [lost, lostEngine] = [handle, handleEngine];
+    const opened = api.loadDocument(shown.document).then(async (reopened) => {
+      // Closed, or another document opened, meanwhile.
+      if (handle !== lost || handleEngine !== lostEngine) {
+        await api.freeDocument(reopened).catch(() => undefined);
+        return;
+      }
+      handle = reopened;
+      handleEngine = api;
+    });
+    const attempt = { engine: api, opened };
+    reopening = attempt;
+    const settle = () => {
+      if (reopening === attempt) reopening = null;
+    };
+    opened.then(settle, settle);
+    return opened;
+  }
+
+  /** The engine, with the open document in it. */
+  async function engineWithDocument(): Promise<CpClient> {
+    const api = await engine.client();
+    await reopenIn(api);
+    return api;
   }
 
   /**
@@ -168,7 +213,7 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
    */
   async function change<T>(post: (api: CpClient) => Promise<T>): Promise<T> {
     countChange();
-    const api = await engine.client();
+    const api = await engineWithDocument();
     countChange();
     return post(api);
   }
@@ -176,7 +221,7 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
   /** Ask the kernel something about the open document that does not change it. */
   async function ask<T>(question: (api: CpClient, handle: number) => Promise<T>): Promise<T> {
     openHandle();
-    const api = await engine.client();
+    const api = await engineWithDocument();
     return question(api, openHandle());
   }
 
@@ -211,7 +256,8 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
     api: CpClient,
     documentHandle: number,
     source: CpDocumentSource | null,
-    lastCommandResult: OristudioCpCommandResult | null
+    lastCommandResult: OristudioCpCommandResult | null,
+    loadSerial = openSerial
   ): Promise<OristudioCpDocumentState> {
     // Read in the tick the geometry is asked for, so a change posted after it
     // makes this state stale and one posted before it does not.
@@ -229,7 +275,7 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
     const title = orieditaDocumentTitle(summary.title);
     return {
       handle: documentHandle,
-      loadSerial: documentLoadSerial,
+      loadSerial,
       changeSerial,
       document,
       geometry,
@@ -268,9 +314,17 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
     const nextHandle = await post(api);
 
     documentLoadSerial += 1;
+    const loadSerial = documentLoadSerial;
     try {
-      const nextState = await buildDocumentState(api, nextHandle, source, lastCommandResult);
+      const nextState = await buildDocumentState(
+        api,
+        nextHandle,
+        source,
+        lastCommandResult,
+        loadSerial
+      );
       await replaceHandle(api, nextHandle);
+      openSerial = loadSerial;
       currentSource = nextState.source;
       return nextState;
     } catch (error) {
@@ -300,7 +354,9 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
     lastCommandResult: OristudioCpCommandResult | null = null
   ): Promise<OristudioCpDocumentState | null> {
     if (handle === null) return null;
-    const api = await engine.client();
+    const api = await engineWithDocument();
+    // Closed while the client was awaited.
+    if (handle === null) return null;
     // Shares `buildDocumentState` rather than assembling the same shape again. The
     // second copy is how the loaded document ended up normalized and every
     // refreshed one did not — a refresh runs after the always-on CAMV pass, so it
@@ -512,6 +568,7 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
       currentSource = source;
     },
     ask,
+    engineWithDocument,
     countChange,
     deselectAll,
     execute,

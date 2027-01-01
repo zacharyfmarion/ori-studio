@@ -271,6 +271,7 @@ describe('a click on a crease', () => {
         oristudioCpDocument: {
           ...open,
           handle: open.handle + 1,
+          loadSerial: open.loadSerial + 1,
           document: { ...open.document, metadata: {} },
         },
       })

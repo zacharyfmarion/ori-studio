@@ -184,6 +184,15 @@ describe('what a tool has collected', () => {
     expect(tool.points).toEqual([A, B]);
   });
 
+  it('waits through a kernel that replaces a crashed one, with a handle of its own', async () => {
+    hold({ patternTool: patternSaves });
+    await pick('VoronoiCreate');
+    act(() => tool.setPoints([A, B]));
+    act(() => editor.setState({ document: { ...patternOpen(), handle: 7 } }));
+    expect(tool.activeCommand?.operationId).toBe('VoronoiCreate');
+    expect(tool.points).toEqual([A, B]);
+  });
+
   it('can be dropped with the tool kept', async () => {
     hold();
     await pick('VoronoiCreate');

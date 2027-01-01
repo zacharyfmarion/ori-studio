@@ -137,7 +137,6 @@ export function useCpToolLifecycle({
   const { runCommand } = useCpEditorController();
   const snapRadius = useSettingsStore((state) => state.cpSnapRadius);
   const pattern = open?.document ?? null;
-  const handle = open?.handle ?? null;
   const loadSerial = open?.loadSerial ?? null;
 
   const [toolState, setToolState] = useState(IDLE_ORISTUDIO_CP_TOOL_STATE);
@@ -271,7 +270,7 @@ export function useCpToolLifecycle({
   );
 
   useEffect(() => {
-    const documentKey = pattern ? String(handle ?? `editable-cp-${loadId}`) : null;
+    const documentKey = pattern ? String(loadSerial ?? `editable-cp-${loadId}`) : null;
     if (!documentKey) {
       armedForRef.current = null;
       return;
@@ -294,7 +293,7 @@ export function useCpToolLifecycle({
     const nativeSelection = persistedAction ? null : patternTool;
     const nextAction = persistedAction ?? nativeSelection?.action ?? defaultAction;
     if (nextAction) takeUp(nextAction, true, nativeSelection?.options);
-  }, [armTool, toolState.phase, pattern, handle, memory, patternTool, loadId, takeUp]);
+  }, [armTool, toolState.phase, pattern, loadSerial, memory, patternTool, loadId, takeUp]);
 
   const pickTool = useCallback(
     /**
@@ -367,14 +366,12 @@ export function useCpToolLifecycle({
     }
   }, [pattern]);
 
-  // Not by the handle, which the kernel gives again to the next file.
+  // Not by the handle: the kernel gives it again to the next file, and a kernel
+  // that replaces a crashed one gives this file another.
   useEffect(() => {
     setPoints([]);
-  }, [loadSerial]);
-
-  useEffect(() => {
     setPicked(0);
-  }, [handle]);
+  }, [loadSerial]);
 
   useEffect(() => {
     if (toolState.phase !== 'active' || !isCpMeasurementOperation(toolState.activeOperationId)) {

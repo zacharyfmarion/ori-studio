@@ -38,6 +38,19 @@ describe('toast message helpers', () => {
     expect(message).toContain('reload Ori Studio');
   });
 
+  it('says what became of a line that never ends, and of an action that crashed', () => {
+    const endless = 'Oriedita operation ContinuousSymmetricDraw refused: endless_reflection';
+    expect(humanizeError({ code: 'endless_reflection', message: endless }, t)).toContain(
+      'nothing was drawn'
+    );
+    const crashed = humanizeError(
+      { code: 'cp_engine_restarted', message: 'Maximum call stack size exceeded' },
+      t
+    );
+    expect(crashed).toContain('as it was before');
+    expect(crashed).not.toContain('call stack');
+  });
+
   it('humanizes structural fold error codes', () => {
     expect(
       humanizeError({ code: 'fold_same_parity', message: 'InitialHierarchy(...)' }, t)

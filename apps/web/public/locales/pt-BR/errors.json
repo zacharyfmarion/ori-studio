@@ -20,6 +20,8 @@
   },
   "cp": {
     "beingSaved": "O padrão de vincos não pode ser alterado enquanto está sendo salvo.",
+    "endlessReflection": "Esta linha continua se refletindo sem chegar a uma borda nem voltar ao ponto de partida, então nada foi desenhado.",
+    "engineRestarted": "Algo deu errado com essa ação, então ela foi desfeita. Seu padrão de vincos está como antes.",
     "foldProducedNothing": "Estes vincos não têm nenhuma forma dobrada em plano para desenhar",
     "layerOrderNotApplied": "Ordem das camadas não conseguiu aplicar esta ordem a {{name}}. A imagem não mudou.",
     "layerOrderNotFolded": "Ordem das camadas não conseguiu dobrar estes vincos nesta ordem.",
