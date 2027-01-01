@@ -16,14 +16,11 @@ import {
   trackFoldVideoExported,
 } from '../../analytics/trackFoldVideo';
 import { prefersReducedMotion } from '../../lib/foldMotion/foldTransport';
-import {
-  chosenDocumentPaperStyle,
-  documentPaperStyleChoices,
-  documentPaperStyleOf,
-  type DocumentPaperStyle,
-  type DocumentPaperStyleChoice,
+import type {
+  DocumentPaperStyle,
+  DocumentPaperStyleChoice,
 } from '../../lib/paper/documentPaperStyle';
-import { paperStyleEquals } from '../../lib/paper/paperStyle';
+import { useExportPaperStyle } from '../../lib/paper/useExportPaperStyle';
 import { exportFilename } from '../../platform/exportFilename';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
@@ -136,14 +133,8 @@ export function useFoldVideoExport({
   const patternPlace = foldVideoPatternPlace(size);
   const pattern = settings.pattern ? patternPlace : null;
   const ownStyle = reading?.style ?? keptStyle;
-  const [styleId, setStyleId] = useState<string | null>(null);
-  const paperStyle = useSettingsStore((state) => state.paperStyle);
-  // As Settings has it now: it can be changed there while this window is open.
-  const documentStyle = useMemo(
-    () => documentPaperStyleChoices(paperStyle).find(({ id }) => id === styleId)?.style ?? ownStyle,
-    [paperStyle, styleId, ownStyle]
-  );
-  const style = documentPaperStyleOf(documentStyle);
+  const paperStyle = useExportPaperStyle(ownStyle);
+  const { documentStyle, style } = paperStyle;
   const drawings = useFoldVideoDrawings(
     source,
     { status, session },
@@ -255,13 +246,11 @@ export function useFoldVideoExport({
         return;
       }
       useSettingsStore.getState().rememberFoldVideoExport(source, settings);
-      const choice = chosenDocumentPaperStyle(documentStyle, documentPaperStyleChoices(paperStyle));
       trackFoldVideoExported(source, {
         ...settings,
         scope,
         pattern: pattern !== null,
-        style: choice?.analytics ?? 'custom',
-        styleChanged: !paperStyleEquals(style, documentPaperStyleOf(ownStyle)),
+        ...paperStyle.counted(),
         turned,
         cuts: cuts.some((step) => step >= first && step <= last),
         recognised: recognised.slice(first, last + 1).filter((made) => made !== undefined),
@@ -318,9 +307,9 @@ export function useFoldVideoExport({
     },
     range,
     style: documentStyle,
-    setStyle: ({ id }) => {
+    setStyle: (choice) => {
       setExportError(null);
-      setStyleId(id);
+      paperStyle.choose(choice);
     },
     ownStyle,
     patternPlace,
