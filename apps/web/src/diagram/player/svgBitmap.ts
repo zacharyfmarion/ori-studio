@@ -3,7 +3,7 @@
  * for, all of it or a part.
  */
 import type { FoldVideoSides } from '../../fold/video/foldVideo';
-import { embeddedImagesDrawn } from '../../lib/svgImage';
+import { embeddedPartsDrawn } from '../../lib/svgImage';
 
 /** A picture in its plane, and the pixels of it. */
 export interface SvgBitmap {
@@ -15,7 +15,8 @@ export interface SvgBitmap {
   bitmap: ImageBitmap;
 }
 
-const PHOTO = /<image\b[^>]*?(?:\/>|>[\s\S]*?<\/image>)/g;
+/** The photos in a picture, and its letters, which are in a font of its own. */
+const COME_LATE = /<(image|text)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g;
 
 export const svgDataUrl = (svg: string) =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -47,13 +48,13 @@ export async function svgBitmap(
 const acrossOf = ({ left, right }: FoldVideoSides) => right - left;
 const upOf = ({ top, bottom }: FoldVideoSides) => top - bottom;
 
-/** Ready to be drawn, with the photos in it, which Safari 17 lets come later than it says. */
+/** Ready to be drawn, with the photos and letters in it, which Safari 17 lets come later than it says. */
 async function opened(svg: string): Promise<HTMLImageElement> {
   const image = await imageOf(svg);
-  const without = svg.replace(PHOTO, '');
+  const without = svg.replace(COME_LATE, '');
   if (without === svg) return image;
   const { naturalWidth: width, naturalHeight: height } = image;
-  await embeddedImagesDrawn(image, await imageOf(without), { width, height });
+  await embeddedPartsDrawn(image, await imageOf(without), { width, height });
   return image;
 }
 

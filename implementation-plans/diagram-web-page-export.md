@@ -63,8 +63,9 @@ beside it, so there they go as the turn begins, and come back with the author's 
 
 - At 1001 px and wider: a sidebar at the right, open from the start. View hides it.
 - Below that: a drawer from the right, closed until View is pressed. The model moves
-  into the space beside it, so that you see what you change. The ✕, a tap outside or
-  Escape closes it. Nothing of it is on a phone's screen while it is closed.
+  into the space beside it, so that you see what you change, and can be turned there. The
+  ✕, a tap on what is dimmed or Escape closes it. Nothing of it is on a phone's screen
+  while it is closed.
 
 It holds, in this order: a switch for the crease pattern and one for animations; Speed;
 Paper color, eight of them, with the page's own colors following the paper; and Layers.
@@ -291,8 +292,9 @@ Found while making the prototype, and to keep:
 
 Found while it was reviewed, and to keep:
 
-- Safari 17 says that an SVG is ready to be drawn before the photos in it are. The player
-  waits for them, by the rule the app has for that.
+- Safari 17 says that an SVG is ready to be drawn before the photos in it are, or the
+  letters: a label was an empty box. The player waits for both, by the rule the app has for
+  photos.
 - The paper for marks is another one for every way the layers can lie. Whatever the last
   picture did not use is let go of, or dragging the layers fills the graphics memory.
 - A step that cannot be drawn shows its card's picture, and is left out of a fade instead
@@ -371,8 +373,10 @@ the file's name and size, and Export.
   what there is to read stays as long as it did.
 - On the iPhone simulator, by touch in Safari: the prototype with iOS 26.2 (the cover, steps,
   links, the drawer, its slider and kinds, turning, zooming with two fingers, Play, Reset
-  view), and the page as it is now with iOS 17.2 (the strip, the fold's slider, Next, the
-  drawer and its layers, turning, zooming, the crease pattern's tile, the phone on its side).
+  view), and the page with iOS 17.2 (the strip, the fold's slider, Next, the drawer and its
+  layers, turning, zooming, the crease pattern's tile, the phone on its side). As the page is
+  now: each of Affine's rows, Reset, the last step and the labels with iOS 17.2, and the
+  slider, turning, the drawer and the labels with iOS 26.2.
 - One case of 50 fails: a fold line along a crease whose two halves are spread out of
   line cannot follow both. Accepted.
 

@@ -234,7 +234,7 @@ export interface LoadedSvgImage extends SvgSize {
  * (macOS 14's WKWebView) fires it, and resolves `decode()`, before those images
  * are in — a large one can take 100 ms more — and draws them blank until they
  * are, with nothing to say when. So for such a file the drawing itself is
- * watched until they show; see {@link embeddedImagesDrawn}.
+ * watched until they show; see {@link embeddedPartsDrawn}.
  */
 export async function loadSvgImage(file: Blob, maxDimension: number): Promise<LoadedSvgImage> {
   const text = decodeSvgText(new Uint8Array(await file.arrayBuffer()));
@@ -242,7 +242,7 @@ export async function loadSvgImage(file: Blob, maxDimension: number): Promise<Lo
   const image = await loadMarkup(prepared.markup);
   if (prepared.markupWithoutEmbeddedImages !== null) {
     const bare = await loadMarkup(prepared.markupWithoutEmbeddedImages).catch(() => null);
-    if (bare) await embeddedImagesDrawn(image, bare, prepared);
+    if (bare) await embeddedPartsDrawn(image, bare, prepared);
   }
   return { image, width: prepared.width, height: prepared.height };
 }
@@ -259,20 +259,22 @@ async function loadMarkup(markup: string): Promise<HTMLImageElement> {
   return image;
 }
 
-/** Longer side of the copy {@link embeddedImagesDrawn} compares. */
+/** Longer side of the copy {@link embeddedPartsDrawn} compares. */
 const PROBE_DIMENSION = 256;
 const PROBE_INTERVAL_MS = 50;
-/** How long to wait for embedded images before drawing whatever has arrived. */
-const EMBEDDED_IMAGE_WAIT_MS = 3000;
+/** How long to wait for embedded parts before drawing whatever has arrived. */
+const EMBEDDED_PART_WAIT_MS = 3000;
 
 /**
- * Resolve once `image` draws the raster images its SVG embeds, or after
- * {@link EMBEDDED_IMAGE_WAIT_MS}. First until a small copy of it differs from
- * one of `bare`, the same SVG without them; then until it stops changing, as
- * the rest arrive. An engine that has them at `load` passes both at once, and
- * one that never draws them costs the wait and no more.
+ * Resolve once `image` draws what its SVG embeds, or after
+ * {@link EMBEDDED_PART_WAIT_MS}: its raster images, and the letters it sets in
+ * a font of its own, which WebKit 17 leaves out until that font is in, as it
+ * does the images. First until a small copy of it differs from one of `bare`,
+ * the same SVG without them; then until it stops changing, as the rest arrive.
+ * An engine that has them at `load` passes both at once, and one that never
+ * draws them costs the wait and no more.
  */
-export async function embeddedImagesDrawn(
+export async function embeddedPartsDrawn(
   image: HTMLImageElement,
   bare: HTMLImageElement,
   size: SvgSize
@@ -281,7 +283,7 @@ export async function embeddedImagesDrawn(
   const without = draw(bare);
   let current = draw(image);
   if (!without || !current) return;
-  const deadline = performance.now() + EMBEDDED_IMAGE_WAIT_MS;
+  const deadline = performance.now() + EMBEDDED_PART_WAIT_MS;
   while (samePixels(current, without)) {
     if (performance.now() >= deadline) return;
     await delay(PROBE_INTERVAL_MS);
