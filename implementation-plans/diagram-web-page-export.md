@@ -349,7 +349,7 @@ the file's name and size, and Export.
   graphics card.
 - 268 random runs of 50 or 60 actions each, on more than twenty diagrams, all come to rest
   as they should, and leave no picture in memory once closed.
-- Some 3,700 random actions by mouse and key, in Chrome and WebKit, at six sizes of window
+- Some 5,000 random actions by mouse and key, in Chrome and WebKit, at six sizes of window
   and on nine diagrams: the place, the buttons, the layers and the address are right after
   each, and a step put back is the picture it was at first. They found two of the faults
   above. What a reader does by touch was gone through once, with a phone's touch events.
@@ -365,7 +365,7 @@ the file's name and size, and Export.
 - The page of 22 MB opens in 0.8 s in Chromium and 1.3 s in WebKit, and in 5.0 s with the
   processor slowed six times. It takes 20 s to make, most of which is the fold engine folding
   each step in a worker. Meanwhile the app stands still for 1.0 s in all in Chromium and for
-  2.1 s in WebKit, never longer than 0.7 and 1.2 s.
+  2.3 s in WebKit, never longer than 0.7 and 1.2 s.
 - The same five folds on the crane's page take 0.81 of the time that they did before
   everything was made a quarter faster, and the crane's video is 95 s long in place of 103:
   what there is to read stays as long as it did.
