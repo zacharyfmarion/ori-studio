@@ -52,11 +52,12 @@ vi.mock('../../analytics/runtime', async (importOriginal) => ({
   track,
 }));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
-// Fold's code, as the gateway imports it: the page of the Video tab (`DiagramVideoPage.test.tsx`).
+// Fold's code, as the gateway imports it: the pages of the last two tabs (`DiagramFoldPage.test.tsx`).
 vi.mock('../../workspaces/foldEntry', async () => {
   const { PreviewDialogPage } = await import('../ui/PreviewDialog');
-  return {
-    DiagramVideoExportPage: ({ active, close }: { active: boolean; close: () => void }) => (
+  const pageSaying =
+    (confirm: string) =>
+    ({ active, close }: { active: boolean; close: () => void }) => (
       <PreviewDialogPage
         active={active}
         onClose={close}
@@ -64,9 +65,12 @@ vi.mock('../../workspaces/foldEntry', async () => {
         busy={false}
         preview={null}
         options={null}
-        footer={<button type="submit">Export video</button>}
+        footer={<button type="submit">{confirm}</button>}
       />
-    ),
+    );
+  return {
+    DiagramVideoExportPage: pageSaying('Export video'),
+    DiagramWebPageExportPage: pageSaying('Export web page'),
   };
 });
 
@@ -87,8 +91,9 @@ function diagram(text = 'Fold in half.'): DiagramDocument {
   );
 }
 
-/** What ends the Video tab's badge. */
+/** What ends the badges of the tabs that came last. */
 const VIDEO_SEEN = storageKey(STORAGE_KEYS.diagramVideoSeen);
+const WEB_PAGE_SEEN = storageKey(STORAGE_KEYS.diagramWebPageSeen);
 
 let host: HTMLDivElement;
 let root: Root;
@@ -109,6 +114,7 @@ beforeEach(() => {
   useSettingsStore.setState({ diagramExport: DEFAULT_DIAGRAM_EXPORT_SETTINGS });
   useDiagramExportUiStore.setState({ request: null, held: false });
   writeBoolean(VIDEO_SEEN, true);
+  writeBoolean(WEB_PAGE_SEEN, true);
   saveBinaryFile = vi.fn(async (options: { suggestedName: string }) => ({
     name: options.suggestedName,
     path: null,
@@ -647,11 +653,15 @@ describe('DiagramExportDialog', () => {
       'SVG',
       'Step files',
       'Video',
+      'Web page',
     ]);
     await click(radio('Print shop'));
     await choose('Step files');
     await click(button('PNG'));
     await choose('Video');
+    expect(exportButton().textContent).toBe('Export video');
+    await choose('Web page');
+    expect(exportButton().textContent).toBe('Export web page');
     await choose('PDF');
     expect(radio('Print shop').getAttribute('aria-checked')).toBe('true');
     expect(exportButton().textContent).toBe('Export PDF');
@@ -678,7 +688,7 @@ describe('DiagramExportDialog', () => {
     }
   });
 
-  it('opens on the kind of file exported last, a video too', async () => {
+  it('opens on the kind of file exported last, a video or a web page too', async () => {
     await open();
     expect(shownTab()).toBe('PDF');
     await choose('Step files');
@@ -686,43 +696,54 @@ describe('DiagramExportDialog', () => {
     expect(useDiagramExportUiStore.getState().request).toBeNull();
     await open();
     expect(shownTab()).toBe('Step files');
-    act(() => {
-      const { request, closeRequest } = useDiagramExportUiStore.getState();
-      closeRequest(request!.id);
-      useSettingsStore.setState({
-        diagramExport: { ...DEFAULT_DIAGRAM_EXPORT_SETTINGS, kind: 'video' },
+    for (const [kind, name] of [
+      ['video', 'Video'],
+      ['web-page', 'Web page'],
+    ] as const) {
+      act(() => {
+        const { request, closeRequest } = useDiagramExportUiStore.getState();
+        closeRequest(request!.id);
+        useSettingsStore.setState({ diagramExport: { ...DEFAULT_DIAGRAM_EXPORT_SETTINGS, kind } });
       });
-    });
-    await open();
-    expect(shownTab()).toBe('Video');
-    // The pages are not laid out for a tab that has not been shown.
-    expect(host.querySelector('p[aria-live="polite"]')).toBeNull();
+      await open();
+      expect(shownTab()).toBe(name);
+      // The pages are not laid out for a tab that has not been shown.
+      expect(host.querySelector('p[aria-live="polite"]')).toBeNull();
+    }
     await choose('PDF');
     expect(caption()).toBe('210 × 297 mm · 1 page');
   });
 
-  it('points the Video tab out as new until a window in which it was opened has closed', async () => {
-    removeKey(VIDEO_SEEN);
-    const names = () => allByRole(host, 'tab').map(accessibleName);
-    const reopen = async () => {
-      act(() => {
-        const { request, closeRequest } = useDiagramExportUiStore.getState();
-        closeRequest(request!.id);
-      });
+  it.each([
+    ['Video', VIDEO_SEEN],
+    ['Web page', WEB_PAGE_SEEN],
+  ])(
+    'points the %s tab out as new until a window in which it was opened has closed',
+    async (name, seen) => {
+      removeKey(seen);
+      const others = ['PDF', 'SVG', 'Step files', 'Video', 'Web page'];
+      const pointedOut = others.map((each) => (each === name ? `${name} New` : each));
+      const names = () => allByRole(host, 'tab').map(accessibleName);
+      const reopen = async () => {
+        act(() => {
+          const { request, closeRequest } = useDiagramExportUiStore.getState();
+          closeRequest(request!.id);
+        });
+        await open();
+      };
       await open();
-    };
-    await open();
-    expect(names()).toEqual(['PDF', 'SVG', 'Step files', 'Video New']);
-    await choose('Step files');
-    await reopen();
-    expect(names()).toContain('Video New');
-    await choose('Video New');
-    // No tab changes its width as it is pressed.
-    expect(names()).toContain('Video New');
-    expect(readBoolean(VIDEO_SEEN, false)).toBe(true);
-    await reopen();
-    expect(names()).toEqual(['PDF', 'SVG', 'Step files', 'Video']);
-  });
+      expect(names()).toEqual(pointedOut);
+      await choose('Step files');
+      await reopen();
+      expect(names()).toEqual(pointedOut);
+      await choose(`${name} New`);
+      // No tab changes its width as it is pressed.
+      expect(names()).toEqual(pointedOut);
+      expect(readBoolean(seen, false)).toBe(true);
+      await reopen();
+      expect(names()).toEqual(others);
+    }
+  );
 
   it('says why a file was not written on its own tab alone', async () => {
     writePdf.mockRejectedValueOnce(new Error('The disk is full.'));

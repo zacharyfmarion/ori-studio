@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accessibleName, allByRole, byRole, queryByRole } from '../../../test/roleQueries';
 import { recordedStrip } from '../../player/recordedDiagram.testSupport';
+import { previewShown } from './pagePreview';
 import {
   browserOf,
   COVER_WORDS,
@@ -140,8 +141,9 @@ describe('coming back to a page', () => {
   });
 
   it('leaves nothing behind where its author looks at it', async () => {
-    await openPage(pageDataOf({ preview: { place: 2 } }), browser);
-    expect(place()).toBe('2');
+    await openPage(pageDataOf(), browser, { place: 2, hasPattern: true });
+    expect([place(), view()]).toEqual(['2', 'both']);
+    expect(previewShown(document)).toEqual({ place: 2, hasPattern: true });
     press('Next');
     expect([localStorage.length, window.location.hash]).toEqual([0, '']);
   });

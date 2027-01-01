@@ -196,6 +196,11 @@ export function getMenuBarDef(
               id: 'file.exportDiagramVideo',
               label: t('menu:file.exportDiagramVideo', 'Export Diagram Video...'),
             },
+            {
+              type: 'action',
+              id: 'file.exportDiagramWebPage',
+              label: t('menu:file.exportDiagramWebPage', 'Export Diagram Web Page...'),
+            },
           ],
         },
         {

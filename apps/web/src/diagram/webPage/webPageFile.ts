@@ -6,30 +6,45 @@
  * Pure.
  */
 import { escapeXml, xmlText } from '../../lib/xmlEscape';
-import type { PageCover, PageData } from './page/pageData';
-import { packPage } from './page/pagePack';
+import type { PageData } from './page/pageData';
+import type { PagePreview } from './page/pagePreview';
 
-export interface WebPageParts {
+export interface WebPage {
   data: PageData;
+  /** The same, as the file holds it (`page/pagePack.ts`). */
+  packed: string;
   /** Each step's picture, as a `data:` URL; null for one without. */
   cards: readonly (string | null)[];
   /** The language that the page is in. */
   lang: string;
   /** What the ordinary page says of itself. */
   plainNote: string;
-  page: {
-    /** As code to have in the file, or where to load it from: the app's own window runs no script that is written into a page. */
-    script: { code: string } | { url: string };
-    style: string;
-  };
+  style: string;
 }
 
-export function webPageFile({ data, cards, lang, plainNote, page }: WebPageParts): string {
-  const { cover } = data;
-  const [scripts, script] =
-    'url' in page.script
-      ? ['blob:', `<script src="${text(page.script.url)}"></script>`]
-      : ["'unsafe-inline'", `<script>${insideScript(page.script.code)}</script>`];
+/** The page as a file, with the code of its script in it. */
+export const webPageFile = (page: WebPage, script: string): string =>
+  written(page, {
+    script: `<script>${insideScript(script)}</script>`,
+    scripts: "'unsafe-inline'",
+    root: '',
+  });
+
+/**
+ * The page for a frame of the app's own window, which runs no script that is
+ * written into a page: this one comes from a `blob:` address.
+ */
+export const webPagePreview = (page: WebPage, scriptUrl: string, preview: PagePreview): string =>
+  written(page, {
+    script: `<script src="${text(scriptUrl)}"></script>`,
+    scripts: 'blob:',
+    root: ` data-preview="${text(JSON.stringify(preview))}"`,
+  });
+
+function written(
+  page: WebPage,
+  { script, scripts, root }: { script: string; scripts: string; root: string }
+): string {
   const rules = [
     "default-src 'none'",
     'img-src data: blob:',
@@ -40,32 +55,29 @@ export function webPageFile({ data, cards, lang, plainNote, page }: WebPageParts
   ];
   return [
     '<!doctype html>',
-    `<html lang="${text(lang)}">`,
+    `<html lang="${text(page.lang)}"${root}>`,
     '<head>',
     '<meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${rules.join('; ')}">`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="generator" content="Ori Studio">',
-    `<title>${text(cover.title)}</title>`,
+    `<title>${text(page.data.cover.title)}</title>`,
     '<link rel="icon" href="data:,">',
     `<style>${insideStyle(page.style)}</style>`,
     script,
     '</head>',
     '<body>',
-    plainPage(cover, data, cards, plainNote),
-    `<script type="application/octet-stream" data-packed>${packPage(data)}</script>`,
+    plainPage(page),
+    `<script type="application/octet-stream" data-packed>${page.packed}</script>`,
     '</body>',
     '</html>',
     '',
   ].join('\n');
 }
 
-function plainPage(
-  { title, subtitle, note, credits }: PageCover,
-  { diagram: { script, steps } }: PageData,
-  cards: readonly (string | null)[],
-  plainNote: string
-): string {
+function plainPage({ data, cards, plainNote }: WebPage): string {
+  const { title, subtitle, note, credits } = data.cover;
+  const { script, steps } = data.diagram;
   const lines = [subtitle, note, ...credits.map(({ label, value }) => `${label}: ${value}`)];
   const items = steps.map(({ isTurn, read }, k) => {
     const number = script.hidesNumbers ? null : script.steps[k]!.number;

@@ -1,0 +1,38 @@
+.screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+
+.page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--width);
+  height: var(--height);
+  border: 0;
+  transform: scale(var(--share));
+  transform-origin: 0 0;
+}
+
+/* Behind the one that shows until it is there. */
+.page[data-coming] {
+  visibility: hidden;
+}
+
+.screens {
+  justify-self: center;
+}
+
+/* Why there is no page to come. */
+.nothing {
+  max-width: 36ch;
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-align: center;
+}

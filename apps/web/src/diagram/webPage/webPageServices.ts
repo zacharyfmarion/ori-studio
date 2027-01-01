@@ -4,13 +4,21 @@
  */
 import type { TFunction } from 'i18next';
 import { prepareConnected } from '../../layer-spread/prepareConnected';
+import { lazyModule } from '../../lib/lazyModule';
 import { getFileService, type FileService } from '../../platform/fileService';
 import type { DiagramDocument } from '../document/diagramDocument';
 import { diagramVideoReaders } from '../video/diagramVideoReader';
 import { openDiagramToRead } from '../video/diagramVideoServices';
-import type { DiagramReading } from './readDiagram';
-import { readDiagram } from './readDiagram';
+import { readDiagram, type DiagramReading } from './readDiagram';
 import type { SolveSpread } from './recordLayers';
+
+/** What runs in the page, as its own build wrote it (`vite/diagramPage.ts`). */
+export interface WebPageCode {
+  script: string;
+  /** Where the script can also be had, for as long as the app is open. */
+  scriptUrl: string;
+  style: string;
+}
 
 export interface WebPageServices {
   /** As it was when the window opened. */
@@ -20,9 +28,15 @@ export interface WebPageServices {
     signal: AbortSignal,
     onProgress: (share: number) => void
   ) => Promise<DiagramReading | null>;
-  loadPage: () => Promise<{ script: string; style: string }>;
+  loadPage: () => Promise<WebPageCode>;
   fileService: () => FileService;
 }
+
+const code = lazyModule<WebPageCode>(async () => {
+  const { script, style } = await import('virtual:diagram-page');
+  const scriptUrl = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+  return { script, scriptUrl, style };
+});
 
 export function webPageServices(t: TFunction): WebPageServices {
   const opened = openDiagramToRead(t, 'diagram:web-page-export');
@@ -35,7 +49,8 @@ export function webPageServices(t: TFunction): WebPageServices {
         signal,
         onProgress,
       }),
-    loadPage: () => import('virtual:diagram-page'),
+    // A reload by itself would close the diagram.
+    loadPage: () => code.load({ reload: false }),
     fileService: getFileService,
   };
 }

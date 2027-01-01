@@ -11,6 +11,7 @@ import { stubDevice } from '../../../test/device';
 import { pageWordsIn } from '../pageWordsIn';
 import { DiagramPage } from './diagramPage';
 import { PAGE_FORMAT, type PageCover, type PageData } from './pageData';
+import type { PagePreview } from './pagePreview';
 
 export const COVER_WORDS: PageCover = {
   title: 'Strip',
@@ -34,7 +35,6 @@ export const pageDataOf = (data: Partial<PageData> = {}): PageData => ({
   cover: COVER_WORDS,
   words: pageWordsIn(i18n.t),
   diagram: stripWithPatterns(),
-  preview: null,
   ...data,
 });
 
@@ -91,9 +91,13 @@ function stubWidth(width: number): (next: number) => void {
 }
 
 /** Opens a page in the document, which the one before has left. */
-export async function openPage(data: PageData, { frames }: Browser) {
+export async function openPage(
+  data: PageData,
+  { frames }: Browser,
+  preview: PagePreview | null = null
+) {
   document.body.replaceChildren();
-  const page = new DiagramPage(document.body, data, picturesOf(data));
+  const page = new DiagramPage(document.body, data, picturesOf(data), preview);
   await frames.pass(32);
   return page;
 }

@@ -27,6 +27,7 @@ describe('normalizeDiagramExportSettings', () => {
         widthMm: 120,
         heightMm: 'tall',
         transparent: false,
+        creasePatterns: false,
       })
     ).toEqual({
       kind: 'steps',
@@ -40,6 +41,7 @@ describe('normalizeDiagramExportSettings', () => {
       widthMm: 120,
       heightMm: 100,
       transparent: false,
+      creasePatterns: false,
     });
     expect(
       normalizeDiagramExportSettings({
@@ -47,14 +49,17 @@ describe('normalizeDiagramExportSettings', () => {
         dpi: 72,
         modelSize: 'huge',
         number: 'everywhere',
+        creasePatterns: 'yes',
       })
     ).toMatchObject({
       kind: 'pdf',
       modelSize: 'diagram',
       dpi: 300,
       number: null,
+      creasePatterns: true,
     });
-    expect(normalizeDiagramExportSettings({ kind: 'svg' }).kind).toBe('svg');
+    for (const kind of ['svg', 'video', 'web-page'] as const)
+      expect(normalizeDiagramExportSettings({ kind }).kind).toBe(kind);
   });
 
   it('reads numbers turned on before there was a choice as the pages’ way, and numbers turned off as hidden', () => {

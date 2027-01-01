@@ -1,6 +1,6 @@
 /**
  * What an exported page is made from, as its file holds it packed
- * (`packPageData.ts`). The pictures of its steps are in the file as an ordinary
+ * (`pagePack.ts`). The pictures of its steps are in the file as an ordinary
  * page, and its script takes them from there.
  */
 import type { RecordedDiagram } from '../../player/recordedDiagram';
@@ -24,6 +24,4 @@ export interface PageData {
   cover: PageCover;
   words: PageWords;
   diagram: RecordedDiagram;
-  /** Of a page that its author only looks at in the app: where it opens. It keeps no place, and has no address. */
-  preview: { place: number } | null;
 }

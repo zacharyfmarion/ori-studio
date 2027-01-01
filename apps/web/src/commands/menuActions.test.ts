@@ -998,7 +998,7 @@ describe('menu actions', () => {
     }
   });
 
-  it('opens the Diagram’s export window from the File menu, a video on its own tab, to give focus back where it was', async () => {
+  it('opens the Diagram’s export window from the File menu, a video and a web page on their own tabs, to give focus back where it was', async () => {
     const button = document.createElement('button');
     document.body.append(button);
     button.focus();
@@ -1014,6 +1014,11 @@ describe('menu actions', () => {
       expect(useDiagramExportUiStore.getState().request).toMatchObject({
         id: request!.id,
         tab: 'video',
+      });
+      await expect(handle('file.exportDiagramWebPage')).resolves.toBe(true);
+      expect(useDiagramExportUiStore.getState().request).toMatchObject({
+        id: request!.id,
+        tab: 'web-page',
       });
     } finally {
       useDiagramExportUiStore.setState(useDiagramExportUiStore.getInitialState(), true);

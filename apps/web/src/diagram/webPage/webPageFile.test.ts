@@ -2,27 +2,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordedStrip } from '../player/recordedDiagram.testSupport';
 import { browserOf, pageDataOf, picturesOf } from './page/diagramPage.testSupport';
-import { unpackPage } from './page/pagePack';
-import { webPageFile, type WebPageParts } from './webPageFile';
+import { packPage, unpackPage } from './page/pagePack';
+import { previewAsked } from './page/pagePreview';
+import { webPageFile, webPagePreview, type WebPage } from './webPageFile';
 
 const HOSTILE = '</script><script>alert("&1")</script><!-- \u0000';
 
-const partsOf = (parts: Partial<WebPageParts> = {}): WebPageParts => {
-  const data = parts.data ?? pageDataOf();
+const pageOf = (page: Partial<WebPage> = {}): WebPage => {
+  const data = page.data ?? pageDataOf();
   return {
-    data,
-    cards: picturesOf(data),
-    lang: 'en',
-    plainNote: 'These are the pictures only.',
-    page: { script: { code: 'run()' }, style: 'p { color: red }' },
-    ...parts,
+    ...{ data, packed: packPage(data), cards: picturesOf(data) },
+    ...{ lang: 'en', plainNote: 'These are the pictures only.', style: 'p { color: red }' },
+    ...page,
   };
 };
+const fileOf = (page: Partial<WebPage> = {}, script = 'run()') => webPageFile(pageOf(page), script);
 const parsed = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 
 describe('a diagram’s web page as a file', () => {
   it('has the steps as an ordinary page, for where no script runs', () => {
-    const page = parsed(webPageFile(partsOf()));
+    const page = parsed(fileOf());
     expect([page.documentElement.lang, page.title]).toEqual(['en', 'Strip']);
     const plain = page.querySelector('article')!;
     expect([...plain.querySelectorAll('h1, article > p')].map((one) => one.textContent)).toEqual([
@@ -50,12 +49,12 @@ describe('a diagram’s web page as a file', () => {
     const data = pageDataOf({
       diagram: { ...diagram, script: { ...diagram.script, hidesNumbers: true } },
     });
-    const page = parsed(webPageFile(partsOf({ data, cards: data.diagram.steps.map(() => null) })));
+    const page = parsed(fileOf({ data, cards: data.diagram.steps.map(() => null) }));
     expect(page.querySelector('li')!.innerHTML).toBe('<p dir="auto">Fold the end over.</p>');
   });
 
   it('asks nothing of any other place', () => {
-    const html = webPageFile(partsOf());
+    const html = fileOf();
     const rules = parsed(html).querySelector('meta[http-equiv]')!.getAttribute('content')!;
     expect(rules).toContain("default-src 'none'");
     expect(rules).not.toMatch(/https?:|\*/);
@@ -75,7 +74,7 @@ describe('a diagram’s web page as a file', () => {
         steps: diagram.steps.map((step) => ({ ...step, read: { ...step.read, words: HOSTILE } })),
       },
     });
-    const page = parsed(webPageFile(partsOf({ data, lang: '"><script>' })));
+    const page = parsed(fileOf({ data, lang: '"><script>' }));
     expect(page.querySelectorAll('script')).toHaveLength(2);
     const words = '</script><script>alert("&1")</script><!-- ';
     expect(page.querySelector('h1')!.textContent).toBe(words);
@@ -85,25 +84,23 @@ describe('a diagram’s web page as a file', () => {
 
   it('keeps the script whole, whatever that has in its strings', () => {
     const code = 'const a = "</script>", b = "<!--", c = /<\\/SCRIPT/;';
-    const script = parsed(
-      webPageFile(partsOf({ page: { script: { code }, style: '' } }))
-    ).querySelector('head script')!;
+    const script = parsed(fileOf({}, code)).querySelector('head script')!;
     expect(script.textContent).toBe('const a = "\\x3c/script>", b = "\\x3c!--", c = /<\\/SCRIPT/;');
     const run = new Function(`${script.textContent}; return [a, b, c.test('</SCRIPT')];`);
     expect(run()).toEqual(['</script>', '<!--', true]);
   });
 
-  it('takes its script from an address where it may have none written into it', () => {
-    const page = parsed(
-      webPageFile(partsOf({ page: { script: { url: 'blob:http://localhost/1' }, style: '' } }))
-    );
+  it('is shown in the app with its script at an address, and opens where it is asked to', () => {
+    const preview = { place: 3, hasPattern: true };
+    const page = parsed(webPagePreview(pageOf(), 'blob:http://localhost/1', preview));
     const script = page.querySelector('head script')!;
     expect([script.getAttribute('src'), script.textContent]).toEqual([
-      'blob:http://localhost/1',
-      '',
+      ...['blob:http://localhost/1', ''],
     ]);
     const rules = page.querySelector('meta[http-equiv]')!.getAttribute('content');
     expect(rules).toContain('script-src blob:;');
+    expect(previewAsked(page)).toEqual(preview);
+    expect(previewAsked(parsed(fileOf()))).toBeNull();
   });
 });
 
@@ -136,7 +133,7 @@ describe('the file as it is opened', () => {
 
   it('makes its own page, in place of the ordinary one', async () => {
     browserOf();
-    await open(webPageFile(partsOf()));
+    await open(fileOf());
     expect(document.querySelector('article, [data-packed]')).toBeNull();
     expect(document.querySelector('[data-place="cover"] h1')!.textContent).toBe('Strip');
     expect(document.querySelectorAll('nav img')).toHaveLength(6);
@@ -147,7 +144,7 @@ describe('the file as it is opened', () => {
     browserOf();
     const failed = vi.fn((event: ErrorEvent) => event.preventDefault());
     window.addEventListener('error', failed);
-    const html = webPageFile(partsOf()).replace(/(data-packed>)[^<]{40}/, '$1');
+    const html = fileOf().replace(/(data-packed>)[^<]{40}/, '$1');
     await open(html);
     window.removeEventListener('error', failed);
     expect(failed).toHaveBeenCalledOnce();

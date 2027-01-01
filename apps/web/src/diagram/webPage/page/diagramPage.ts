@@ -17,6 +17,7 @@ import { pageColors } from './pageColors';
 import { COVER, type PageData } from './pageData';
 import { pageHeader } from './pageHeader';
 import { listenForKeys } from './pageKeys';
+import type { PagePreview } from './pagePreview';
 import { fillIn } from './pageWords';
 import { paperPicker } from './paperPicker';
 import { patternSwitch } from './patternSwitch';
@@ -57,9 +58,10 @@ export class DiagramPage {
   constructor(
     host: HTMLElement,
     private readonly data: PageData,
-    pictures: readonly (string | null)[]
+    pictures: readonly (string | null)[],
+    private readonly preview: PagePreview | null = null
   ) {
-    const { diagram, cover: about, preview } = data;
+    const { diagram, cover: about } = data;
     this.steps = pageSteps(data);
     this.total = Math.max(...this.steps.map(({ near }) => near));
     this.kept = preview ? KEEPS_NOTHING : keptPlace(`${about.title}/${this.steps.length}`);
@@ -83,6 +85,7 @@ export class DiagramPage {
     const start = preview ? preview.place : this.placeAsked();
     this.isAtCover = start === COVER;
     this.player.showAt(this.isAtCover ? this.last : start, this.isAtCover ? 1 : 0);
+    if (preview?.hasPattern) this.showPattern(true);
   }
 
   private get last(): number {
@@ -164,7 +167,7 @@ export class DiagramPage {
   private listen(): void {
     const { player, parts } = this;
     new ResizeObserver(() => this.fit()).observe(parts.model.element);
-    if (!this.data.preview) {
+    if (!this.preview) {
       window.addEventListener('hashchange', () => this.go(this.placeAsked()));
     }
     const atStep = (act: () => void) => () => (this.isAtCover ? false : act());
@@ -326,6 +329,7 @@ export class DiagramPage {
       'view',
       isAtCover ? 'cover' : !isPattern ? 'model' : this.isSwapped ? 'swapped' : 'both'
     );
+    mark(element, 'pattern', this.hasPattern);
     mark(element, 'panel', parts.panel.isOpen);
     for (const one of [parts.sentences, parts.slider]) one.element.hidden = isAtCover;
     parts.buttons.previous.hidden = isAtCover;

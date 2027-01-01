@@ -5,6 +5,7 @@
  */
 import { DiagramPage } from './diagramPage';
 import { unpackPage } from './pagePack';
+import { previewAsked } from './pagePreview';
 import './plainList.module.css';
 import { keepAwake } from './wakeLock';
 
@@ -17,13 +18,13 @@ function openPage(): void {
   const pictures = [...plain.querySelectorAll('li')].map(
     (step) => step.querySelector('img')?.getAttribute('src') ?? null
   );
-  const data = unpackPage(packed.textContent!);
-  new DiagramPage(document.body, data, pictures);
+  const preview = previewAsked(document);
+  new DiagramPage(document.body, unpackPage(packed.textContent!), pictures, preview);
   plain.remove();
   packed.remove();
   const model = pictures[pictures.length - 1];
   if (model) document.querySelector('link[rel="icon"]')?.setAttribute('href', model);
-  if (!data.preview) keepAwake();
+  if (!preview) keepAwake();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

@@ -1,0 +1,12 @@
+/* A long name gives way to the size after it. */
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.size {
+  flex: none;
+  white-space: pre;
+}
