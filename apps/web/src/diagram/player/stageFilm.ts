@@ -37,7 +37,7 @@ import { shotShifted, type MarkShift } from './markShifts';
 import { OpenedPapers, type AskedLayers, type Opening } from './openedPapers';
 import { seenFrom, turnedShare, type PlayerView } from './playerView';
 import type { RecordedDiagram, RecordedLayers } from './recordedDiagram';
-import { besideCover, boxOf, roomFor } from './stageRoom';
+import { boxOf, freeOf, roomFor } from './stageRoom';
 import { stepMomentAt, stepTimeline, type StepMoment, type StepTimeline } from './stepTimeline';
 
 /** How a reader has the layers: null for as the author of each step has them. */
@@ -129,10 +129,12 @@ export class StageFilm {
   /** Back to front. `hasPictures` says whether the pictures of a step are there to be drawn. */
   layersAt(
     state: StageState,
-    size: FoldVideoSize,
+    stage: FoldVideoSize,
     hasPictures: (step: number) => boolean
   ): readonly StageLayer[] {
     const moment = this.momentOf(state);
+    // Beside what lies over it, as if that were all there is of it.
+    const size = freeOf(stage, state.covered);
     const { step } = moment;
     const asked = { range: this.range, moment, look: lookOf(state), size };
     const open = (layers: readonly FoldVideoLayer[]) =>
@@ -143,7 +145,7 @@ export class StageFilm {
           : this.openLayer(layer, moment, state, size);
       });
     const see = (layers: readonly OpenLayer[]) =>
-      layers.map((layer) => this.seenLayer(layer, state, size));
+      layers.map((layer) => this.seenLayer(layer, state));
 
     const canTurn = this.canTurn(step);
     const turned = canTurn ? turnedShare(state.view) : 0;
@@ -367,23 +369,9 @@ export class StageFilm {
   /** From where the reader sees it. */
   private seenLayer(
     { share, paper, drawing, window, room, shifts }: OpenLayer,
-    { view, covered }: StageState,
-    size: FoldVideoSize
+    { view, covered }: StageState
   ): StageLayer {
-    const boxes =
-      covered === 0 || window
-        ? []
-        : [
-            ...(paper ? [boxOf(paper.shot, paper.paper.places)] : []),
-            ...(drawing ? [boxOf(drawing.shot, cornersOf(drawing.drawing))] : []),
-          ].map(({ left, right, top, bottom }) => ({
-            left: left * room,
-            right: right * room,
-            top: top * room,
-            bottom: bottom * room,
-          }));
-    const { zoom, x } = besideCover(boxes, covered, size);
-    const eye = { ...view, zoom: view.zoom * room * zoom, x: view.x + view.zoom * x };
+    const eye = { ...view, zoom: view.zoom * room, x: view.x - covered / 2 };
     const shot = drawing && seenFrom(drawing.shot, eye);
     const step = drawing ? this.places.indexOf(drawing.drawing) : -1;
     const marks = drawing?.marks ? this.steps[step]!.drawing!.marks : [];
@@ -424,11 +412,6 @@ const lookOf = ({
   style,
   orbit: FOLD_TURN_VIEW,
 });
-
-const cornersOf = ({ left, right, bottom, top }: FoldVideoDrawingPlace) => [
-  ...[left, bottom, 0],
-  ...[right, top, 0],
-];
 
 const slidBy = (shot: FoldVideoShot, [x, y, z]: readonly number[]): FoldVideoShot => {
   const [a, b, c] = shot.centre;

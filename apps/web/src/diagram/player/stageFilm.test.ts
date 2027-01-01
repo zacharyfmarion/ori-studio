@@ -21,11 +21,11 @@ function shownBy(diagram: RecordedDiagram, hasPictures = true) {
     film.layersAt(stageStateOf(state), size, () => hasPictures);
 }
 
-/** The strip's steps, the first with its author's own picture of the paper. */
-function drawnStrip(): RecordedDiagram {
+/** The strip's steps, the first with its author's own picture of the paper, which can have an arrow beside that. */
+function drawnStrip(right = 1): RecordedDiagram {
   const strip = recordedStrip();
   const [first, ...others] = strip.steps;
-  const drawing = drawingOf([lineAt(0.6)], { paper: '<svg/>' });
+  const drawing = drawingOf([lineAt(0.6)], { paper: '<svg/>', right });
   return { ...strip, steps: [{ ...first!, drawing }, ...others] };
 }
 
@@ -167,13 +167,50 @@ describe('the way from one step to another', () => {
   });
 });
 
-describe('the stage', () => {
-  it('has the model beside what lies over its right', () => {
-    const at = shownBy(recordedStrip());
-    const box = (covered: number) => leftOf(only(at({ folded: 0.6, covered })));
-    expect(box(200)).toBeLessThan(box(0));
+describe('a stage that something lies over the right of', () => {
+  const covered = 200;
+  /** Where the sheet's own rectangle is, by each of the shots there are of it. */
+  const sheetsIn = (layers: readonly StageLayer[]) =>
+    layers.flatMap(({ paper, picture }) =>
+      [paper?.shot, picture?.shot].flatMap((shot) => (shot ? boxOf(shot, [0, 0, 0, 1, 1, 0]) : []))
+    );
+
+  it('has the model beside that, in the middle of what is left', () => {
+    const at = shownBy(drawnStrip());
+    const [free] = sheetsIn(at({ covered: 0 }));
+    const [beside] = sheetsIn(at({ covered }));
+    expect(free!.left + free!.right).toBeCloseTo(0);
+    expect((beside!.left + beside!.right) / 2).toBeCloseTo(-covered / 2);
+    expect(beside!.left).toBeGreaterThan(-size.width / 2);
+    expect(beside!.right).toBeLessThan(size.width / 2 - covered);
   });
 
+  it('has the author’s picture and the paper in one place, and keeps it there through a step', () => {
+    const diagram = drawnStrip(1.6);
+    const at = shownBy(diagram);
+    const { timelines } = new StageFilm(diagram);
+    const going = at({ covered, folded: 0.3 * timelines[STRIP.folds]!.lead });
+    expect(going).toHaveLength(2);
+    const sheets = [0, 0.6, 1].flatMap((folded) => sheetsIn(at({ covered, folded })));
+    const [first, ...others] = [...sheetsIn(going), ...sheets];
+    for (const other of others) {
+      for (const side of ['left', 'right', 'top', 'bottom'] as const)
+        expect(other[side]).toBeCloseTo(first![side], 3);
+    }
+  });
+
+  it('takes it from step to step without a jump', () => {
+    const at = shownBy(recordedStrip());
+    const pass = { kind: 'joins', early: STRIP.turns } as const;
+    const lefts = Array.from({ length: 101 }, (_, k) =>
+      leftOf(at({ step: STRIP.stands, covered, pass: { ...pass, share: k / 100 } })[0]!)
+    );
+    const jumps = lefts.slice(1).map((left, k) => Math.abs(left - lefts[k]!));
+    expect(Math.max(...jumps)).toBeLessThan(6);
+  });
+});
+
+describe('the stage', () => {
   it('knows how large a step’s picture is on it, for the picture to be as sharp', () => {
     const film = new StageFilm(recordedStrip());
     const scale = film.pictureScale(STRIP.folds, size)!;

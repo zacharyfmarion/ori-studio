@@ -1,7 +1,7 @@
 /**
- * Room on the stage: how much smaller a picture is drawn for all of it to stay
- * there, and how far over where something lies over a side of it. Every size is
- * in the canvas's pixels, from its middle, y down.
+ * Room on the stage: how much of it there is beside what lies over it, and how
+ * much smaller a picture is drawn for all of it to stay there. Every size is in
+ * the canvas's pixels, and every place from the middle, y down.
  *
  * Pure.
  */
@@ -10,8 +10,11 @@ import type { FoldVideoShot, FoldVideoSides, FoldVideoSize } from '../../fold/vi
 /** The least room left beside a picture, as a share of the stage's shorter side. */
 const BESIDE = 0.03;
 
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-const besideOf = ({ width, height }: FoldVideoSize) => BESIDE * Math.min(width, height);
+/** What something that lies over the right of it leaves of a stage: the left of it, as tall. */
+export const freeOf = ({ width, height }: FoldVideoSize, covered: number): FoldVideoSize => ({
+  width: Math.max(1, width - covered),
+  height,
+});
 
 /** What a shot of some places takes up; `places` are `x, y, z` of each. */
 export function boxOf(
@@ -38,31 +41,7 @@ export function boxOf(
 
 /** How much smaller a picture is for all of it to stay on the stage, as it shrinks toward the middle. */
 export function roomFor({ left, right, top, bottom }: FoldVideoSides, size: FoldVideoSize): number {
-  const beside = besideOf(size);
+  const beside = BESIDE * Math.min(size.width, size.height);
   const [across, down] = [size.width / 2 - beside, size.height / 2 - beside];
   return Math.min(1, across / Math.max(-left, right), down / Math.max(-top, bottom));
-}
-
-/**
- * Beside what covers the right of the stage: a picture goes over, and is
- * smaller only where it has to be. `boxes` are what it is made up of; none for
- * a close-up, which fills what there is.
- */
-export function besideCover(
-  boxes: readonly FoldVideoSides[],
-  covered: number,
-  size: FoldVideoSize
-): { zoom: number; x: number } {
-  if (covered === 0) return { zoom: 1, x: 0 };
-  const beside = besideOf(size);
-  const half = Math.min(size.width, size.height) / 2 - beside;
-  const left = boxes.length > 0 ? Math.min(...boxes.map((box) => box.left)) : -half;
-  const right = boxes.length > 0 ? Math.max(...boxes.map((box) => box.right)) : half;
-  const free = Math.max(0.05, size.width - covered - 2 * beside);
-  const zoom = Math.min(1, free / Math.max(1, right - left));
-  const [low, high] = [
-    beside - size.width / 2 - zoom * left,
-    size.width / 2 - covered - beside - zoom * right,
-  ];
-  return { zoom, x: clamp(-covered / 2, Math.min(low, high), Math.max(low, high)) };
 }

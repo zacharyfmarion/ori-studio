@@ -55,6 +55,15 @@ async function open({ isStill = false, hasGl = true, diagram = recordedStrip() }
   return { player, onChange, canvas, listeners };
 }
 
+/** Where the last paper that was drawn has the sheet's first corner, in the canvas's pixels from its top left. */
+function cornerDrawn(): readonly [number, number] {
+  const { uniforms } = gl.draws('paper').at(-1)!;
+  const [center, [scale], [right, down]] = ['u_center', 'u_scale', 'u_principal'].map(
+    (name) => uniforms.get(name) as number[]
+  ) as [number[], [number], [number, number]];
+  return [SIZE.width / 2 + right - scale * center[0]!, SIZE.height / 2 + down + scale * center[1]!];
+}
+
 describe('going from step to step', () => {
   it('makes what is left of a fold on the way to the next', async () => {
     const { player } = await open();
@@ -191,6 +200,22 @@ describe('turning the model', () => {
     void player.next();
     await frames.pass(1400);
     expect(player.isAuthorsView).toBe(true);
+  });
+
+  it('brings closer what is under the fingers, beside what lies over the stage too', async () => {
+    const { player } = await open();
+    for (const covered of [0, 200]) {
+      player.resetView();
+      player.setCovered(covered);
+      player.setFolded(0.6);
+      await frames.pass(600);
+      const [x, y] = cornerDrawn();
+      player.zoomBy(3, x, y);
+      await frames.pass(16);
+      const [nowX, nowY] = cornerDrawn();
+      expect(nowX).toBeCloseTo(x, 3);
+      expect(nowY).toBeCloseTo(y, 3);
+    }
   });
 
   it('turns it over and back', async () => {
