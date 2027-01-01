@@ -80,7 +80,7 @@ function Note({ binding }: { binding: WebPageExportBinding }) {
       <span className={styles.name} title={filename}>
         {filename}
       </span>
-      <span className={styles.size}>{` · ${formatFileSize(t, page.bytes.length)}`}</span>
+      <span className={styles.size}>{` · ${formatFileSize(t, page.file.size)}`}</span>
     </>
   );
 }

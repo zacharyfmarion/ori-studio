@@ -4,11 +4,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { sceneStep } from '../../../diagram/annotate/pictureSnap.fixtures';
 import { createDiagram, createTurn } from '../../../diagram/document/diagramDocument';
 import { DEFAULT_DIAGRAM_EXPORT_SETTINGS } from '../../../diagram/export/diagramExportSettings';
-import { stripWithPatterns } from '../../../diagram/webPage/page/diagramPage.testSupport';
+import { STRIP_PATTERNS } from '../../../diagram/webPage/page/diagramPage.testSupport';
 import { COVER } from '../../../diagram/webPage/page/pageData';
 import { unpackPage } from '../../../diagram/webPage/page/pagePack';
 import { previewAsked } from '../../../diagram/webPage/page/pagePreview';
+import { recordedStrip } from '../../../diagram/player/recordedDiagram.testSupport';
 import type { DiagramReading } from '../../../diagram/webPage/readDiagram';
+import { fileHead, pageBody } from '../../../diagram/webPage/webPageFile';
 import type { WebPageServices } from '../../../diagram/webPage/webPageServices';
 import { builtInPaperPreset } from '../../../lib/paper/paperPresets';
 import { face, SQUARE } from '../../../lib/paper/paperScene.fixtures';
@@ -42,14 +44,14 @@ vi.mock('../../../diagram/webPage/recordDrawing', () => ({ recordDrawing: async 
 
 /** Steps 1 to 4, with a turn after the first; the first two have crease patterns. */
 function strip(): DiagramReading {
-  const { script, steps } = stripWithPatterns();
+  const { script, steps } = recordedStrip();
   return {
     script,
     steps: steps.map(({ read, folds, apart, spread, isTurn }, k) => ({
       entry: isTurn
         ? { ...createTurn({ kind: 'turn-over', axis: 'vertical' }), id: `step-${k}` }
         : { ...sceneStep([face([SQUARE])]), id: `step-${k}` },
-      ...{ read, folds, apart, spread },
+      ...{ read: { ...read, pattern: STRIP_PATTERNS[k] }, folds, apart, spread },
       opens: null,
       footings: null,
     })),
@@ -100,6 +102,10 @@ beforeEach(() => {
     read: (_signal, tell) =>
       new Promise((resolve, reject) => readings.push({ tell, resolve, reject })),
     loadPage,
+    write: async (page, script) => {
+      const body = pageBody(page);
+      return { file: new Blob([fileHead(page, script), body]), body };
+    },
     fileService: () => ({ saveBinaryFile }) as unknown as FileService,
   };
   saveBinaryFile.mockImplementation(async ({ suggestedName }: { suggestedName: string }) => ({
@@ -142,6 +148,7 @@ const field = (name: string) =>
   [...host.querySelectorAll('label')].find((label) => label.textContent === name)!
     .control as HTMLInputElement;
 const press = (element: HTMLElement) => act(async () => element.click());
+const isLoading = () => host.querySelector('[data-picture-loading]') !== null;
 /** The one frame there is, once the page in it has loaded. */
 const frame = () => host.querySelector<HTMLIFrameElement>('iframe:not([data-coming])')!;
 const ready = () =>
@@ -225,7 +232,7 @@ describe('the Web page tab', () => {
     expect(page.querySelector('head script')!.textContent).toBe('run()');
     expect(previewAsked(page)).toBeNull();
     expect(data.diagram.steps).toHaveLength(5);
-    expect(data.diagram.steps.filter(({ read }) => read.pattern)).toHaveLength(2);
+    expect(data.diagram.patterns!.steps.filter(Boolean)).toHaveLength(2);
     expect(track).toHaveBeenCalledWith('diagram web page exported', {
       scope: 'all',
       pattern: 'on',
@@ -238,6 +245,20 @@ describe('the Web page tab', () => {
     expect(toastSuccess).toHaveBeenCalledWith('Exported Strip.html');
     expect(close).toHaveBeenCalledOnce();
     expect(readings).toHaveLength(1);
+  });
+
+  it('has its spinner until the page has opened, and not only until it is made', async () => {
+    const shows = () => ({ spinner: isLoading(), page: frame() !== null });
+    const hold = (event: Event) => event.stopImmediatePropagation();
+    host.addEventListener('load', hold, true);
+    render();
+    expect(shows()).toEqual({ spinner: true, page: false });
+    await act(async () => readings[0]!.resolve(strip()));
+    await until(canExport);
+    expect(shows()).toEqual({ spinner: true, page: false });
+    host.removeEventListener('load', hold, true);
+    await act(async () => host.querySelector('iframe')!.dispatchEvent(new Event('load')));
+    expect(shows()).toEqual({ spinner: false, page: true });
   });
 
   it('has the steps that are asked for, from a number through another', async () => {
@@ -265,7 +286,7 @@ describe('the Web page tab', () => {
     expect(host.textContent).toContain('Someone could still work it out from the file.');
     await ready();
     await press(exportButton());
-    expect(saved().data.diagram.steps.some(({ read }) => read.pattern)).toBe(false);
+    expect(saved().data.diagram.patterns).toBeNull();
     expect(useSettingsStore.getState().diagramExport.creasePatterns).toBe(false);
     expect(track).toHaveBeenCalledWith(
       'diagram web page exported',

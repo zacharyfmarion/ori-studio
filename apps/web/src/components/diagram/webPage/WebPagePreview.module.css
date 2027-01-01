@@ -6,6 +6,11 @@
   box-shadow: 0 0 0 1px var(--border-subtle);
 }
 
+/* The spinner stands for it until there is a page on it. */
+.screen[data-off] {
+  visibility: hidden;
+}
+
 .page {
   position: absolute;
   top: 0;

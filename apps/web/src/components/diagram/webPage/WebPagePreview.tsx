@@ -67,22 +67,28 @@ export function WebPagePreview({ binding }: { binding: WebPageExportBinding }) {
 function Pages({ page, screen }: { page: MadeWebPage | null; screen: Screen }) {
   const { t } = useTranslation();
   const { frames, onLoad } = useFramedPages(page);
-  if (frames.length === 0) return <PictureLoading />;
+  const isShown = frames.some(({ isThere }) => isThere);
   return (
-    <ExportSheet aspect={SCREENS[screen].width / SCREENS[screen].height} ground="none">
-      <SmallScreen {...SCREENS[screen]}>
-        {frames.map((framed, place) => (
-          <iframe
-            key={framed.id}
-            className={styles.page}
-            title={t('dialogs:export.preview', 'Export preview')}
-            srcDoc={framed.html}
-            data-coming={place > 0 || !framed.isThere || undefined}
-            onLoad={(event) => onLoad(framed, event.currentTarget)}
-          />
-        ))}
-      </SmallScreen>
-    </ExportSheet>
+    <>
+      {frames.length > 0 && (
+        <ExportSheet aspect={SCREENS[screen].width / SCREENS[screen].height} ground="none">
+          <SmallScreen {...SCREENS[screen]} isOn={isShown}>
+            {frames.map((framed, place) => (
+              <iframe
+                key={framed.id}
+                className={styles.page}
+                title={t('dialogs:export.preview', 'Export preview')}
+                srcDoc={framed.html}
+                data-coming={place > 0 || !framed.isThere || undefined}
+                onLoad={(event) => onLoad(framed, event.currentTarget)}
+              />
+            ))}
+          </SmallScreen>
+        </ExportSheet>
+      )}
+      {/* A long diagram's page takes a while to open, too. */}
+      {!isShown && <PictureLoading />}
+    </>
   );
 }
 
@@ -90,10 +96,13 @@ function Pages({ page, screen }: { page: MadeWebPage | null; screen: Screen }) {
 function SmallScreen({
   width,
   height,
+  isOn,
   children,
 }: {
   width: number;
   height: number;
+  /** Whether there is anything on it yet. */
+  isOn: boolean;
   children: ReactNode;
 }) {
   const screen = useRef<HTMLDivElement>(null);
@@ -106,7 +115,12 @@ function SmallScreen({
   }, [width]);
   const size = { '--width': `${width}px`, '--height': `${height}px`, '--share': share };
   return (
-    <div ref={screen} className={styles.screen} style={size as CSSProperties}>
+    <div
+      ref={screen}
+      className={styles.screen}
+      style={size as CSSProperties}
+      data-off={!isOn || undefined}
+    >
       {children}
     </div>
   );
