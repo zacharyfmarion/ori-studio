@@ -58,6 +58,15 @@ struct WeightedVertexLine {
     angle: f64,
 }
 
+/// [`continuous_symmetric_draw`]'s path crosses crease after crease without ever
+/// reaching an edge or coming back to where it started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EndlessReflection;
+
+/// The most creases one path may meet. Where the pattern folds flat a path meets
+/// each face once, so this is out of reach of all but the endless ones.
+const MAX_REFLECTIONS: usize = 10_000;
+
 struct ContinuousLengthenResult {
     segment: LineSegment,
     point: Point,
@@ -943,15 +952,18 @@ pub fn double_symmetric_draw(model: &mut CreasePatternModel, drag_segment: &Line
     added
 }
 
-/// Oriedita `CONTINUOUS_SYMMETRIC_DRAW_52` recursive reflection draw.
+/// Oriedita `CONTINUOUS_SYMMETRIC_DRAW_52` reflection draw.
+///
+/// Differs from upstream where upstream overflows the stack: a loop that comes
+/// back within [`Epsilon::POINT`] of its first hit is closed, and a path that
+/// never ends draws nothing.
 pub fn continuous_symmetric_draw(
     model: &mut CreasePatternModel,
     start: Point,
     through: Point,
     color: LineColor,
-) -> usize {
-    let mut segments = Vec::new();
-    continuous_symmetric_segments(model, start, through, None, &mut segments);
+) -> Result<usize, EndlessReflection> {
+    let segments = continuous_symmetric_segments(model, start, through)?;
 
     let mut line_color = color;
     let mut added = 0;
@@ -963,7 +975,7 @@ pub fn continuous_symmetric_draw(
             added += 1;
         }
     }
-    added
+    Ok(added)
 }
 
 /// Oriedita `INWARD_8` final mutation after three distinct points are resolved.
@@ -1430,97 +1442,98 @@ fn base_line_from_vertex(segment: &LineSegment, vertex: Point) -> LineSegment {
     }
 }
 
+/// The line's path from `start` through `through`, one segment per crease met.
 fn continuous_symmetric_segments(
     model: &CreasePatternModel,
+    start: Point,
+    through: Point,
+) -> Result<Vec<LineSegment>, EndlessReflection> {
+    let mut segments = Vec::new();
+    let (mut a, mut b) = (start, through);
+    let mut first_hit = None;
+    // Creases may lie closer together than `Epsilon::POINT`, so hits beside the
+    // first one close the path only once it has been somewhere else.
+    let mut left_first_hit = false;
+
+    while let Some(hit) = lengthen_until_intersection_disregard_included(model, a, b) {
+        if segments.len() == MAX_REFLECTIONS {
+            return Err(EndlessReflection);
+        }
+
+        let first = *first_hit.get_or_insert(hit.point);
+        let at_first_hit = first.distance(hit.point) <= Epsilon::POINT;
+        if at_first_hit && left_first_hit {
+            close_reflection_loop(&mut segments, hit.segment, start, first);
+            break;
+        }
+        left_first_hit |= !at_first_hit;
+
+        segments.push(hit.segment.clone());
+        if hit.first_hit.color == LineColor::Black0
+            || !continuous_symmetric_passes(model, a, b, &hit)
+        {
+            break;
+        }
+        b = find_line_symmetry_point(hit.first_hit.a, hit.first_hit.b, a);
+        a = hit.point;
+    }
+    Ok(segments)
+}
+
+/// End the path that came back to its first hit along `last`. Upstream draws
+/// that side whole, over the one from `start` to `first_hit`, and the two merge
+/// only where they lie exactly on each other. Where they do not, `last` stops at
+/// `start`, or is left out when the side before it already ends there.
+fn close_reflection_loop(
+    segments: &mut Vec<LineSegment>,
+    last: LineSegment,
+    start: Point,
+    first_hit: Point,
+) {
+    if Epsilon::HIGH.eq0(first_hit.distance(last.b)) {
+        segments.push(last);
+        return;
+    }
+    if start.distance(last.a) <= Epsilon::POINT {
+        if let Some(before) = segments.last_mut() {
+            *before = LineSegment::new(before.a, start);
+        }
+        return;
+    }
+    let retraces = determine_line_segment_distance(start, &last) <= Epsilon::POINT;
+    let end = if retraces { start } else { first_hit };
+    segments.push(LineSegment::new(last.a, end));
+}
+
+/// Whether the path goes on past `hit`: always across a crease, and at a vertex
+/// only where what it meets is one straight crease.
+fn continuous_symmetric_passes(
+    model: &CreasePatternModel,
     a: Point,
     b: Point,
-    start: Option<Point>,
-    output: &mut Vec<LineSegment>,
-) {
-    let Some(hit) = lengthen_until_intersection_disregard_included(model, a, b) else {
-        return;
-    };
-
-    output.push(hit.segment.clone());
-    if start.is_some_and(|start| Epsilon::HIGH.eq0(start.distance(hit.segment.b))) {
-        return;
-    }
-    if hit.first_hit.color == LineColor::Black0 {
-        return;
-    }
-
-    let start = start.unwrap_or(hit.segment.b);
+    hit: &ContinuousLengthenResult,
+) -> bool {
     match hit.flag {
-        StraightLineIntersection::IntersectX1 => {
-            continuous_symmetric_reflect(model, a, start, output, &hit);
-        }
-        StraightLineIntersection::IntersectTA21 | StraightLineIntersection::IntersectTB22 => {
-            continuous_symmetric_vertex_seed(model, a, b, start, output, &hit);
-        }
-        StraightLineIntersection::None0 | StraightLineIntersection::Included3 => {}
+        StraightLineIntersection::IntersectX1 => return true,
+        StraightLineIntersection::IntersectTA21 | StraightLineIntersection::IntersectTB22 => {}
+        StraightLineIntersection::None0 | StraightLineIntersection::Included3 => return false,
     }
-}
 
-fn continuous_symmetric_reflect(
-    model: &CreasePatternModel,
-    a: Point,
-    start: Point,
-    output: &mut Vec<LineSegment>,
-    hit: &ContinuousLengthenResult,
-) {
-    let new_a = hit.point;
-    let new_b = find_line_symmetry_point(hit.first_hit.a, hit.first_hit.b, a);
-    continuous_symmetric_segments(model, new_a, new_b, Some(start), output);
-}
-
-fn continuous_symmetric_vertex_seed(
-    model: &CreasePatternModel,
-    a: Point,
-    b: Point,
-    start: Point,
-    output: &mut Vec<LineSegment>,
-    hit: &ContinuousLengthenResult,
-) {
     let current_line = StraightLine::from_points(a, b);
-    let vertex_lines = sorted_vertex_b_surrounding_fold_lines(model, hit.segment.a, hit.segment.b);
-    match vertex_lines.len() {
-        2 => {
-            if current_line.line_segment_intersect_reverse_detail(&vertex_lines[0])
-                == StraightLineIntersection::Included3
-            {
-                return;
-            }
-            if current_line.line_segment_intersect_reverse_detail(&vertex_lines[1])
-                == StraightLineIntersection::Included3
-            {
-                return;
-            }
-            if StraightLine::from_segment(&vertex_lines[0])
-                .line_segment_intersect_reverse_detail(&vertex_lines[1])
-                == StraightLineIntersection::Included3
-            {
-                continuous_symmetric_reflect(model, a, start, output, hit);
-            }
-        }
-        3 => {
-            for included_index in 0..3 {
-                if current_line.line_segment_intersect_reverse_detail(&vertex_lines[included_index])
-                    != StraightLineIntersection::Included3
-                {
-                    continue;
-                }
-                let next_index = (included_index + 1) % 3;
-                let last_index = (included_index + 2) % 3;
-                if StraightLine::from_segment(&vertex_lines[next_index])
-                    .line_segment_intersect_reverse_detail(&vertex_lines[last_index])
-                    == StraightLineIntersection::Included3
-                {
-                    continuous_symmetric_reflect(model, a, start, output, hit);
-                    return;
-                }
-            }
-        }
-        _ => {}
+    let on_path = |line: &LineSegment| {
+        current_line.line_segment_intersect_reverse_detail(line)
+            == StraightLineIntersection::Included3
+    };
+    let straight = |one: &LineSegment, other: &LineSegment| {
+        StraightLine::from_segment(one).line_segment_intersect_reverse_detail(other)
+            == StraightLineIntersection::Included3
+    };
+    match sorted_vertex_b_surrounding_fold_lines(model, hit.segment.a, hit.segment.b).as_slice() {
+        [one, other] => !on_path(one) && !on_path(other) && straight(one, other),
+        lines @ [_, _, _] => (0..3).any(|along| {
+            on_path(&lines[along]) && straight(&lines[(along + 1) % 3], &lines[(along + 2) % 3])
+        }),
+        _ => false,
     }
 }
 

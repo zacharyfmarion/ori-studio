@@ -368,6 +368,19 @@ are unchanged:
   `angle_restricted_converging_matches_oriedita_oracle` and
   `angle_restricted_3_matches_oriedita_oracle` still gate a base with a length.
 
+- **Crease Through Layers closes a loop that is only nearly exact, and stops.**
+  `MouseHandlerContinuousSymmetricDraw` (`CONTINUOUS_SYMMETRIC_DRAW_52`) follows
+  a line through crease after crease by calling itself, and ends at an edge or
+  within `1e-10` of its first hit. Where the creases carry rounding (a file saved
+  to seven decimals is enough), a path that goes round and comes back misses that
+  hit by a little more, sets off on another lap, and overflows the stack.
+  `continuous_symmetric_draw` follows the path in a loop instead: it closes within
+  `Epsilon::POINT` of the first hit, with the result the exact creases give, and a
+  path still going after 10,000 creases is refused (`endless_reflection`) and
+  draws nothing. Pinned by the `continuous_symmetric_draw_*` tests in
+  `construction_operations.rs`; `continuous_symmetric_draw_matches_oriedita_oracle`
+  gates a path to an edge and an exact loop.
+
 - **The flat-foldability check is evaluated with orientation-invariant
   arithmetic.** `checks::check4` and `checks::check3` default to
   `CamvAngleArithmetic::Refined`, which differs from upstream in two evaluations
