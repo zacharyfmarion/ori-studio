@@ -130,6 +130,10 @@ function driveFrames({ frameMs, look: { width, height } }) {
     look.fillStyle = '#fff';
     look.fillRect(0, 0, width, height);
     look.drawImage(shown, 0, 0, by * across, by * down);
+    // What it leaves free is of its own ground, as its first pixel is.
+    look.fillStyle = `rgb(${look.getImageData(0, 0, 1, 1).data.slice(0, 3).join(' ')})`;
+    look.fillRect(by * across, 0, width, height);
+    look.fillRect(0, by * down, width, height);
     return look.getImageData(0, 0, width, height).data;
   };
 
