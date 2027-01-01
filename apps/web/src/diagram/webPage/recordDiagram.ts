@@ -63,7 +63,7 @@ export async function recordDiagram(
         drawing: drawing ?? (isAlone ? nothing : null),
         spread,
       });
-      cards.push(await wait(stepCard(entry, document, { style })));
+      cards.push(await wait(stepCard(entry, document, style)));
       onProgress((k + 1) / readings.length);
       // The window goes on answering meanwhile.
       await wait(nextTask());

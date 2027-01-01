@@ -85,8 +85,7 @@ export function useWebPageExport({
       rememberDiagramExport({ ...diagramExport, kind: 'web-page', creasePatterns });
       trackDiagramWebPageExported({
         scope: range ? 'some' : 'all',
-        creasePatterns,
-        hasPatterns: page.hasPatterns,
+        patterns: page.patterns,
         ...paperStyle.counted(),
         steps: page.steps.length,
         bytes: page.bytes.length,

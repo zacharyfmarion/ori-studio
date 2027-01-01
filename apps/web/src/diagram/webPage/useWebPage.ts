@@ -7,6 +7,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
+import { isTurn } from '../document/diagramDocument';
 import type { RecordedDiagram } from '../player/recordedDiagram';
 import { chooseSteps } from './chooseSteps';
 import { PAGE_FORMAT, type PageData } from './page/pageData';
@@ -42,7 +43,8 @@ export interface MadeWebPage {
   preview: (preview: PagePreview) => string;
   /** The diagram's steps that are in it, by their IDs. */
   steps: readonly string[];
-  hasPatterns: boolean;
+  /** Their crease patterns: in it, left out by its author, or none that could be. */
+  patterns: 'on' | 'off' | 'none';
 }
 
 export interface WebPageMaking {
@@ -76,7 +78,7 @@ export function useWebPage(
   const reading = useMade(services.read, (cause) => reportWebPageFailure('read', cause));
   const read = reading.made;
   const chosen = useMemo(() => read && (range ? stepsIn(read, range) : read), [read, range]);
-  const isEmpty = chosen?.steps.length === 0;
+  const isEmpty = chosen?.steps.every(({ entry }) => isTurn(entry)) ?? false;
 
   const record = useMemo<Make<RecordedSteps> | null>(() => {
     if (!chosen || isEmpty) return null;
@@ -114,7 +116,7 @@ export function useWebPage(
         bytes: new TextEncoder().encode(webPageFile(page, script)),
         preview: (preview) => webPagePreview(page, scriptUrl, preview),
         steps: recorded.ids,
-        hasPatterns: hasPatterns(diagram.steps),
+        patterns: !hasPatterns(recorded.diagram.steps) ? 'none' : creasePatterns ? 'on' : 'off',
       };
     };
   }, [recorded, code.made, creasePatterns, document, t, lang]);

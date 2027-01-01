@@ -45,6 +45,21 @@ describe('a page’s cover', () => {
     expect(cover).toEqual({ title: 'Origami diagram', subtitle: '', note: '', credits: [] });
   });
 
+  it('leaves it out in whichever language the diagram was started', () => {
+    const cover = coverOf({
+      title: 'Titel hinzufügen',
+      titleBlockContent: {
+        subtitle: 'Untertitel',
+        credits: [
+          { label: 'Autor', value: 'Ihr Name' },
+          { label: 'Papier', value: '15 cm × 15 cm' },
+        ],
+      },
+    });
+    const credits = [{ label: 'Papier', value: '15 cm × 15 cm' }];
+    expect(cover).toEqual({ title: 'Origami diagram', subtitle: '', note: '', credits });
+  });
+
   it('is the title alone where the diagram has no title block', () => {
     const { page } = createDiagram();
     const cover = coverOf({

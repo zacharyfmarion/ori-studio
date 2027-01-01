@@ -11,9 +11,8 @@ import { track } from './runtime';
 /** A saved web page, as its tab knows it. */
 export interface DiagramWebPageExportedEvent {
   scope: 'all' | 'some';
-  /** Whether its author lets readers have the crease patterns, and whether there are any. */
-  creasePatterns: boolean;
-  hasPatterns: boolean;
+  /** Whether its author left its crease patterns in it, or had none to leave. */
+  patterns: 'on' | 'off' | 'none';
   style: DiagramStyleChoiceName;
   /** Whether that is not the style the diagram is kept in. */
   styleChanged: boolean;
@@ -25,7 +24,7 @@ export interface DiagramWebPageExportedEvent {
 export function trackDiagramWebPageExported(page: DiagramWebPageExportedEvent): void {
   track(ANALYTICS_EVENTS.diagramWebPageExported, {
     scope: page.scope,
-    pattern: !page.creasePatterns ? 'off' : page.hasPatterns ? 'on' : 'none',
+    pattern: page.patterns,
     style: page.style,
     style_changed: page.styleChanged ? 'yes' : 'no',
     step_count_bucket: bucketCount(page.steps, COUNT_BUCKETS),

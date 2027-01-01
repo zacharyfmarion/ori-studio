@@ -19,18 +19,26 @@ export const coloredSide = ({ front, back }: PaperColors): PaperSide =>
   wcagContrast(front, '#ffffff') > wcagContrast(back, '#ffffff') ? 'front' : 'back';
 
 /**
- * Paper in colors that nothing else of a diagram is drawn in, for a picture to
- * find its faces by. Not the brightest, as a lit face is brighter than its paper.
+ * Paper in two colors that say which side a face is and how lit, for a picture
+ * to be drawn in once more: what is in another color there than in its own is
+ * paper. Not the brightest, as a lit face is brighter than its paper.
  */
 export const FINDING_COLORS: PaperColors = { front: '#c800c8', back: '#00c8c8' };
 const FINDING_LIGHT = 200;
 
-const FILLED = /<[a-z]+ [^>]*?fill="(#[0-9a-f]{6})"[^>]*>/gi;
-const MARKED = /<([a-z]+) data-paper="(front|back) (\d+)"([^>]*)>/gi;
+const ELEMENT = /<[a-z]+ [^>]*>/gi;
+const PAINT = / (fill|stroke)="(#[0-9a-f]{6})"/gi;
+const MARKED = /<[a-z]+ data-paper="(front|back) (\d+)( stroke)?"[^>]*>/gi;
 
-/** Which side of paper in the finding colors a fill is, and how lit in percent. */
-function faceOf(fill: string): { side: PaperSide; light: number } | null {
-  const [r, g, b] = [1, 3, 5].map((k) => parseInt(fill.slice(k, k + 2), 16)) as [
+interface PaperFace {
+  side: PaperSide;
+  /** In percent. */
+  light: number;
+}
+
+/** What a color is in the finding colors; null where it is none of them. */
+function faceOf(paint: string): PaperFace | null {
+  const [r, g, b] = [1, 3, 5].map((k) => parseInt(paint.slice(k, k + 2), 16)) as [
     number,
     number,
     number,
@@ -41,25 +49,36 @@ function faceOf(fill: string): { side: PaperSide; light: number } | null {
   return r === 0 && g === b ? { side: 'back', light } : null;
 }
 
+/** An element with its paper marked: what it is filled with, or what goes round it, as round letters on a sheet. */
+function marked(tag: string, found: string): string {
+  const others = [...found.matchAll(PAINT)];
+  for (const [k, [, name, paint]] of [...tag.matchAll(PAINT)].entries()) {
+    const other = others[k]?.[2]!.toLowerCase();
+    const face = other && other !== paint!.toLowerCase() && faceOf(other);
+    if (!face) continue;
+    const round = name === 'stroke' ? ' stroke' : '';
+    return tag.replace(' ', ` data-paper="${face.side} ${face.light}${round}" `);
+  }
+  return tag;
+}
+
 /** `svg` with its paper marked; `found` is the same picture with its paper in the finding colors. */
 export function withPaperMarked(svg: string, found: string): string {
-  const faces = [...found.matchAll(FILLED)].map(([, fill]) => faceOf(fill!.toLowerCase()));
+  const others = found.match(ELEMENT) ?? [];
   // Another picture altogether: it keeps its color rather than have something else take a new one.
-  if ([...svg.matchAll(FILLED)].length !== faces.length) return svg;
+  if (svg.match(ELEMENT)?.length !== others.length) return svg;
   let k = -1;
-  return svg.replace(FILLED, (tag) => {
-    const face = faces[(k += 1)];
-    return face ? tag.replace(' ', ` data-paper="${face.side} ${face.light}" `) : tag;
-  });
+  return svg.replace(ELEMENT, (tag) => marked(tag, others[(k += 1)]!));
 }
 
 /** A marked picture with one side of its paper in another color, its outline that closes the seams too. */
 export function withPaperColor(svg: string, side: PaperSide, color: Hex): string {
   const paper = hexToUnitRgb(color);
-  return svg.replace(MARKED, (tag, _name, of: string, light: string) => {
+  return svg.replace(MARKED, (tag, of: string, light: string, round?: string) => {
     if (of !== side) return tag;
-    const fill = /fill="(#[0-9a-f]{6})"/i.exec(tag)![1]!;
+    const name = round ? 'stroke' : 'fill';
+    const paint = [...tag.matchAll(PAINT)].find(([, each]) => each === name)![2]!;
     const lit = unitRgbToHex(shadeColor(paper, Number(light) / 100));
-    return tag.replaceAll(`"${fill}"`, `"${lit}"`);
+    return tag.replaceAll(`"${paint}"`, `"${lit}"`);
   });
 }

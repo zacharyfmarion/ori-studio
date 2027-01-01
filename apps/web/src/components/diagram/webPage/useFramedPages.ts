@@ -50,7 +50,7 @@ function openingOf(
   const step = shown.page.steps[at.place];
   return {
     place: step === undefined ? COVER : next.steps.indexOf(step),
-    hasPattern: next.hasPatterns && (at.hasPattern || !shown.page.hasPatterns),
+    hasPattern: next.patterns === 'on' && (at.hasPattern || shown.page.patterns !== 'on'),
   };
 }
 

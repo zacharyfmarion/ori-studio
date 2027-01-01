@@ -37,6 +37,17 @@ describe('the paper in a picture', () => {
     expect(parseInt(lit!.slice(1, 3), 16)).toBeLessThan(0xff);
   });
 
+  it('goes round letters on a sheet as well', () => {
+    const letters = (round: string) => `<text fill="#231f20" stroke="${round}">a</text>`;
+    const marked = withPaperMarked(letters('#3c7fc4'), letters(found));
+    expect(withPaperColor(marked, 'front', '#d5402f')).toContain('fill="#231f20" stroke="#d5402f"');
+  });
+
+  it('is not what its author drew in such a color, which stays as it is in both', () => {
+    const own = '<path fill="#008080"/><path fill="#ff00ff"/>';
+    expect(withPaperMarked(own, own)).toBe(own);
+  });
+
   it('keeps its own colors where the other picture is not the same one', () => {
     const other = '<path fill="#c800c8"/>';
     expect(withPaperMarked(picture('#3c7fc4', '#ffffff'), other)).not.toContain('data-paper');

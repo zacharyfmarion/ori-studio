@@ -94,10 +94,10 @@ export class StagePictures {
     if (has && isPaint(has.paint, paint) && Math.abs(has.fine / fine - 1) < NEAR_ENOUGH) return;
     this.making.add(step);
     try {
+      const inColor = (svg: string) => withPaperColor(svg, paint.side, paint.color);
       const [paper, ...marks] = await Promise.all([
-        drawing.paper &&
-          bitmapOf(withPaperColor(drawing.paper, paint.side, paint.color), drawing, fine),
-        ...drawing.marks.map((mark) => bitmapOf(mark.svg, mark, fine)),
+        drawing.paper && bitmapOf(inColor(drawing.paper), drawing, fine),
+        ...drawing.marks.map((mark) => bitmapOf(inColor(mark.svg), mark, fine)),
       ]);
       this.letGo(step);
       this.made.set(step, { paper: paper || null, marks: marks as ImageBitmap[], fine, paint });

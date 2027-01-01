@@ -272,6 +272,10 @@ describe('the Web page tab', () => {
   });
 
   it('asks nothing of crease patterns for a diagram without one', async () => {
+    // Left out of another diagram before.
+    useSettingsStore.setState({
+      diagramExport: { ...DEFAULT_DIAGRAM_EXPORT_SETTINGS, creasePatterns: false },
+    });
     await open(withoutPatterns(strip()));
     expect(queryByRole(host, 'switch', 'Crease pattern')).toBeNull();
     await press(exportButton());
@@ -371,7 +375,12 @@ describe('the Web page tab', () => {
 
     act(() => root.render(null));
     render();
-    await act(async () => readings.at(-1)!.resolve({ script: { steps: [] }, steps: [] }));
+    // Turns alone are no more of a model than no steps are.
+    const turns = {
+      script: { ...reading.script, steps: [reading.script.steps[1]!] },
+      steps: [reading.steps[1]!],
+    };
+    await act(async () => readings.at(-1)!.resolve(turns));
     expect(alert()).toBe('No step has a picture yet: there is nothing to export.');
     expect(canExport()).toBe(false);
     expect(queryByRole(host, 'progressbar', 'Making the page')).toBeNull();

@@ -99,10 +99,9 @@ function partsWithPaperMarked(
     layer && other ? { ...layer, markup: withPaperMarked(layer.markup, other.markup) } : layer;
   return {
     paper: marked(asked.paper, found.paper),
-    // Of the marks, a close-up alone has paper in it.
     marks: asked.marks.map(({ mark, layer }, k) => ({
       mark,
-      layer: mark.kind === 'close-up' ? marked(layer, found.marks[k]?.layer ?? layer) : layer,
+      layer: marked(layer, found.marks[k]?.layer ?? layer),
     })),
   };
 }

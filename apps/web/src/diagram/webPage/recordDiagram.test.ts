@@ -3,19 +3,21 @@ import { FoldVideoFilm } from '../../fold/video/foldVideoFilm';
 import { legOf } from '../../fold/video/foldVideoPaper.fixtures';
 import { DEFAULT_DOCUMENT_PAPER_STYLE } from '../../lib/paper/documentPaperStyle';
 import { face, line, SQUARE } from '../../lib/paper/paperScene.fixtures';
-import { annotation, NO_ASSETS, sceneStep } from '../annotate/pictureSnap.fixtures';
+import { annotation, NO_ASSETS, sceneStep, uploadStep } from '../annotate/pictureSnap.fixtures';
 import {
   createTurn,
   isTurn,
   type DiagramEntry,
   type DiagramStep,
+  type DiagramSvgAsset,
 } from '../document/diagramDocument';
+import { withPaperColor } from '../player/paperFills';
 import { NO_SPREAD } from '../player/recordedDiagram.testSupport';
 import { diagramVideoDrawing } from '../video/diagramVideoDrawing';
 import { diagramVideoPose, diagramVideoTurnPose } from '../video/diagramVideoPose';
 import type { MarkFootings } from './markFootings';
 import type { DiagramReading, StepReading } from './readDiagram';
-import { recordDiagram } from './recordDiagram';
+import { recordDiagram, type RecordDiagramOptions } from './recordDiagram';
 
 vi.mock('../../lib/svgToPng', () => ({ svgToBitmap: async (svg: string) => ({ svg }) }));
 vi.mock('../fonts/browserFontSource', async () => {
@@ -59,9 +61,13 @@ const readingOf = (
   })),
 });
 
-async function recordingOf(reading: DiagramReading) {
+async function recordingOf(
+  reading: DiagramReading,
+  of: RecordDiagramOptions['document'] = document
+) {
   const signal = new AbortController().signal;
-  return (await recordDiagram(reading, { document, style, signal, onProgress: () => undefined }))!;
+  const onProgress = () => undefined;
+  return (await recordDiagram(reading, { document: of, style, signal, onProgress }))!;
 }
 
 describe('a diagram drawn for a page', () => {
@@ -126,6 +132,23 @@ describe('a diagram drawn for a page', () => {
     // A turn with no paper to turn is its symbol.
     expect(diagram.steps[1]!.drawing!.marks).toHaveLength(1);
     expect(diagram.steps[2]!.drawing).toMatchObject({ paper: null, marks: [] });
+  });
+
+  it('has the paper in each picture told from the rest, for a reader to color', async () => {
+    const { step: uploaded, assets } = uploadStep();
+    const [asset] = Object.values(assets) as [DiagramSvgAsset];
+    const teal = '<path fill="#008080" d="M0 0h9v9z"/>';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">${teal}</svg>`;
+    const { cards, diagram } = await recordingOf(readingOf([MARKED, uploaded]), {
+      ...document,
+      assets: { [asset.id]: { ...asset, svg } },
+    });
+    const [drawn, upload] = cards.map((card) => decodeURIComponent(card!));
+    expect(withPaperColor(drawn!, 'front', '#4f9e63')).toContain('fill="#4f9e63"');
+    for (const own of [upload, diagram.steps[1]!.drawing!.paper]) {
+      expect(own).toContain('fill="#008080"');
+      expect(own).not.toContain('data-paper');
+    }
   });
 
   it('comes to nothing once it is stopped', async () => {

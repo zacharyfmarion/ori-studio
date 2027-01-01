@@ -62,6 +62,20 @@ describe('the pictures of a step', () => {
     expect(decodeURIComponent(hand.opened.at(-2)!)).toContain('fill="#d5402f"');
   });
 
+  it('have the paper inside a close-up in that color too', async () => {
+    const closeUp = { ...lineAt(0.4), svg: PAPER };
+    const drawn = [stepOf(read, { drawing: drawingOf([closeUp], { paper: PAPER }) })];
+    new StagePictures(
+      drawn,
+      () => 100,
+      () => undefined
+    ).want(new Set([0]), RED);
+    await hand.settle();
+    expect(hand.opened).toHaveLength(2);
+    for (const picture of hand.opened)
+      expect(decodeURIComponent(picture)).toContain('fill="#d5402f"');
+  });
+
   it('are in the last color asked for, though that was while they were being made', async () => {
     const pictures = made();
     pictures.want(new Set([0]), BLUE);

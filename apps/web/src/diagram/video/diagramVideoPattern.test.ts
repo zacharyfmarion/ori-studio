@@ -58,6 +58,7 @@ const PATTERNS = {
   bothCreased: [flat(ACROSS), flat(DOWN)],
   acrossThenDownCreased: [ACROSS, flat(DOWN)],
   speck: [ACROSS, DOWN, ['valley', [-0.3, -0.3], [-0.297, -0.3]]],
+  keyed: [ACROSS, DOWN, ['valley', [0.7, -0.2], [0.9, -0.2]]],
   /** Another design. */
   rows: [-0.4, -0.2, 0, 0.2, 0.4].map((y): Drawn => ['valley', [-0.5, y], [0.5, y]]),
 } as const satisfies Record<string, readonly Drawn[]>;
@@ -262,18 +263,10 @@ describe('the crease patterns next to steps drawn from crease patterns', () => {
   });
 
   it('have only what is on the sheet, and not a key that is drawn beside it', () => {
-    const key: Drawn = ['valley', [0.7, -0.2], [0.9, -0.2]];
-    const { steps, assets } = diagramOf([folded('across'), folded('keyed')], {
-      ...PATTERNS,
-      keyed: [ACROSS, DOWN, key],
-    });
-    const next = diagramVideoPatterns(steps, assets);
-    for (const entry of steps) {
-      const ends = next(entry)!.items.flatMap((item) =>
-        item.kind === 'line' ? [item.a, item.b] : []
-      );
-      expect(Math.max(...ends.map(([x]) => x))).toBe(0.5);
-    }
+    expect(patternsOf([folded('across'), folded('keyed')])).toEqual([
+      { pattern: ['mountain down', 'valley across'], own: ['mountain down'] },
+      { pattern: ['mountain down', 'valley across'], own: [] },
+    ]);
   });
 
   it('are those the links keep where the steps’ own are gone from the file', () => {
