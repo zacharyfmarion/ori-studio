@@ -2,9 +2,10 @@
 
 Status: built, 2026-12-31: the player, the page, the "Web page" tab, and the Video tab's
 bright folds. Changed on 2027-01-01 after it was first tried out: the speed, the layers of
-each step, and what was found on the way. What is left is at the end of the checklist. "The
-prototype" below is the page that the design was tried on first; none of its code is in the
-app.
+each step, and what was found on the way; and a second time, after a diagram of 151 steps:
+long diagrams, a faster pace, Affine's controls, and the last step. What is left is at the end of the
+checklist. "The prototype" below is the page that the design was tried on first; none of its
+code is in the app.
 
 ## Goal
 
@@ -35,8 +36,9 @@ comes back. Then, from top to bottom:
    moves from one to the next.
 5. Play, the slider from Before to After, and Repeat.
 6. Previous and Next. Next folds what is left of the step, then goes on; asked again while
-   it folds, it goes on at once. Previous unfolds back. A tap in the strip goes straight to
-   that step, as does Next from the cover, to step 1.
+   it folds, it goes on at once. At the last step there is nothing to go on to, and it is
+   dimmed: Previous leads back from there, as it does from any other. Previous unfolds back.
+   A tap in the strip goes straight to that step, as does Next from the cover, to step 1.
 
 **The slider.** At Before, the picture is exactly the author's, arrows included. As it
 moves, the arrows fade and the paper folds. A step of several folds has a mark between
@@ -74,10 +76,15 @@ where the device asks for less motion. The page remembers both.
 
 **Layers.**
 
-- A slider from Flat to Apart.
-- "Spread by": Default, Affine or Depth, the app's three kinds, each with a round pad
-  for its direction. Affine also has "Keep still": Top or Bottom, and the credit the app
-  shows for it.
+- "Spread by": Default, Affine or Depth, the app's three kinds. One that the reader has not
+  had yet starts as the nearest step before it has it, or as the app starts it.
+- "Amount", with the app's range for each kind and its number. At 0% they lie flat: the app
+  has a switch for that.
+- For Affine the app's own rows: "Keep still", Top or Bottom; "Skew"; "Axis", on the unfolded
+  sheet; and the credit the app shows for it. Top and Bottom are those of the model's front,
+  as in the app, also on a step that is drawn from behind. At first it had a round pad for
+  the axis and no skew, which was confusing to whoever knows the app.
+- For Default and Depth a round pad for their direction.
 - What a reader changes is that step's and no other's. It is as they left it when they come
   back to it. "Reset" goes back to the author's, and is there only when something has
   changed.
@@ -113,8 +120,8 @@ try. What the oldest do not know (`inert`, container queries) the page does with
 
 ### One file, with everything in it
 
-The page's code and styles are 240 KB, and the rest is the model. Hosting them would save
-those 240 KB, and in return the file would need a connection, stop working if the
+The page's code and styles are 250 KB, and the rest is the model. Hosting them would save
+those 250 KB, and in return the file would need a connection, stop working if the
 address ever changes, and break when an old file meets a new player. So the player goes
 in the file.
 
@@ -123,11 +130,14 @@ add its own size):
 
 | Diagram | Steps | Move | Cut | Nothing to fold | Picture | Most panels | File | Sent compressed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Frog base | 16 | 15 | 0 | 1 | 0 | 20 | 340 KB | 142 KB |
-| Heart | 17 | 16 | 0 | 1 | 0 | 37 | 331 KB | 137 KB |
-| Example crane | 28 | 12 | 6 | 6 | 4 | 52 | 584 KB | 225 KB |
-| An animal | 30 | 15 | 14 | 1 | 0 | 214 | 1.3 MB | 494 KB |
-| A complex animal | 65 | 22 | 32 | 7 | 4 | 314 | 2.2 MB | 1.1 MB |
+| Frog base | 16 | 15 | 0 | 1 | 0 | 20 | 350 KB | 148 KB |
+| Heart | 17 | 16 | 0 | 1 | 0 | 37 | 339 KB | 142 KB |
+| Example crane | 28 | 12 | 6 | 6 | 4 | 52 | 587 KB | 227 KB |
+| An animal | 30 | 15 | 14 | 1 | 0 | 214 | 1.2 MB | 434 KB |
+| A complex animal | 65 | 22 | 32 | 7 | 4 | 314 | 2.1 MB | 1.0 MB |
+
+A diagram of 146 steps and five turns, with up to 3,000 creases in a pattern, is a file of
+22 MB, or 6.9 MB sent compressed. It was 38 MB before its patterns and pens were shared.
 
 The page asks for nothing from the network, and runs no script but its own, which the file
 names by its hash: nothing that an author wrote or uploaded can become code. A content
@@ -178,7 +188,10 @@ The video export already works out everything that moves. The page plays it back
    has. What differs between the two, and has one of those, is paper. Gray lines, white
    sides and uploaded pictures keep their colors. An author whose paper is one of those
    two colors exactly (`#c800c8`, `#00c8c8`) keeps it too.
-5. **Write the file**: the player, the packed model, the pictures, and a format number.
+5. **Write the file**: the player, the packed model, the pictures, and a format number. A
+   worker does it, as a long diagram takes seconds of it. Two things keep that one small: the
+   crease patterns of all its steps go by one list of points, and the pen of a picture's
+   lines is written once for all that follow one another in it.
 
 **Which folds are bright** is for the reader to decide, so that the page and the video
 agree (`diagram/video/diagramVideoPattern.ts`). A step drawn from a crease pattern keeps
@@ -295,6 +308,16 @@ Found when it was first tried out, and to keep:
 - Whatever can start a fold or a turn asks first whether the step has one. F on a step that
   is only a picture left the stage empty.
 
+Found with a diagram of 151 steps, and to keep:
+
+- A finished file is a `Blob` wherever it goes, and never an array that a component has as a
+  prop. React's development build lists all that is in those: 38 million bytes took 5.6 GB,
+  and the tab died with its spinner standing still.
+- The preview's spinner stays until the page in it has opened, not only until the file is
+  there. No script moves it, so it turns on while the app works.
+- Lines of one pen are not joined to one long path to save room: thin ones then vanish from
+  a small picture. They share their pen, and stay lines of their own.
+
 ### The tab
 
 A live preview of the page at the left, with a switch between computer and phone. At the
@@ -334,7 +357,14 @@ the file's name and size, and Export.
   after this change, two diagrams are the same in each of 5,804 frames, and the crane
   differs no more than two exports of one build do.
 - Turning the largest model holds the display's full rate with the processor slowed six
-  times; that model then takes 2.7 s to open. The graphics chip was not slowed.
+  times; that model then takes 1.1 s to open. The graphics chip was not slowed.
+- The page of 22 MB opens in 0.8 s in Chromium and 1.3 s in WebKit, and in 5.0 s with the
+  processor slowed six times. It takes 20 s to make, most of which is the fold engine folding
+  each step in a worker. Meanwhile the app stands still for 1.0 s in all in Chromium and for
+  2.1 s in WebKit, never longer than 0.7 and 1.2 s.
+- The same five folds on the crane's page take 0.81 of the time that they did before
+  everything was made a quarter faster, and the crane's video is 95 s long in place of 103:
+  what there is to read stays as long as it did.
 - On the iPhone simulator, by touch in Safari: the prototype with iOS 26.2 (the cover, steps,
   links, the drawer, its slider and kinds, turning, zooming with two fingers, Play, Reset
   view), and the page as it is now with iOS 17.2 (the strip, the fold's slider, Next, the
@@ -392,6 +422,8 @@ Not tried: a real iPhone, any Android phone, a screen reader, and the Windows ap
 - [x] Check with the diagram corpus, Firefox, the keyboard, and with reduced motion
 - [x] First round of trying it out: the video's speeds, Animations, layers for each step,
       no marks beside a turned 3D step, no list while it loads, and no more giant arrows
+- [x] Second round: long diagrams without a frozen preview, everything that moves a quarter
+      faster, Affine with the app's own controls, and the last step as the end
 - [ ] Check on a real iPhone and an Android phone, which need the page at an address, and
       with a screen reader
 - [ ] Later: a link from Ori Studio

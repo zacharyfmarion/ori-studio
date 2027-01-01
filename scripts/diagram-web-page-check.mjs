@@ -104,6 +104,10 @@ async function exportExample(browser, url, folder, check) {
 async function walk(reader, check) {
   const { page, button, arrive, unfold, note, differs } = reader;
   await arrive('cover');
+  // The strip opens a picture once its card comes into view. Here they are all wanted at once.
+  await page.evaluate(() => {
+    for (const image of document.images) image.loading = 'eager';
+  });
   await page.waitForFunction(() => [...document.images].every(({ complete }) => complete));
   const [, ...steps] = await page.locator('nav li button').evaluateAll((cards) =>
     cards.map((card) => ({
