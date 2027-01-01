@@ -30,6 +30,7 @@ export async function openWebPageTab(page, url, project = null) {
   // Edit has an Export… of its own, and a project with a crease pattern opens on that.
   const exporting = page.locator('button:has-text("Print…") + button:has-text("Export…")');
   const press = (button) => button.click({ timeout: 500 }).catch(() => undefined);
+  const workspace = (name) => page.getByRole('button', { name: `${name} workspace` });
   const until = Date.now() + 90_000;
   let asked = 0;
   while (!(await dialog.isVisible())) {
@@ -40,11 +41,20 @@ export async function openWebPageTab(page, url, project = null) {
       if (project) await openProject(page, project).catch(() => undefined);
       else await press(page.getByRole('button', { name: 'Open the example crane' }));
     }
-    await press(page.getByRole('button', { name: 'Diagram workspace' }));
+    // The button only changes the address. Pressed while the app was still opening the
+    // project in another workspace, it has nothing left to change.
+    if (await page.evaluate(showsAnotherWorkspace)) await press(workspace('Edit'));
+    await press(workspace('Diagram'));
     await press(exporting);
   }
   await dialog.getByRole('tab', { name: /^Web page/ }).click();
   return dialog;
+}
+
+/** In the page: whether its address is the diagram's, and what it shows is not. */
+function showsAnotherWorkspace() {
+  const shown = document.querySelector('[data-workspace]')?.dataset.workspace ?? 'diagram';
+  return location.pathname === '/diagram' && shown !== 'diagram';
 }
 
 async function openProject(page, project) {
