@@ -266,6 +266,15 @@ jobs:
       - name: Static first paint check
         run: node scripts/static-paint-check.mjs
 
+      # A diagram exported as a web page is an app of its own, in files that nobody can
+      # update once they are sent. This exports the example crane from the built app and
+      # folds it from that file, in both engines: each step looks the same however its
+      # reader got there, what is opened or turned goes back, and nothing is asked of a
+      # network. It compares the page with itself, so a change to how things look never
+      # fails it. About 25 s locally. See scripts/diagram-web-page-check.mjs.
+      - name: Diagram web page check
+        run: node scripts/diagram-web-page-check.mjs
+
   web-tests:
     name: Web client unit tests
     runs-on: ubuntu-24.04

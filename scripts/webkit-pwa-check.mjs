@@ -439,20 +439,24 @@ async function main() {
 
     // Except those that wait for their first use (`UNWARMED_PATTERNS`,
     // `vite.config.ts`): the Fold engine's wasm (1.5 MB gzipped), the Layer
-    // order dialog's worker, which loads it, and the Fold video's worker.
+    // order dialog's worker, which loads it, the Fold video's worker, and the
+    // code of the page that a diagram is exported as.
     // Nothing this session did used any of them, so after the warm none may be
     // in the cache. Read once the cache stops growing, since the warm stores
     // workers, kernels and chunks as one set.
     const waitsForUse = (name) =>
-      ['oristudio_fold_wasm_bg', 'layerOrderWorker', 'foldVideoWorker'].some((part) =>
-        name.includes(part)
-      );
+      [
+        'oristudio_fold_wasm_bg',
+        'layerOrderWorker',
+        'foldVideoWorker',
+        '_virtual_diagram-page',
+      ].some((part) => name.includes(part));
     await settleCache(page);
     const afterWarm = await cacheKeys(page);
     const built = readdirSync(path.join(distDir, 'assets')).filter(waitsForUse);
     const unwarmed = afterWarm.filter(waitsForUse);
     check(
-      'the idle warm leaves the Fold engine, the layer order worker and the Fold video worker uncached',
+      'the idle warm leaves the Fold engine, the layer order and Fold video workers and the page of an exported diagram uncached',
       unwarmed.length === 0,
       unwarmed.join(', ') ||
         `${built.length} built (${built.join(', ')}), none of ${afterWarm.length} entries`
