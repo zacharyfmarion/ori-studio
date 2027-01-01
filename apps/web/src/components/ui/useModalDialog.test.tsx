@@ -140,6 +140,36 @@ describe('a modal dialog’s focus and Escape', () => {
     close();
   });
 
+  describe('when a control lets go of focus', () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('rests on its surface at once', async () => {
+      const { named, surface, close } = open();
+      named('Name').focus();
+      named('Name').blur();
+      await Promise.resolve();
+      expect(document.activeElement).toBe(surface);
+      close();
+    });
+
+    // A browser names nothing as focus goes into a frame, and only then puts it there.
+    it('leaves it to a page in a frame of the dialog that takes it', async () => {
+      const { named, surface, close } = open(<iframe title="A page" />);
+      const frame = document.querySelector('iframe')!;
+      named('First').focus();
+      named('First').blur();
+      await Promise.resolve();
+      frame.focus();
+      await pause();
+      expect(document.activeElement).toBe(frame);
+      named('First').focus();
+      named('First').blur();
+      await pause();
+      expect(document.activeElement).toBe(surface);
+      close();
+    });
+  });
+
   it('keeps Alt+← and Alt+→ from going Back or Forward, but leaves them to a field', () => {
     const { named, press, close } = open();
     const alt = (key: string) => {

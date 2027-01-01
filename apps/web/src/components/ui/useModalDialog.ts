@@ -141,12 +141,15 @@ export function useModalDialog(onEscape: () => void, returnFocus: ReturnFocus): 
     // open Select), names where it went; a field blurring itself names
     // nowhere, and the browser parks focus on <body>.
     if (event.relatedTarget !== null) return;
-    queueMicrotask(() => {
+    const takeBack = () => {
       const active = document.activeElement;
       if (active === null || active === document.body) {
         surfaceOnTop(rootRef.current, documentRef.current)?.focus({ preventScroll: true });
       }
-    });
+    };
+    // Neither is a page in a frame of the dialog named, and it has the focus only after this.
+    if (rootRef.current?.querySelector('iframe')) window.setTimeout(takeBack, 0);
+    else queueMicrotask(takeBack);
   }, []);
 
   return { rootRef, documentRef, keepFocus };
