@@ -88,8 +88,8 @@ async function drawSteps(reader, keep) {
   await arrive('cover');
   await draw('cover');
   const count = (await page.locator('nav li button').count()) - 1;
-  const apart = page.getByRole('slider', { name: 'How far apart the layers are' });
-  const canOpen = () => apart.evaluate((slider) => !slider.closest('[inert]'));
+  const amount = page.getByRole('slider', { name: 'Amount' });
+  const canOpen = () => amount.evaluate((slider) => !slider.closest('[inert]'));
   await button('Start folding').click();
   for (let k = 0; k < count; k += 1) {
     if (k > 0) await page.keyboard.press('ArrowRight');
@@ -98,7 +98,7 @@ async function drawSteps(reader, keep) {
     const name = `${String(k + 1).padStart(3, '0')} ${await page.locator('header p').textContent()}`;
     await draw(`${name}, before`);
     if (await canOpen()) {
-      await apart.fill('900');
+      await amount.fill(await amount.getAttribute('max'));
       await reader.toRest();
       await draw(`${name}, layers apart`);
       await resetLayers();
