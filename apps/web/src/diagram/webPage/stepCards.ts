@@ -15,13 +15,16 @@ import {
 import { stepCardUrl } from '../pictures/useStepPictureUrl';
 import { inDiagramFonts } from '../video/diagramVideoPictureText';
 
+/** A turn's symbol is seen small, so most of the room around it is left out. */
+const SYMBOL = 0.66;
+
 /** As a `data:` URL; null for a step with no picture. */
 export async function stepCard(
   entry: DiagramEntry,
   { assets, hanStyle }: Pick<DiagramDocument, 'assets' | 'hanStyle'>,
   style: DiagramStyle
 ): Promise<string | null> {
-  const svg = isTurn(entry) ? turnGlyphSvg(entry, style) : null;
+  const svg = isTurn(entry) ? turnGlyphSvg(entry, style, SYMBOL) : null;
   if (isTurn(entry)) return svg && urlOfSvg(svg);
   const url = stepCardUrl(entry, assets, style, linesUnderMarks(entry, assets, style), false);
   const drawn = url?.startsWith(SVG_URL) ? base64ToBytes(url.slice(SVG_URL.length)) : null;

@@ -1,0 +1,294 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { accessibleName, allByRole, byRole, queryByRole } from '../../../test/roleQueries';
+import { recordedStrip } from '../../player/recordedDiagram.testSupport';
+import {
+  browserOf,
+  COVER_WORDS,
+  openPage,
+  pageDataOf,
+  type Browser,
+} from './diagramPage.testSupport';
+
+/** Of the strip: 1, a turn, 2, 3, and 4, which is a picture. */
+const LAST = 4;
+
+let browser: Browser;
+/** Each page listens to the document; a test's own stop listening with it. */
+let stop: AbortController;
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, '', '/strip.html');
+  stop = new AbortController();
+  const { addEventListener } = EventTarget.prototype;
+  vi.spyOn(EventTarget.prototype, 'addEventListener').mockImplementation(function (
+    this: EventTarget,
+    kind,
+    listener,
+    options
+  ) {
+    const own = typeof options === 'object' ? options : { capture: options };
+    addEventListener.call(this, kind, listener, { ...own, signal: stop.signal });
+  });
+  browser = browserOf();
+});
+afterEach(() => {
+  stop.abort();
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const button = (name: string) => byRole(document.body, 'button', name) as HTMLButtonElement;
+const press = (name: string) => button(name).click();
+const key = (name: string, on: Element = document.body, more: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent('keydown', {
+    ...{ key: name, bubbles: true, cancelable: true },
+    ...more,
+  });
+  on.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+const place = () => document.querySelector<HTMLElement>('[data-place]')!.dataset.place;
+const view = () => document.querySelector<HTMLElement>('[data-place]')!.dataset.view;
+const sentence = () => document.querySelector('[aria-live]')!.textContent;
+const strip = () => byRole(document.body, 'navigation', 'Steps');
+const pick = (name: string) => byRole(strip(), 'button', name).click();
+const where = () => document.querySelector('header p')!.textContent;
+const isPressed = (name: string) => button(name).getAttribute('aria-pressed') === 'true';
+
+describe('going through a page', () => {
+  it('begins with a cover, which leads to the first step', async () => {
+    await openPage(pageDataOf(), browser);
+    expect(document.querySelector('h1')!.textContent).toBe('Strip');
+    expect([place(), view()]).toEqual(['cover', 'cover']);
+    press('Start folding');
+    expect([place(), view(), sentence()]).toEqual(['0', 'model', '1Fold the end over.']);
+    expect(where()).toBe('Step 1 of 4');
+  });
+
+  it('counts a turn of the model as part of the step before it, and shows a picture of it', async () => {
+    await openPage(pageDataOf(), browser);
+    pick('Turn the model over.');
+    expect([place(), sentence()]).toEqual(['1', 'Turn the model over.']);
+    expect(where()).toBe('Step 1 of 4');
+    expect(document.querySelector('[aria-live] img')).not.toBeNull();
+  });
+
+  it('leads from the first step back to the cover, and from the last one too', async () => {
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    press('Previous');
+    expect(place()).toBe('cover');
+    pick('Step 4: The finished model.');
+    expect(place()).toBe(String(LAST));
+    press('Start over');
+    expect(place()).toBe('cover');
+    // They have begun again: it offers no step to go on from.
+    expect(button('Start folding')).toBeTruthy();
+  });
+
+  it('tells whoever listens which step shows', async () => {
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    const current = allByRole(strip(), 'button').filter((one) => one.ariaCurrent !== null);
+    expect(current.map(accessibleName)).toEqual(['Step 1: Fold the end over.']);
+  });
+
+  it('has no numbers where its author hides them', async () => {
+    const diagram = recordedStrip();
+    await openPage(
+      pageDataOf({ diagram: { ...diagram, script: { ...diagram.script, hidesNumbers: true } } }),
+      browser
+    );
+    press('Start folding');
+    expect(sentence()).toBe('Fold the end over.');
+    expect(strip().textContent).toBe('');
+  });
+});
+
+describe('coming back to a page', () => {
+  it('offers to go on from the step the reader was at', async () => {
+    await openPage(pageDataOf(), browser);
+    pick('Step 3: Fold it some other way.');
+    expect(window.location.hash).toBe('#step-3');
+
+    window.history.replaceState(null, '', '/strip.html');
+    await openPage(pageDataOf(), browser);
+    expect(place()).toBe('cover');
+    press('Continue from step 3');
+    expect(place()).toBe('3');
+  });
+
+  it('opens at the step that its address asks for, and at the cover for one it has not', async () => {
+    window.history.replaceState(null, '', '/strip.html#step-2');
+    await openPage(pageDataOf(), browser);
+    expect(place()).toBe('2');
+    window.history.replaceState(null, '', '/strip.html#step-40');
+    await openPage(pageDataOf(), browser);
+    expect(place()).toBe('cover');
+  });
+
+  it('keeps the rest of its address', async () => {
+    window.history.replaceState(null, '', '/strip.html?from=club');
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    expect(window.location.href).toMatch(/strip\.html\?from=club#step-1$/);
+    press('Previous');
+    expect(window.location.href).toMatch(/strip\.html\?from=club$/);
+  });
+
+  it('leaves nothing behind where its author looks at it', async () => {
+    await openPage(pageDataOf({ preview: { place: 2 } }), browser);
+    expect(place()).toBe('2');
+    press('Next');
+    expect([localStorage.length, window.location.hash]).toEqual([0, '']);
+  });
+});
+
+describe('the keys', () => {
+  it('go from step to step, play, and choose what is seen', async () => {
+    await openPage(pageDataOf(), browser);
+    expect(key('ArrowRight')).toBe(true);
+    expect(place()).toBe('0');
+    expect(key(' ')).toBe(true);
+    await browser.frames.pass(32);
+    expect(button('Pause')).toBeTruthy();
+    expect(key('c')).toBe(true);
+    expect(view()).toBe('both');
+    expect(key('ArrowLeft')).toBe(true);
+    expect(place()).toBe('cover');
+  });
+
+  it('do nothing on the cover that is about a step', async () => {
+    await openPage(pageDataOf(), browser);
+    expect(['c', 'f', 'r', 'v', ' ', 'Escape'].map((name) => key(name))).not.toContain(true);
+    expect(view()).toBe('cover');
+  });
+
+  it('are left to the browser, and to what has them for itself', async () => {
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    expect(key('r', document.body, { metaKey: true })).toBe(false);
+    expect(key(' ', button('Previous'))).toBe(false);
+    const slider = document.querySelector('input[aria-label="How far this step is folded"]')!;
+    expect(key('ArrowRight', slider)).toBe(true);
+    await browser.frames.pass(32);
+    expect([place(), slider.getAttribute('aria-valuetext')]).toEqual(['0', '5% folded']);
+  });
+});
+
+describe('what can be chosen of the view', () => {
+  const panel = () => byRole(document.body, 'complementary', 'View');
+  const opener = () => button('View');
+  const isOut = () => opener().getAttribute('aria-expanded') === 'true';
+
+  it('is beside the steps on a wide screen, until it is put away', async () => {
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    expect(isOut()).toBe(true);
+    expect(key('Escape')).toBe(false);
+    opener().click();
+    expect([isOut(), panel().inert]).toEqual([false, true]);
+  });
+
+  it('is a drawer on a narrow one, which a button opens, and Escape closes', async () => {
+    browser.widen(390);
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    expect(isOut()).toBe(false);
+    opener().click();
+    expect([isOut(), document.activeElement]).toEqual([true, panel()]);
+    // Before it has come all the way in, too.
+    expect(key('Escape')).toBe(true);
+    expect([isOut(), document.activeElement]).toEqual([false, opener()]);
+  });
+
+  it('goes over to the other when the screen is turned', async () => {
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    browser.widen(390);
+    expect(isOut()).toBe(false);
+    browser.widen(1280);
+    expect(isOut()).toBe(true);
+  });
+
+  it('shows and hides the crease pattern, and says so of a step without one', async () => {
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    const toggle = byRole(document.body, 'switch', 'Crease pattern');
+    toggle.click();
+    expect([view(), toggle.getAttribute('aria-checked')]).toEqual(['both', 'true']);
+    expect(document.querySelector('figcaption')!.textContent).toBe('Mountain and valley folds.');
+    pick('Turn the model over.');
+    await browser.frames.pass(2000);
+    expect(document.querySelector('figcaption')!.textContent).toBe(
+      'No crease pattern for this step'
+    );
+  });
+
+  it('has nothing of a crease pattern where its author left them out', async () => {
+    await openPage(pageDataOf({ diagram: recordedStrip() }), browser);
+    press('Start folding');
+    expect(queryByRole(document.body, 'switch', 'Crease pattern')).toBeNull();
+    key('c');
+    expect(view()).toBe('model');
+  });
+
+  it('opens the layers in another way, and has them as they are drawn again', async () => {
+    await openPage(pageDataOf(), browser);
+    pick('Step 2: It looks like this.');
+    await browser.frames.pass(32);
+    const layers = byRole(document.body, 'heading', 'Layers').parentElement!;
+    const asDrawn = byRole(layers, 'button', 'As drawn') as HTMLButtonElement;
+    const way = () => [...['Default', 'Affine', 'Depth'].filter(isPressed), asDrawn.disabled];
+    expect(way()).toEqual(['Depth', true]);
+    press('Affine');
+    await browser.frames.pass(32);
+    expect(way()).toEqual(['Affine', false]);
+    expect(button('Top')).toBeTruthy();
+    asDrawn.click();
+    await browser.frames.pass(1000);
+    expect(way()).toEqual(['Depth', true]);
+  });
+
+  it('has the paper in another color everywhere', async () => {
+    await openPage(pageDataOf(), browser);
+    const page = document.querySelector<HTMLElement>('[data-place]')!;
+    const field = page.style.getPropertyValue('--field');
+    press('Green');
+    expect(page.style.getPropertyValue('--paper')).toBe('#4f9e63');
+    expect(page.style.getPropertyValue('--field')).not.toBe(field);
+    expect(isPressed('Green')).toBe(true);
+  });
+});
+
+describe('a page that cannot draw', () => {
+  it('shows each step’s picture, which is told of in words, and nothing to fold it with', async () => {
+    browser = browserOf({ hasGl: false });
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    const shown = document.querySelector<HTMLImageElement>('main img')!;
+    expect([shown.hidden, shown.alt]).toEqual([false, 'Step 1: Fold the end over.']);
+    expect(decodeURIComponent(shown.src)).toContain('id="step-0"');
+    press('Next');
+    expect(place()).toBe('1');
+  });
+});
+
+it('has what its author wrote as text, and never as markup', async () => {
+  const script = '<img src=x onerror=alert(1)>';
+  const diagram = recordedStrip();
+  const steps = diagram.steps.map((step) => ({ ...step, read: { ...step.read, words: script } }));
+  await openPage(
+    pageDataOf({
+      cover: { ...COVER_WORDS, title: script, subtitle: script, note: script },
+      diagram: { ...diagram, steps },
+    }),
+    browser
+  );
+  press('Start folding');
+  expect(document.querySelector('[onerror]')).toBeNull();
+  expect(sentence()).toBe(`1${script}`);
+});

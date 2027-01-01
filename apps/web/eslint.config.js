@@ -149,7 +149,7 @@ const noEditorHostImports = [
  * round it in it, and nothing else of the app
  * (implementation-plans/diagram-web-page-export.md). They are drawn by the
  * app's own drawing code, and a path that climbs straight to one of these
- * folders would bring the app along with it. `scripts/check-diagram-page.mjs`
+ * folders would bring the app along with it. `vite/diagramPage.test.ts`
  * looks at what was built. The stylesheet rule is repeated as above.
  */
 const noAppInDiagramPageImports = [

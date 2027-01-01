@@ -1,0 +1,102 @@
+.side {
+  display: none;
+}
+
+.side[data-open] {
+  display: block;
+  width: 300px;
+  border-left: 1px solid var(--line);
+}
+
+.panel {
+  height: 100%;
+  padding: 2px 20px 20px;
+  background: #fff;
+  outline: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.head,
+.shade {
+  display: none;
+}
+
+.head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -11px;
+  border-radius: var(--radius);
+}
+
+/*
+ * Too narrow for both: a drawer, parked out of sight until it is asked for. The
+ * page keeps the model over the shade, so that it can be seen as it changes.
+ *
+ * Nothing here is `fixed`: Safari colors its own bars from what is fixed at the
+ * edges of a page, and they would go dark with the shade.
+ */
+@media (max-width: 1000px) {
+  .side,
+  .side[data-open] {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: auto;
+    border: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .panel {
+    position: absolute;
+    z-index: 6;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 300px;
+    height: auto;
+    padding-top: 0;
+    box-shadow: 0 0 40px #231f2059;
+    transform: translateX(calc((1 - var(--slid, 0)) * 115%));
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+  }
+
+  .shade {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    display: block;
+    background: #231f20;
+    opacity: calc(var(--slid, 0) * 0.42);
+  }
+
+  .side[data-open] > * {
+    pointer-events: auto;
+  }
+}
+
+@media (max-width: 700px) {
+  .panel {
+    width: clamp(236px, 61vw, 300px);
+    padding: 0 16px 16px;
+  }
+
+  .head {
+    height: 48px;
+  }
+}

@@ -1,0 +1,292 @@
+/*
+ * The page's own tokens, and where its parts go. It is a document by itself,
+ * outside of the app and its themes. Its colors follow the model's paper
+ * (`pageColors.ts`).
+ *
+ * The widths and heights that it changes at are the same in every part's styles:
+ *   1000px  too narrow for the view's options beside it: they are a drawer
+ *    700px  a phone: one thing under the other, and Next under the thumb
+ *    600px  high, and a phone: a small one
+ *    480px  high, and not as narrow: a phone on its side
+ */
+html[data-diagram-page],
+html[data-diagram-page] body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+.page {
+  --ink: #231f20;
+  --soft: #6b6366;
+  --line: #e4dfe1;
+  --hover: #f5f1f2;
+  --track: #f1ecee;
+  --radius: 8px;
+  --gutter: clamp(14px, 2.4vw, 32px);
+  position: relative;
+  display: grid;
+  grid-template:
+    'header header' auto
+    'strip side' auto
+    'stage side' minmax(0, 1fr)
+    'controls side' auto
+    / minmax(0, 1fr) auto;
+  height: 100%;
+  background: #fff;
+  color: var(--ink);
+  color-scheme: light;
+  font:
+    16px/1.4 'Avenir Next',
+    Avenir,
+    'Segoe UI Variable Text',
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.page,
+.page :where(*, *::before, *::after) {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+:where(.page) [hidden] {
+  display: none !important;
+}
+
+:where(.page) button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  touch-action: manipulation;
+}
+
+:where(.page svg) {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+:where(.page) :focus-visible {
+  outline: 3px solid var(--deep);
+  outline-offset: 2px;
+}
+
+.page > header {
+  grid-area: header;
+}
+
+.page > nav {
+  grid-area: strip;
+}
+
+.stage {
+  position: relative;
+  grid-area: stage;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  background: var(--field);
+  overflow: hidden;
+}
+
+.side {
+  grid-area: side;
+}
+
+.page[data-view='cover'] .stage {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.page:is([data-view='both'], [data-view='swapped']) .stage {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.cover {
+  align-self: center;
+  padding-left: var(--gutter);
+}
+
+.swap {
+  display: none;
+}
+
+.controls {
+  display: grid;
+  grid-area: controls;
+  grid-template:
+    'words words words' auto
+    'previous slider next' auto
+    / auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px clamp(14px, 3vw, 40px);
+  padding: 18px var(--gutter) 22px;
+}
+
+.words {
+  grid-area: words;
+}
+
+.slider {
+  grid-area: slider;
+}
+
+.previous {
+  grid-area: previous;
+}
+
+.next {
+  grid-area: next;
+}
+
+.page[data-view='cover'] .controls {
+  grid-template: 'next' auto / minmax(0, 1fr);
+}
+
+.page[data-view='cover'] .next {
+  justify-self: end;
+}
+
+@media (max-width: 1000px) {
+  .page {
+    grid-template:
+      'header' auto
+      'strip' auto
+      'stage' minmax(0, 1fr)
+      'controls' auto
+      / minmax(0, 1fr);
+  }
+
+  /* Over the shade of the drawer. */
+  .page[data-panel] .stage {
+    z-index: 4;
+  }
+
+  .page > .side {
+    grid-area: auto;
+  }
+}
+
+@media (max-width: 700px) {
+  .page[data-view='cover'] .stage {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+
+  .page[data-view='cover'] .model {
+    order: -1;
+  }
+
+  .cover {
+    padding: 0 var(--gutter) 18px;
+  }
+
+  .controls {
+    grid-template:
+      'words words' auto
+      'slider slider' auto
+      'previous next' auto
+      / 2fr 3fr;
+    gap: 8px 10px;
+    padding: 12px var(--gutter) 14px;
+  }
+
+  .page[data-view='cover'] .next {
+    justify-self: stretch;
+  }
+
+  /* Too narrow for two pictures of a size: one is small in the corner of the other, and a tap on it swaps them. */
+  .page:is([data-view='both'], [data-view='swapped']) .stage {
+    --small: 118px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page:is([data-view='both'], [data-view='swapped']) .stage > * {
+    grid-area: 1 / 1;
+  }
+
+  .page[data-view='both'] .pattern,
+  .page[data-view='swapped'] .model,
+  .stage > .swap {
+    display: block;
+    align-self: end;
+    justify-self: end;
+    width: var(--small);
+    height: var(--small);
+    margin: 0 var(--gutter) 12px 0;
+    border-radius: var(--radius);
+  }
+
+  .page[data-view='both'] .pattern,
+  .page[data-view='swapped'] .model {
+    background: var(--field);
+    box-shadow: 0 0 0 1px #231f2030;
+    overflow: hidden;
+  }
+
+  .page[data-view='swapped'] .model,
+  .stage > .swap {
+    z-index: 1;
+  }
+}
+
+@media (max-width: 700px) and (max-height: 600px) {
+  .controls {
+    gap: 5px 10px;
+    padding: 8px var(--gutter) 10px;
+  }
+
+  .page:is([data-view='both'], [data-view='swapped']) .stage {
+    --small: 96px;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 560px) {
+  .page {
+    grid-template:
+      'header header' auto
+      'strip strip' auto
+      'stage controls' minmax(0, 1fr)
+      / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .controls {
+    grid-template:
+      'words words' minmax(0, 1fr)
+      'slider slider' auto
+      'previous next' auto
+      / minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 10px;
+    padding: 10px var(--gutter);
+  }
+
+  .page[data-view='cover'] {
+    grid-template:
+      'header' auto
+      'strip' auto
+      'stage' minmax(0, 1fr)
+      'controls' auto
+      / minmax(0, 1fr);
+  }
+
+  .page[data-view='cover'] .stage {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .page[data-view='cover'] .model {
+    order: 0;
+  }
+
+  .cover {
+    padding: 0 0 0 var(--gutter);
+  }
+}

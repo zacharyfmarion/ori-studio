@@ -1,0 +1,157 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordedStrip } from '../player/recordedDiagram.testSupport';
+import { browserOf, pageDataOf, picturesOf } from './page/diagramPage.testSupport';
+import { unpackPage } from './page/pagePack';
+import { webPageFile, type WebPageParts } from './webPageFile';
+
+const HOSTILE = '</script><script>alert("&1")</script><!-- \u0000';
+
+const partsOf = (parts: Partial<WebPageParts> = {}): WebPageParts => {
+  const data = parts.data ?? pageDataOf();
+  return {
+    data,
+    cards: picturesOf(data),
+    lang: 'en',
+    plainNote: 'These are the pictures only.',
+    page: { script: { code: 'run()' }, style: 'p { color: red }' },
+    ...parts,
+  };
+};
+const parsed = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+
+describe('a diagram’s web page as a file', () => {
+  it('has the steps as an ordinary page, for where no script runs', () => {
+    const page = parsed(webPageFile(partsOf()));
+    expect([page.documentElement.lang, page.title]).toEqual(['en', 'Strip']);
+    const plain = page.querySelector('article')!;
+    expect([...plain.querySelectorAll('h1, article > p')].map((one) => one.textContent)).toEqual([
+      'Strip',
+      'For tests',
+      'Author: Nobody',
+      'These are the pictures only.',
+    ]);
+    const steps = [...plain.querySelectorAll('li')];
+    expect(steps.map((step) => step.textContent)).toEqual([
+      '1Fold the end over.',
+      'Turn the model over.',
+      '2It looks like this.',
+      '3Fold it some other way.',
+      '4The finished model.',
+    ]);
+    expect(steps.map((step) => step.hasAttribute('data-turn'))).toEqual([
+      ...[false, true, false, false, false],
+    ]);
+    expect(steps.every((step) => step.querySelector('img')!.src.startsWith('data:'))).toBe(true);
+  });
+
+  it('has no picture where a step has none, and no numbers where they are hidden', () => {
+    const diagram = recordedStrip();
+    const data = pageDataOf({
+      diagram: { ...diagram, script: { ...diagram.script, hidesNumbers: true } },
+    });
+    const page = parsed(webPageFile(partsOf({ data, cards: data.diagram.steps.map(() => null) })));
+    expect(page.querySelector('li')!.innerHTML).toBe('<p dir="auto">Fold the end over.</p>');
+  });
+
+  it('asks nothing of any other place', () => {
+    const html = webPageFile(partsOf());
+    const rules = parsed(html).querySelector('meta[http-equiv]')!.getAttribute('content')!;
+    expect(rules).toContain("default-src 'none'");
+    expect(rules).not.toMatch(/https?:|\*/);
+    const addresses = [...html.matchAll(/(?:src|href)="([^"]*)"/g)].map(([, address]) => address);
+    expect(addresses.filter((address) => !address!.startsWith('data:'))).toEqual([]);
+  });
+
+  it('has nothing in it that an author’s words could begin or end', () => {
+    const diagram = recordedStrip();
+    const data = pageDataOf({
+      cover: {
+        ...{ title: HOSTILE, subtitle: HOSTILE, note: HOSTILE },
+        credits: [{ label: HOSTILE, value: HOSTILE }],
+      },
+      diagram: {
+        ...diagram,
+        steps: diagram.steps.map((step) => ({ ...step, read: { ...step.read, words: HOSTILE } })),
+      },
+    });
+    const page = parsed(webPageFile(partsOf({ data, lang: '"><script>' })));
+    expect(page.querySelectorAll('script')).toHaveLength(2);
+    const words = '</script><script>alert("&1")</script><!-- ';
+    expect(page.querySelector('h1')!.textContent).toBe(words);
+    expect(page.title).toBe(words.trim());
+    expect(unpackPage(page.querySelector('[data-packed]')!.textContent!).cover.title).toBe(HOSTILE);
+  });
+
+  it('keeps the script whole, whatever that has in its strings', () => {
+    const code = 'const a = "</script>", b = "<!--", c = /<\\/SCRIPT/;';
+    const script = parsed(
+      webPageFile(partsOf({ page: { script: { code }, style: '' } }))
+    ).querySelector('head script')!;
+    expect(script.textContent).toBe('const a = "\\x3c/script>", b = "\\x3c!--", c = /<\\/SCRIPT/;');
+    const run = new Function(`${script.textContent}; return [a, b, c.test('</SCRIPT')];`);
+    expect(run()).toEqual(['</script>', '<!--', true]);
+  });
+
+  it('takes its script from an address where it may have none written into it', () => {
+    const page = parsed(
+      webPageFile(partsOf({ page: { script: { url: 'blob:http://localhost/1' }, style: '' } }))
+    );
+    const script = page.querySelector('head script')!;
+    expect([script.getAttribute('src'), script.textContent]).toEqual([
+      'blob:http://localhost/1',
+      '',
+    ]);
+    const rules = page.querySelector('meta[http-equiv]')!.getAttribute('content');
+    expect(rules).toContain('script-src blob:;');
+  });
+});
+
+describe('the file as it is opened', () => {
+  let stop: AbortController;
+
+  beforeEach(() => {
+    vi.resetModules();
+    localStorage.clear();
+    stop = new AbortController();
+    const listen = document.addEventListener.bind(document);
+    vi.spyOn(document, 'addEventListener').mockImplementation(
+      (kind: string, listener: EventListenerOrEventListenerObject) =>
+        listen(kind, listener, { signal: stop.signal })
+    );
+  });
+  afterEach(() => {
+    stop.abort();
+    document.documentElement.innerHTML = '';
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** As a browser does: the head's script, then the rest of the file, and then word that it is all there. */
+  async function open(html: string) {
+    document.documentElement.innerHTML = parsed(html).documentElement.innerHTML;
+    await import('./page/pageEntry');
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+  }
+
+  it('makes its own page, in place of the ordinary one', async () => {
+    browserOf();
+    await open(webPageFile(partsOf()));
+    expect(document.querySelector('article, [data-packed]')).toBeNull();
+    expect(document.querySelector('[data-place="cover"] h1')!.textContent).toBe('Strip');
+    expect(document.querySelectorAll('nav img')).toHaveLength(6);
+    expect(document.querySelector('link')!.getAttribute('href')).toContain('step-4');
+  });
+
+  it('is the ordinary page again when that fails', async () => {
+    browserOf();
+    const failed = vi.fn((event: ErrorEvent) => event.preventDefault());
+    window.addEventListener('error', failed);
+    const html = webPageFile(partsOf()).replace(/(data-packed>)[^<]{40}/, '$1');
+    await open(html);
+    window.removeEventListener('error', failed);
+    expect(failed).toHaveBeenCalledOnce();
+    expect(document.querySelectorAll('article li')).toHaveLength(5);
+    expect(document.documentElement.dataset.diagramPage).toBeUndefined();
+  });
+});

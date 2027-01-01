@@ -141,6 +141,11 @@ export class DiagramPlayer {
     return this.state.step;
   }
 
+  /** The step that it is on its way to, or else the one that shows. */
+  get goal(): number {
+    return this.heading ?? this.step;
+  }
+
   get folded(): number {
     return this.state.folded;
   }
@@ -228,24 +233,24 @@ export class DiagramPlayer {
 
   /** The next step is on its way from the end of this one, which is folded first. */
   next(): Promise<void> {
-    return this.goTo((this.heading ?? this.step) + 1);
+    return this.goTo(this.goal + 1);
   }
 
   previous(): Promise<void> {
-    return this.goTo((this.heading ?? this.step) - 1);
+    return this.goTo(this.goal - 1);
   }
 
   async goTo(to: number): Promise<void> {
-    if (!this.diagram.steps[to] || to === (this.heading ?? this.step)) return;
+    if (!this.diagram.steps[to] || to === this.goal) return;
     const { heading } = this;
     this.stop();
     // Asked for again before it was there: it is there now, and on its way to the one after it.
     if (heading !== null) this.arrive(heading, 0);
     const from = this.step;
     this.heading = to;
-    const way =
-      Math.abs(to - from) === 1 && !this.options.isStill() ? this.passTo(to) : this.cutTo(to);
-    if (!(await way)) return;
+    // There is something to see on the way only between two that are side by side.
+    const passes = Math.abs(to - from) === 1 && this.drawn && !this.options.isStill();
+    if (!(await (passes ? this.passTo(to) : this.cutTo(to)))) return;
     this.heading = null;
     this.clock.ask();
     await this.begin(to > from);

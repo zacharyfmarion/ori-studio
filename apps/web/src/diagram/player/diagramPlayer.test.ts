@@ -302,7 +302,6 @@ describe('the canvas', () => {
     const { player } = await open({ hasGl: false });
     expect([player.isDrawn, player.motion, player.canTurn]).toEqual([false, 'picture', false]);
     void player.next();
-    await frames.pass(1500);
     expect(player.step).toBe(STRIP.turns);
   });
 

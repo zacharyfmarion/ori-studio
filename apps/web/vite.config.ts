@@ -9,6 +9,7 @@ import react from '@vitejs/plugin-react';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import type { ServiceWorkerManifest } from './src/pwa/swRoutes';
 import { generateScopedName } from './scripts/cssModuleNames.mjs';
+import { diagramPage } from './vite/diagramPage';
 import { exploriMock, exploriMockEnabled } from './vite/exploriMock';
 
 const DIST_PLACEHOLDER = 'apps/web/dist/.gitkeep';
@@ -448,6 +449,7 @@ export default defineConfig({
     react(),
     keepTauriFrontendDistPath(),
     oriServiceWorker(),
+    diagramPage(resolve(__dirname, 'src/diagram/webPage/page/pageEntry.ts')),
     simPerfLogSink(),
     ...(exploriMockEnabled() ? [exploriMock(resolve(__dirname, '../../'))] : []),
     ...(uploadSourcemaps

@@ -15,29 +15,32 @@ import { storePaperFacesBackfill } from '../../store/workspaceStore/diagramPaper
 import { editLinkContext } from '../../store/workspaceStore/diagramPatternSources';
 import { foldSequenceSessionRuntime, foldSession } from '../../store/workspaceStore/foldSession';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
-import { diagramVideoReaders } from './diagramVideoReader';
+import { diagramVideoReaders, type DiagramVideoReaderOptions } from './diagramVideoReader';
 
 export function diagramVideoServices(t: TFunction): FoldVideoServices {
-  const { getState: get, setState: set } = useWorkspaceStore;
-  const state = get();
-  // The window opens for a diagram, and closes with it.
-  const document = state.diagram!;
   return {
     startStudio: startFoldVideoStudio,
-    ...diagramVideoReaders({
-      document,
-      sequence: shownFoldSequence(state)?.document ?? null,
-      selected: state.diagramSelectedStepId,
-      session: foldSession,
-      runtime: foldSequenceSessionRuntime,
-      editPattern: () => editLinkContext({ get }),
-      paperFaces: storePaperFacesBackfill({ get, set }, { paperOnly: true }),
-      t,
-      // The video goes on without that step's folds: no failure of the export's.
-      onUnanswered: (cause) =>
-        reportError(cause, { surface: 'diagram:video-export', tags: { stage: 'step' } }),
-    }),
+    ...diagramVideoReaders(openDiagramToRead(t, 'diagram:video-export')),
     fileService: getFileService,
     clock: browserClock,
+  };
+}
+
+/** The open diagram and all that its steps are read from; `surface` is the export that reads them. */
+export function openDiagramToRead(t: TFunction, surface: string): DiagramVideoReaderOptions {
+  const { getState: get, setState: set } = useWorkspaceStore;
+  const state = get();
+  return {
+    // The window opens for a diagram, and closes with it.
+    document: state.diagram!,
+    sequence: shownFoldSequence(state)?.document ?? null,
+    selected: state.diagramSelectedStepId,
+    session: foldSession,
+    runtime: foldSequenceSessionRuntime,
+    editPattern: () => editLinkContext({ get }),
+    paperFaces: storePaperFacesBackfill({ get, set }, { paperOnly: true }),
+    t,
+    // The export goes on without that step's folds: no failure of its own.
+    onUnanswered: (cause) => reportError(cause, { surface, tags: { stage: 'step' } }),
   };
 }

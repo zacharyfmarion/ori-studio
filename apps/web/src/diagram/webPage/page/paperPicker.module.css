@@ -1,0 +1,27 @@
+.colors {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.color {
+  height: 40px;
+  border: 1px solid #231f2055;
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--color) 50%, var(--other) 50%) border-box;
+}
+
+.color[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px) and (max-height: 600px) {
+  .colors {
+    gap: 8px;
+  }
+
+  .color {
+    height: 34px;
+  }
+}
