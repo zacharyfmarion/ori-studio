@@ -4,6 +4,7 @@
  * the player says when anything has changed; here they are wired to each other.
  */
 import type { Hex } from '../../../lib/paper/paperStyle';
+import { onDensityChange } from '../../../lib/screenDensity';
 import { DiagramPlayer } from '../../player/diagramPlayer';
 import { coloredSide } from '../../player/paperFills';
 import { cover } from './cover';
@@ -167,12 +168,13 @@ export class DiagramPage {
   private listen(): void {
     const { player, parts } = this;
     new ResizeObserver(() => this.fit()).observe(parts.model.element);
+    onDensityChange(() => this.fit());
     if (!this.preview) {
       window.addEventListener('hashchange', () => this.go(this.placeAsked()));
     }
     const atStep = (act: () => void) => () => (this.isAtCover ? false : act());
     listenForKeys({
-      next: () => this.next(),
+      next: (isHeld) => this.next(isHeld),
       previous: atStep(() => this.previous()),
       togglePlay: atStep(() => parts.slider.togglePlay()),
       turnOver: atStep(() => player.turnOver()),
@@ -200,10 +202,13 @@ export class DiagramPage {
     else void player.goTo(place);
   }
 
-  private next(): void {
+  /** From the last step it is the cover again: to whoever asks for it once more, and not by a key that is held. */
+  private next(isHeld = false): void {
     const { player, kept } = this;
+    if (!this.isAtCover && player.goal !== this.last) return void player.next();
+    if (isHeld) return;
     if (this.isAtCover) return this.go(this.placeKept() ?? 0);
-    if (player.step !== this.last || player.goal !== this.last) return void player.next();
+    if (!player.hasArrived) return;
     kept.forget();
     this.go(COVER);
   }
@@ -347,7 +352,7 @@ export class DiagramPage {
     const corner = this.cornerPicture();
     const { right } = parts.model.element.getBoundingClientRect();
     const under = Math.max(!this.isSwapped && corner ? corner.width : 0, right - drawerFrom, 0);
-    parts.model.setCrowded(under > 0);
+    parts.model.setRoom(clientWidth, under > 0);
     parts.pattern.setCorner(this.isSwapped ? corner : null);
     player.setCovered(under * ratio);
     player.resize(Math.round(clientWidth * ratio), Math.round(clientHeight * ratio));

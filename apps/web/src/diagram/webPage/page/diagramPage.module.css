@@ -253,10 +253,10 @@ html[data-diagram-page] body {
 @media (max-height: 480px) and (min-width: 560px) {
   .page {
     grid-template:
-      'header header' auto
-      'strip strip' auto
-      'stage controls' minmax(0, 1fr)
-      / minmax(0, 1fr) minmax(0, 1fr);
+      'header header header' auto
+      'strip strip side' auto
+      'stage controls side' minmax(0, 1fr)
+      / minmax(0, 1fr) minmax(0, 1fr) auto;
   }
 
   .controls {

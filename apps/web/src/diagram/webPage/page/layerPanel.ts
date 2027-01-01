@@ -1,29 +1,22 @@
 import type { SpreadKeep, SpreadKind } from '../../../cp-workspace/folded/foldedLayerSpread';
 import type { DiagramPlayer } from '../../player/diagramPlayer';
 import { choice } from './choice';
-import { button, make, mark, measure } from './element';
+import { button, make, mark } from './element';
 import { layerPad } from './layerPad';
 import styles from './layerPanel.module.css';
 import type { PageWords } from './pageWords';
+import { range } from './range';
 import { viewSection } from './viewSection';
 
 const KINDS = ['connected', 'affine', 'depth'] as const satisfies readonly SpreadKind[];
 const KEEPS = ['top', 'bottom'] as const satisfies readonly SpreadKeep[];
-const POSITIONS = 1000;
 /** Whose way of spreading layers Affine is. */
 const AFFINE = 'https://kei-morisue.github.io/step-folder/';
 
 /** How far the layers of the model are open, and how. */
 export function layerPanel(player: DiagramPlayer, words: PageWords) {
   const drawn = button({ class: styles.drawn }, () => player.resetLayers(), words.asDrawn);
-  const range = make('input', {
-    class: styles.range,
-    type: 'range',
-    min: 0,
-    max: POSITIONS,
-    'aria-label': words.howApart,
-  });
-  range.addEventListener('input', () => player.setApart(Number(range.value) / POSITIONS));
+  const slider = range(words.howApart, 'plain', (to) => player.setApart(to));
   const kinds = choice(
     words.spreadBy,
     KINDS.map((kind) => [kind, words.spreads[kind]] as const),
@@ -46,7 +39,7 @@ export function layerPanel(player: DiagramPlayer, words: PageWords) {
   const body = make(
     'div',
     { class: styles.body },
-    range,
+    slider.element,
     make(
       'div',
       { class: styles.ends },
@@ -81,9 +74,7 @@ export function layerPanel(player: DiagramPlayer, words: PageWords) {
         one.inert = !canOpen;
         mark(one, 'closed', !canOpen);
       }
-      range.value = String(Math.round(apart * POSITIONS));
-      range.setAttribute('aria-valuetext', `${Math.round(100 * apart)}%`);
-      measure(range, { at: apart });
+      slider.show(apart, `${Math.round(100 * apart)}%`);
       kinds.show(kind);
       keeps.show(keep);
       pad.show(at, kind === 'affine');

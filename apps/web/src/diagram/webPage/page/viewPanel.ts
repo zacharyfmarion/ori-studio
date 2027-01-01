@@ -56,11 +56,13 @@ export function viewPanel(
   const slideTo = (share: number) => {
     slid = share;
     measure(element, { slid });
+    mark(element, 'out', isOpen || slid > 0);
     onChange();
   };
   const place = () => {
     isOpen = isUsed && isWanted[mode()];
     mark(element, 'open', isOpen);
+    mark(element, 'out', isOpen || slid > 0);
     opener.setAttribute('aria-expanded', String(isOpen));
     panel.inert = !isOpen;
     sliding.stop();

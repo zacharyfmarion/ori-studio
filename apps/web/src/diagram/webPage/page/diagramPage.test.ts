@@ -90,11 +90,37 @@ describe('going through a page', () => {
     expect(button('Start folding')).toBeTruthy();
   });
 
+  it('leads from the last step to the cover only once that is there', async () => {
+    await openPage(pageDataOf(), browser);
+    pick('Step 3: Fold it some other way.');
+    await browser.frames.pass(2000);
+    press('Next');
+    press('Start over');
+    expect(place()).toBe(String(LAST));
+    await browser.frames.pass(2000);
+    press('Start over');
+    expect(place()).toBe('cover');
+  });
+
   it('tells whoever listens which step shows', async () => {
     await openPage(pageDataOf(), browser);
     press('Start folding');
     const current = allByRole(strip(), 'button').filter((one) => one.ariaCurrent !== null);
     expect(current.map(accessibleName)).toEqual(['Step 1: Fold the end over.']);
+  });
+
+  it('has the steps go along by a wheel that goes up and down', async () => {
+    await openPage(pageDataOf(), browser);
+    const turn = (by: WheelEventInit) => {
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...by });
+      strip().dispatchEvent(event);
+      return [strip().scrollLeft, event.defaultPrevented];
+    };
+    expect(turn({ deltaY: 120 })).toEqual([120, true]);
+    expect(turn({ deltaY: -50 })).toEqual([70, true]);
+    // The browser does these itself: two fingers that go along, and a page made larger.
+    expect(turn({ deltaX: 40, deltaY: 3 })).toEqual([70, false]);
+    expect(turn({ deltaY: 120, ctrlKey: true })).toEqual([70, false]);
   });
 
   it('has no numbers where its author hides them', async () => {
@@ -161,6 +187,22 @@ describe('the keys', () => {
     expect(view()).toBe('both');
     expect(key('ArrowLeft')).toBe(true);
     expect(place()).toBe('cover');
+  });
+
+  it('go no further than the last step while one is held, and do nothing else again', async () => {
+    await openPage(pageDataOf(), browser);
+    const hold = (name: string) => key(name, document.body, { repeat: true });
+    expect([hold('ArrowRight'), place()]).toEqual([true, 'cover']);
+    key('ArrowRight');
+    for (let k = 0; k < 2 * LAST; k += 1) {
+      expect(hold('ArrowRight')).toBe(true);
+      await browser.frames.pass(2000);
+    }
+    expect(place()).toBe(String(LAST));
+    key('ArrowLeft');
+    await browser.frames.pass(2000);
+    key('c');
+    expect([hold('c'), view()]).toEqual([true, 'both']);
   });
 
   it('do nothing on the cover that is about a step', async () => {
@@ -257,6 +299,19 @@ describe('what can be chosen of the view', () => {
     expect(way()).toEqual(['Depth', true]);
   });
 
+  it('opens the layers as far by an arrow key as it folds a step by one', async () => {
+    await openPage(pageDataOf(), browser);
+    pick('Step 2: It looks like this.');
+    await browser.frames.pass(32);
+    const slider = document.querySelector<HTMLInputElement>(
+      'input[aria-label="How far apart the layers are"]'
+    )!;
+    const before = Number(slider.value);
+    expect([key('ArrowRight', slider), key('ArrowRight', slider)]).toEqual([true, true]);
+    await browser.frames.pass(32);
+    expect(Number(slider.value)).toBe(before + 100);
+  });
+
   it('has the paper in another color everywhere', async () => {
     await openPage(pageDataOf(), browser);
     const page = document.querySelector<HTMLElement>('[data-place]')!;
@@ -265,6 +320,56 @@ describe('what can be chosen of the view', () => {
     expect(page.style.getPropertyValue('--paper')).toBe('#4f9e63');
     expect(page.style.getPropertyValue('--field')).not.toBe(field);
     expect(isPressed('Green')).toBe(true);
+  });
+
+  it('does not have a step read out again for another color', async () => {
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    const said = () =>
+      [...document.querySelectorAll('[aria-live] > *')].map((one) => one.firstChild);
+    const before = said();
+    press('Green');
+    await browser.frames.pass(32);
+    expect(said().every((text, k) => text === before[k])).toBe(true);
+  });
+});
+
+describe('the room that it has', () => {
+  /** jsdom lays nothing out: every element is this large. */
+  const sizeOf = (width: number, height: number) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height);
+  };
+  const canvas = () => document.querySelector<HTMLCanvasElement>('main canvas')!;
+
+  it('is drawn as sharp as the screen, also once the window is on another one', async () => {
+    sizeOf(600, 400);
+    const waiting: (() => void)[] = [];
+    const { matchMedia } = window;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      ...matchMedia(query),
+      addEventListener: (_: string, listener: () => void) =>
+        query.includes('resolution') && waiting.push(listener),
+    }));
+    await openPage(pageDataOf(), browser);
+    press('Start folding');
+    expect([canvas().width, canvas().height]).toEqual([600, 400]);
+    vi.stubGlobal('devicePixelRatio', 2);
+    for (const moved of [...waiting]) moved();
+    expect([canvas().width, canvas().height]).toEqual([1200, 800]);
+  });
+
+  it('has nothing on the model that there is no room for', async () => {
+    const left = async (width: number) => {
+      sizeOf(width, 400);
+      await openPage(pageDataOf(), browser);
+      pick('Step 1: Fold the end over.');
+      return Object.keys(canvas().parentElement!.dataset);
+    };
+    expect(await left(400)).toEqual([]);
+    expect(await left(320)).toEqual(['wordless']);
+    expect(await left(211)).toEqual(['crowded', 'wordless']);
+    expect(await left(118)).toEqual(['crowded', 'wordless', 'bare']);
   });
 });
 

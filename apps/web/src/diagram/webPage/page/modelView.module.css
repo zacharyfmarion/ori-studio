@@ -1,6 +1,5 @@
 .model {
   position: relative;
-  container-type: size;
 }
 
 .canvas,
@@ -120,29 +119,13 @@
 }
 
 /* Beside a crease pattern on a small screen there is no room for words. */
-@container (max-width: 320px) {
-  .corner button {
-    justify-content: center;
-    width: 44px;
-    padding: 0;
-  }
-
-  .corner span {
-    display: none;
-  }
+.model[data-wordless] .corner button {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
 }
 
-@container (max-width: 260px) {
-  .hint {
-    display: none;
-  }
-}
-
-/* It is the small picture in the corner: there is a button over all of it. */
-@container (max-width: 130px) {
-  .corner,
-  .corner button,
-  .hint {
-    display: none;
-  }
+.model[data-wordless] .corner span,
+.model[data-bare] .corner {
+  display: none;
 }

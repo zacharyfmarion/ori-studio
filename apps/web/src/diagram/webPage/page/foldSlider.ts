@@ -2,6 +2,7 @@ import type { DiagramPlayer } from '../../player/diagramPlayer';
 import { button, icon, make, mark, measure } from './element';
 import styles from './foldSlider.module.css';
 import { fillIn, type PageWords } from './pageWords';
+import { range } from './range';
 
 const TRIANGLE = 'M8 5l11 7-11 7z';
 const BARS = 'M7 5h4v14H7zM13 5h4v14h-4z';
@@ -12,14 +13,6 @@ const PACES: readonly (readonly [pace: number, text: string])[] = [
   [0.5, '½×'],
   [0.25, '¼×'],
 ];
-/** The slider's own positions, and how far an arrow key takes it. */
-const POSITIONS = 1000;
-const KEYS: Readonly<Record<string, number>> = {
-  ArrowRight: 0.05,
-  ArrowUp: 0.05,
-  ArrowLeft: -0.05,
-  ArrowDown: -0.05,
-};
 /** So near an end it is there. */
 const AT_END = 0.005;
 
@@ -27,21 +20,7 @@ const AT_END = 0.005;
 export function foldSlider(player: DiagramPlayer, words: PageWords) {
   const togglePlay = () => void (player.isPlaying ? player.pause() : player.play());
   const play = button({ class: styles.play }, togglePlay, icon(TRIANGLE), icon(BARS));
-  const range = make('input', {
-    class: styles.range,
-    type: 'range',
-    min: 0,
-    max: POSITIONS,
-    value: 0,
-    'aria-label': words.howFolded,
-  });
-  range.addEventListener('input', () => player.setFolded(Number(range.value) / POSITIONS));
-  range.addEventListener('keydown', (event) => {
-    const by = KEYS[event.key];
-    if (!by || event.metaKey || event.ctrlKey || event.altKey) return;
-    event.preventDefault();
-    player.setFolded(player.folded + by);
-  });
+  const slider = range(words.howFolded, 'fold', (to) => player.setFolded(to));
   const ticks = make('div', { class: styles.ticks });
   const before = button({}, () => void player.foldTo(0), words.before);
   const after = button({}, () => void player.foldTo(1), words.after);
@@ -62,7 +41,7 @@ export function foldSlider(player: DiagramPlayer, words: PageWords) {
     make(
       'div',
       { class: styles.track },
-      range,
+      slider.element,
       ticks,
       make('div', { class: styles.ends }, before, after)
     ),
@@ -87,10 +66,7 @@ export function foldSlider(player: DiagramPlayer, words: PageWords) {
     },
     follow() {
       const { folded, isPlaying, isRepeating } = player;
-      range.value = String(Math.round(folded * POSITIONS));
-      measure(range, { at: folded });
-      const percent = Math.round(100 * folded);
-      range.setAttribute('aria-valuetext', fillIn(words.folded, { percent }));
+      slider.show(folded, fillIn(words.folded, { percent: Math.round(100 * folded) }));
       before.setAttribute('aria-pressed', String(folded < AT_END));
       after.setAttribute('aria-pressed', String(folded > 1 - AT_END));
       mark(play, 'playing', isPlaying);

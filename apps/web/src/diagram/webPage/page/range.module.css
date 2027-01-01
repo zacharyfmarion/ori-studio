@@ -1,0 +1,76 @@
+.range {
+  --thumb: 24px;
+  --rest: #ddd6d9;
+  --ends: 2px;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: none;
+}
+
+.range[data-look='fold'] {
+  --thumb: 22px;
+  --rest: repeating-linear-gradient(90deg, #231f2066 0 9px, #0000 9px 15px);
+  --ends: 0;
+  height: 40px;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--ends);
+  background:
+    linear-gradient(var(--deep), var(--deep)) 0 50% /
+      calc(var(--at, 0) * (100% - var(--thumb)) + var(--thumb) / 2) 4px no-repeat,
+    var(--rest);
+}
+
+.range::-moz-range-track {
+  height: 4px;
+  border-radius: var(--ends);
+  background: var(--rest);
+}
+
+.range::-moz-range-progress {
+  height: 4px;
+  border-radius: var(--ends);
+  background: var(--deep);
+}
+
+.range::-webkit-slider-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc(2px - var(--thumb) / 2);
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* A square of the model's own paper, both its sides to be seen. */
+.range[data-look='fold']::-webkit-slider-thumb {
+  border-radius: 2px;
+  background: linear-gradient(135deg, var(--paper) 50%, var(--other) 50%) border-box;
+  transform: rotate(45deg);
+}
+
+.range[data-look='fold']::-moz-range-thumb {
+  border-radius: 2px;
+  background: linear-gradient(135deg, var(--paper) 50%, var(--other) 50%) border-box;
+  transform: rotate(45deg);
+}

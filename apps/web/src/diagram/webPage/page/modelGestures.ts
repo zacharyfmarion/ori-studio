@@ -15,6 +15,11 @@ export function followHands(canvas: HTMLCanvasElement, player: Hands, onTurn: ()
   const zoom = (by: number, x: number, y: number) => player.zoomBy(by, x * ratio(), y * ratio());
   const slide = (x: number, y: number) => player.slideBy(x * ratio(), y * ratio());
 
+  const letGo = ({ pointerId }: PointerEvent) => {
+    fingers.delete(pointerId);
+    if (fingers.size === 0) delete canvas.dataset.held;
+  };
+
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
@@ -25,6 +30,8 @@ export function followHands(canvas: HTMLCanvasElement, player: Hands, onTurn: ()
   canvas.addEventListener('pointermove', (event) => {
     const was = fingers.get(event.pointerId);
     if (!was) return;
+    // Of a button that went up over a menu nobody tells.
+    if (event.buttons === 0) return letGo(event);
     const now = { x: event.offsetX, y: event.offsetY };
     const [x, y] = [now.x - was.x, now.y - was.y];
     const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
@@ -42,10 +49,6 @@ export function followHands(canvas: HTMLCanvasElement, player: Hands, onTurn: ()
     }
   });
 
-  const letGo = ({ pointerId }: PointerEvent) => {
-    fingers.delete(pointerId);
-    if (fingers.size === 0) delete canvas.dataset.held;
-  };
   canvas.addEventListener('pointerup', letGo);
   canvas.addEventListener('pointercancel', letGo);
 

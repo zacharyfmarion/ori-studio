@@ -150,6 +150,11 @@ export class DiagramPlayer {
     return this.heading ?? this.step;
   }
 
+  /** False while it is on its way to a step, which shows before it is there. */
+  get hasArrived(): boolean {
+    return this.heading === null;
+  }
+
   get folded(): number {
     return this.state.folded;
   }

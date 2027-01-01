@@ -24,13 +24,26 @@ export function stepStrip(
   );
   const list = make('ol', { class: styles.cards }, ...buttons.map((one) => make('li', {}, one)));
   const element = make('nav', { class: styles.strip, 'aria-label': label }, list);
+  // A mouse's wheel only goes up and down.
+  element.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      element.scrollLeft += event.deltaY;
+    },
+    { passive: false }
+  );
 
-  const bringIn = (card: HTMLElement) => {
+  let current: HTMLElement | null = null;
+  const bringIn = (card: HTMLElement, glides: boolean) => {
     const left = card.offsetLeft - (element.clientWidth - card.offsetWidth) / 2;
     // From far away it is there at once.
-    const isFar = Math.abs(left - element.scrollLeft) > 2 * element.clientWidth;
-    element.scrollTo({ left, behavior: isStill() || isFar ? 'auto' : 'smooth' });
+    const isNear = Math.abs(left - element.scrollLeft) <= 2 * element.clientWidth;
+    element.scrollTo({ left, behavior: glides && isNear && !isStill() ? 'smooth' : 'auto' });
   };
+  // The one that shows stays in the middle of a strip that becomes wider or narrower.
+  new ResizeObserver(() => current && bringIn(current, false)).observe(element);
 
   return {
     element,
@@ -47,7 +60,8 @@ export function stepStrip(
         const one = buttons[k]!;
         if (card.place !== place) return one.removeAttribute('aria-current');
         one.setAttribute('aria-current', 'step');
-        bringIn(one);
+        current = one;
+        bringIn(one, true);
       });
     },
   };

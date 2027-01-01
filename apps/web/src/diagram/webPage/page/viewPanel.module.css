@@ -69,6 +69,11 @@
     transform: translateX(calc((1 - var(--slid, 0)) * 115%));
   }
 
+  /* It is `inert` too, which Safari 15.4 and Firefox 110 do not know. */
+  .side:not([data-out]) .panel {
+    visibility: hidden;
+  }
+
   .head {
     display: flex;
     align-items: center;

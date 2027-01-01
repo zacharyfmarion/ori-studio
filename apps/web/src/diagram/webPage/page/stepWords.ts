@@ -30,13 +30,20 @@ export function stepWords(all: readonly string[]) {
     element.append(room);
   }
   const [number, sentence] = [...now.children] as HTMLElement[];
+  const shown: StepWordsShown = { number: null, words: '' };
   return {
     element,
-    show(shown: StepWordsShown) {
-      const { number: shows } = shown;
-      number!.replaceChildren(typeof shows === 'string' ? picture(shows) : String(shows ?? ''));
-      sentence!.textContent = shown.words;
-      now.scrollTop = 0;
+    /** Whoever listens hears what is put there, so that it is left alone where it is the same. */
+    show(next: StepWordsShown) {
+      if (next.number !== shown.number) {
+        const { number: shows } = next;
+        number!.replaceChildren(typeof shows === 'string' ? picture(shows) : String(shows ?? ''));
+      }
+      if (next.words !== shown.words) {
+        sentence!.textContent = next.words;
+        now.scrollTop = 0;
+      }
+      Object.assign(shown, next);
     },
   };
 }

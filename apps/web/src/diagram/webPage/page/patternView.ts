@@ -1,5 +1,6 @@
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import { DEFAULT_MOUNTAIN_COLOR, DEFAULT_VALLEY_COLOR } from '../../../lib/paper/paperStyle';
+import { onDensityChange } from '../../../lib/screenDensity';
 import { drawCreasePattern, hasOwnFolds } from '../../player/creasePatternCanvas';
 import { make, mark } from './element';
 import { taggedParts, type PageWords } from './pageWords';
@@ -35,6 +36,7 @@ export function patternView(words: PageWords) {
     mark(element, 'empty', pattern === null);
   };
   new ResizeObserver(draw).observe(element);
+  onDensityChange(draw);
 
   const folds = () =>
     taggedParts(words.patternFolds).map(({ tag, text }) => {
