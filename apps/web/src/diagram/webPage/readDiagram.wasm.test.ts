@@ -10,7 +10,11 @@ import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { connectedSpreadSource } from '../../cp-workspace/folded/connectedSpreadSource';
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
-import { facesToHold, SPREAD_KEEPS } from '../../cp-workspace/folded/foldedLayerSpread';
+import {
+  facesToHold,
+  SPREAD_KEEPS,
+  SPREAD_KINDS,
+} from '../../cp-workspace/folded/foldedLayerSpread';
 import type { FoldVideoPose, FoldVideoShot } from '../../fold/video/foldVideo';
 import type { FoldVideoShownPaper } from '../../fold/video/foldVideoFilm';
 import i18n from '../../i18n';
@@ -25,9 +29,13 @@ import { CAPTURE_PX_PER_UNIT, turnClockwise } from '../capture/captureGeometry';
 import {
   createDiagram,
   createStep,
+  createTurn,
+  isTurn,
   posedRenderOf,
+  spreadStartsFor,
   type DiagramCpSource,
   type DiagramDocument,
+  type DiagramEntry,
   type DiagramFlatRender,
   type DiagramFoldStepSource,
   type DiagramScenePicture,
@@ -119,8 +127,19 @@ interface DrawnState {
   drawn: PaperScene;
 }
 
+/** How the last picture of an example is drawn, and whether its model is turned over for that. */
+interface LastPicture {
+  render: DiagramFlatRender;
+  isTurned?: boolean;
+}
+
 /** What each fold of an example leaves, drawn that way, and what is read of it for a page. */
-async function picturesOf(example: string, made: Made, render: DiagramFlatRender) {
+async function picturesOf(
+  example: string,
+  made: Made,
+  drawnSo: DiagramFlatRender,
+  last: LastPicture = { render: drawnSo }
+) {
   const sequence = foldExample(example);
   const { session, runtime } = await foldedByEngine(sequence);
   onTestFinished(() => session.dispose());
@@ -129,6 +148,7 @@ async function picturesOf(example: string, made: Made, render: DiagramFlatRender
   const pictures: DrawnState[] = [];
   for (const [k, { id, ...state }] of states.entries()) {
     const name = `step ${k + 1}`;
+    const render = k === states.length - 1 ? last.render : drawnSo;
     assets[name] = patternOfState(name, state);
     const source: DiagramFoldStepSource | DiagramCpSource =
       made === 'Fold'
@@ -145,15 +165,17 @@ async function picturesOf(example: string, made: Made, render: DiagramFlatRender
   }
   const { sheet, nodes } = session.store.getState();
   const fingerprintOf = (id: string | null) => (id === null ? sheet : nodes.get(id))!.fingerprint!;
-  const steps = linkedNow(
+  const steps: DiagramEntry[] = linkedNow(
     pictures.map(({ step }) => step),
     sequence,
     fingerprintOf
   );
+  if (last.isTurned) steps.splice(-1, 0, createTurn({ kind: 'turn-over', axis: 'vertical' }));
+  const document = captured({ ...createDiagram(), steps, assets });
   const reading = await readDiagram({
     readerOf: (onSource) =>
       diagramVideoReaders({
-        document: captured({ ...createDiagram(), steps, assets }),
+        document,
         sequence,
         selected: null,
         session: () => session,
@@ -170,7 +192,7 @@ async function picturesOf(example: string, made: Made, render: DiagramFlatRender
     signal: new AbortController().signal,
     onProgress: () => undefined,
   });
-  return { pictures, reading: reading! };
+  return { document, pictures, reading: reading! };
 }
 
 async function drawnState(step: DiagramStep, state: FoldedState): Promise<DrawnState> {
@@ -201,8 +223,8 @@ const recordedOf = ({ script, steps }: DiagramReading): RecordedDiagram => ({
   version: 1,
   style: DEFAULT_PAPER_STYLE,
   script,
-  steps: steps.map(({ read, folds, apart = false, spread }) => ({
-    isTurn: false,
+  steps: steps.map(({ entry, read, folds, apart = false, spread }) => ({
+    isTurn: isTurn(entry),
     read,
     folds,
     apart,
@@ -385,6 +407,62 @@ describe.skipIf(!hasFoldEngine || !existsSync(SOLVER))('a diagram read for a pag
         expect(sure.length).toBeGreaterThan(90);
       }
     }
+  });
+
+  it.each(
+    (['a crease pattern', 'Fold'] as const).flatMap((made) =>
+      ['none', 'Depth', 'Affine, its top still', 'Affine, its bottom still'].map((next) => ({
+        made,
+        next,
+      }))
+    )
+  )('keeps one layer still all through a turn of the model: of $made, next $next', async (way) => {
+    const front = { ...FLAT, ...SEEN['from the front'] } as DiagramFlatRender;
+    const render = { ...FLAT, ...SPREADS[way.next], side: 'back' } as DiagramFlatRender;
+    for (const example of ['petal-fold.osf', 'kite-outside-reverse.osf']) {
+      const { reading } = await picturesOf(example, way.made, front, { render, isTurned: true });
+      const film = new StageFilm(recordedOf(reading));
+      const next = reading.steps.length - 1;
+      // The step after the turn goes on with the paper of the one before it.
+      expect(film.steps[next]!.read.opening).toBeUndefined();
+      const about = [
+        { step: next - 2, folded: 1 },
+        { step: next - 1, folded: 0 },
+        { step: next - 1, folded: 1 },
+        { step: next, folded: 0 },
+      ];
+      for (const keep of SPREAD_KEEPS) {
+        const asked = {
+          way: { kind: 'affine', keep, skew: 0.4, axisDeg: 25 },
+          apart: 0.24,
+        } as const;
+        const opened: OpenedSteps = new Map(about.map(({ step }) => [step, asked]));
+        const [before, ...others] = about.map((state) => {
+          const [layer] = film.layersAt(stageStateOf({ ...state, opened }), SIZE, yes);
+          return [...layer!.paper!.paper.places];
+        });
+        for (const places of others) {
+          const off = places.map((place, k) => Math.abs(place - before![k]!));
+          expect(Math.max(...off), `${example}, ${keep}`).toBeLessThan(1e-5);
+        }
+      }
+    }
+  });
+
+  it('starts each kind of spread in a step as the app does, after steps in perspective', async () => {
+    const spatial = { ...FLAT, ...SPREADS['Default in perspective'] } as DiagramFlatRender;
+    const drawn = await picturesOf('petal-fold.osf', 'Fold', spatial, { render: FLAT });
+    const film = new StageFilm(recordedOf(drawn.reading));
+    const last = film.steps.length - 1;
+    const starts = spreadStartsFor(drawn.document, drawn.document.steps[last]!.id);
+    for (const kind of SPREAD_KINDS) {
+      const { way, apart } = film.startOf(kind, last);
+      expect(way).toEqual(wayOf(starts[kind]));
+      expect(apart).toBeCloseTo(apartOf(starts[kind]), 5);
+    }
+    // And those steps say of themselves what their author set.
+    const { apart } = film.layersIn(stageStateOf({ step: last - 1 }))!;
+    expect(apart).toBeCloseTo(apartOf(spatial.spread!), 5);
   });
 
   it('can be cut anywhere: each step goes on as it would after those before it', async () => {

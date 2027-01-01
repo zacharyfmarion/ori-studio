@@ -52,13 +52,12 @@ export class OpenedPapers {
 
   /** How far each vertex goes from where it lies. */
   movesOf(asked: AskedLayers): Float32Array {
-    const { layers, rotation, way, apart } = asked;
-    const held = way.kind === 'affine' ? asked.heldBy(way.keep) : null;
-    const key = [namedWay(way), held, apart, ...rotation].join();
+    const { layers, way, apart } = asked;
+    const key = nameOf(asked);
     const kept = this.moves.get(layers) ?? [];
     const has = kept.find((one) => one.key === key);
     if (has) return has.moves;
-    const moves = layerMoves(asked, way, apart, held);
+    const moves = layerMoves(asked, way, apart, heldIn(asked));
     this.moves.set(layers, [{ key, moves }, ...kept.slice(0, MOST_KEPT - 1)]);
     return moves;
   }
@@ -127,6 +126,8 @@ export class OpenedPapers {
   }
 }
 
-const namedWay = (way: LayerWay) => Object.values(way).join();
-const nameOf = ({ way, apart, rotation }: AskedLayers) =>
-  [namedWay(way), apart, ...rotation].join();
+/** The panel that Affine holds still; the others hold none. */
+const heldIn = ({ way, heldBy }: AskedLayers) => (way.kind === 'affine' ? heldBy(way.keep) : null);
+/** All that says how the layers of one paper lie. */
+const nameOf = (asked: AskedLayers) =>
+  [...Object.values(asked.way), heldIn(asked), asked.apart, ...asked.rotation].join();

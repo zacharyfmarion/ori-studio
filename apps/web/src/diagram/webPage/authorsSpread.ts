@@ -10,13 +10,7 @@ import {
   type LayerSpreadOptions,
 } from '../../cp-workspace/folded/foldedLayerSpread';
 import { boundsOf } from '../../fold/canvas/foldCanvasGeometry';
-import { perspectiveSpread } from '../../layer-spread/presentation';
-import {
-  drawnInPerspective,
-  posedRenderOf,
-  spreadFailedOf,
-  type DiagramStep,
-} from '../document/diagramDocument';
+import { posedRenderOf, spreadFailedOf, type DiagramStep } from '../document/diagramDocument';
 import type { PlanePoint } from '../player/recordedDiagram';
 import type { DrawnCorner } from './drawnFaces';
 import { verticesInPicture, type PicturedPaper } from './picturedPaper';
@@ -40,13 +34,12 @@ export function authorsSpread(
     const inPicture = longerSide(corners, (rotationDeg * Math.PI) / 180);
     return { ...spread, amount: (spread.amount * inPicture * perUnit) / foldedModelSize(front) };
   }
-  const own = drawnInPerspective(render) ? perspectiveSpread(spread) : spread;
   const along = directionOf(faces[0] ?? []);
-  if (along === null || !solved) return own;
+  if (along === null || !solved) return spread;
   // The solver measures the model along its first edge, which is not the same one in every copy of it.
   const inPicture = longerSide(corners, -along);
   const inFold = (2 * Math.hypot(...solved.source.frame.ex)) / perUnit;
-  return { ...own, amount: (own.amount * inPicture) / inFold };
+  return { ...spread, amount: (spread.amount * inPicture) / inFold };
 }
 
 /** Whether a step's picture shows what the app has for the front of its model; one that is not of a flat fold has none but what it shows. */

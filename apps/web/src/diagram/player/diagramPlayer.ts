@@ -519,6 +519,7 @@ export class DiagramPlayer {
     this.lastOpen.set(this.step, last);
     const { way, apart } = layers;
     if (apart > 0) last.set(way.kind, { way, apart });
+    else last.delete(way.kind);
     this.toRest();
     this.setLayers(last.get(kind) ?? this.film.startOf(kind, this.step));
   }

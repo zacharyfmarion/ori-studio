@@ -559,9 +559,17 @@ describe('opening the layers', () => {
     const { player } = await open();
     player.showAt(STRIP.jumps, 0);
     expect(player.layers).toMatchObject({ way: { kind: 'connected' }, apart: 0 });
-    player.setLayerKind('affine');
-    player.setLayerKind('connected');
-    expect(player.layers!.apart).toBeCloseTo(0.07);
+    const again = () => {
+      player.setLayerKind('affine');
+      player.setLayerKind('connected');
+      return player.layers!.apart;
+    };
+    expect(again()).toBeCloseTo(0.07);
+    player.setApart(0.4);
+    expect(again()).toBe(0.4);
+    // Flat is how they were left now, whatever they were before.
+    player.setApart(0);
+    expect(again()).toBeCloseTo(0.07);
   });
 
   it('has a pad for the two kinds that are pointed, and Affine’s values for Affine', async () => {

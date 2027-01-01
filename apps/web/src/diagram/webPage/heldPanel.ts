@@ -25,14 +25,14 @@ const SAME_PLACE = 1e-3;
 /** As much better as another panel has to fit than the one the app would hold now. */
 const SAME_FIT = 1e-6;
 
-/** Null where the picture is not opened that way, or does not say what it draws. `isFront` is of it (`RecordedSpread`). */
+/** Null where the picture is not opened that way, or does not say what it draws. `hasAppsFront` is of its paper (`keptSide`). */
 export function heldInPicture(
   faces: readonly (readonly DrawnCorner[])[],
   spreads: StateSpreads,
   pictured: PicturedPaper,
-  isFront: boolean
+  hasAppsFront: boolean
 ): HeldPanel | null {
-  const { own, paper, layers, pose } = pictured;
+  const { own, paper, pose } = pictured;
   if (own?.kind !== 'affine' || faces.length === 0) return null;
   const size = pictureUnitIn(pose.box);
   const folded = verticesInPicture({ ...pictured, own: null }, () => null);
@@ -41,9 +41,8 @@ export function heldInPicture(
     const there = faces.flat().filter((corner) => apart(corner.folded, place) < SAME_PLACE * size);
     return there.length > 0 ? [{ vertex, drawn: there.map(({ drawn }) => drawn) }] : [];
   });
-  const keep = keptSide({ layers, rotation: pose.rotation }, isFront, own.keep);
   let best: { panel: number; off: number } | null = null;
-  for (const face of facesToHold(spreads.front, keep)) {
+  for (const face of facesToHold(spreads.front, keptSide(hasAppsFront, own.keep))) {
     const panel = panelOn(spreads, paper, face);
     if (panel === null) continue;
     const opened = verticesInPicture(pictured, () => panel);

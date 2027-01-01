@@ -82,9 +82,13 @@ where the device asks for less motion. The page remembers both.
   has a switch for that.
 - For Affine the app's own rows: "Keep still", Top or Bottom; "Skew"; "Axis", on the unfolded
   sheet; and the credit the app shows for it. Top and Bottom are those of the model's front,
-  as in the app, also on a step that is drawn from behind. At first it had a round pad for
-  the axis and no skew, which was confusing to whoever knows the app.
-- For Default and Depth a round pad for their direction.
+  as in the app, also on a step that is drawn from behind. A card that turns the model has
+  them as the step before it does, so that one layer stays still all through the turn. At
+  first Affine had a round pad for the axis and no skew, which was confusing to whoever
+  knows the app.
+- For Default and Depth a round pad for their direction. Where a step is drawn in Perspective
+  3D, Default lifts its layers straight up and twice as far as it is set, as in the app; the
+  number is the one that was set, and that is what later steps start from.
 - What a reader changes is that step's and no other's. It is as they left it when they come
   back to it. "Reset" goes back to the author's, and is there only when something has
   changed.

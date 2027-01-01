@@ -86,22 +86,15 @@ describe('a place on the sheet', () => {
 });
 
 describe('what Affine holds still', () => {
-  const both = (resting: RestingPaper, isFront: boolean) =>
-    (['top', 'bottom'] as const).map(heldOn(resting, { held: null, isFront }));
-
-  it('is what the front of the model has on top, whichever side a picture shows', () => {
-    expect(both(front, true)).toEqual([1, 0]);
-    expect(both(behind, false)).toEqual([1, 0]);
-  });
-
-  it('goes by the front of what is in the picture, which can be the paper’s back', () => {
-    expect(both(behind, true)).toEqual([0, 1]);
-    expect(both(front, false)).toEqual([0, 1]);
+  it('is what the front of the model has on top, which can be the back of the paper', () => {
+    const both = (hasAppsFront: boolean) =>
+      (['top', 'bottom'] as const).map(heldOn(front, hasAppsFront, null));
+    expect(both(true)).toEqual([1, 0]);
+    expect(both(false)).toEqual([0, 1]);
   });
 
   it('is what the author’s picture keeps, for as long as the same is asked', () => {
-    const heldAt = (across: number) =>
-      heldOn(front, { held: { keep: 'top', at: [across, 0.5] }, isFront: true });
+    const heldAt = (across: number) => heldOn(front, true, { keep: 'top', at: [across, 0.5] });
     expect([heldAt(0.2)('top'), heldAt(0.2)('bottom')]).toEqual([0, 0]);
     // A place that is not on the paper tells nothing.
     expect(heldAt(1.2)('top')).toBe(1);

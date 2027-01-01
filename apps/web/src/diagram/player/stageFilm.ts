@@ -4,7 +4,7 @@
  * shows when and where it is seen from (`fold/video/foldVideoFilm.ts`); this
  * lays what the reader does over that. It needs no canvas.
  */
-import type { SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
+import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { Vec3 } from '../../fold/canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW, type FoldFrameMotion } from '../../fold/canvas/placed/foldPlacedViews';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
@@ -29,6 +29,7 @@ import {
   depthOf,
   heldOn,
   isStacked,
+  showsFront,
   STARTS,
   wayOf,
   type LayerWay,
@@ -41,12 +42,12 @@ import type { RecordedDiagram, RecordedLayers } from './recordedDiagram';
 import { boxOf, freeOf, roomFor } from './stageRoom';
 import { stepMomentAt, stepTimeline, type StepMoment, type StepTimeline } from './stepTimeline';
 
-/** How a reader has the layers of a step. */
+/** How the layers of a step are set, as in the app. */
 export interface ReaderLayers {
   way: LayerWay;
   apart: number;
 }
-/** That for each step whose layers they have some way of their own. The others are as their authors have them. */
+/** That for each step whose layers a reader has some way of their own. The others are as their authors have them. */
 export type OpenedSteps = ReadonlyMap<number, ReaderLayers>;
 
 /** On the way from one step to another: 0 as it begins, 1 once it is there. */
@@ -98,10 +99,14 @@ interface Rest extends Omit<RestingPaper, 'layers'> {
   stands: boolean;
 }
 
-/** A step that what shows is of, and how much: two on the way from one to the other. */
-interface Part {
+/** What a step starts with, or what it leaves. */
+interface StepEnd {
   step: number;
   atEnd: boolean;
+}
+
+/** One that what shows is of, and how much: two on the way from one to the other. */
+interface Part extends StepEnd {
   share: number;
 }
 
@@ -193,16 +198,22 @@ export class StageFilm {
     return see(overAll ? [...whole, overAll] : whole);
   }
 
-  /** How the layers are that the reader sees, or those of the end that a fold is nearer to; null where nothing is known of them. */
-  layersIn({ step, folded, opened }: StageState): AskedLayers | null {
-    return this.askedOf(step, this.steps[step]!.isTurn ? folded > 0.5 : folded >= 0.5, opened);
+  /** How the layers are set that the reader sees, or those of the end that a fold is nearer to; null where nothing is known of them. */
+  layersIn({
+    step,
+    folded,
+    opened,
+  }: StageState): (ReaderLayers & Pick<RestingPaper, 'layers'>) | null {
+    const atEnd = this.steps[step]!.isTurn ? folded > 0.5 : folded >= 0.5;
+    const resting = this.restingOf(step, atEnd);
+    return resting && { ...this.setAt({ step, atEnd }, opened), layers: resting.layers };
   }
 
   /** What a kind of spread starts from in a step, as in the app: the nearest that its author has up to there, or else the kind's own. */
   startOf(kind: SpreadKind, step: number): ReaderLayers {
     const theirs = this.steps.slice(0, step + 1).map(({ spread }) => spread.own);
     const start = theirs.reverse().find((own) => own?.kind === kind) ?? STARTS[kind];
-    return { way: wayOf(start), apart: apartOf(start) };
+    return { way: this.wayIn(step, start), apart: apartOf(start) };
   }
 
   canTurn(step: number): boolean {
@@ -306,34 +317,76 @@ export class StageFilm {
     return depthOf(paper, progress >= 1, r) > STANDS * Math.max(right - left, top - bottom);
   }
 
-  /** How the layers of a step's paper are to lie, before it or after it. */
-  private askedOf(step: number, atEnd: boolean, opened: OpenedSteps): AskedLayers | null {
+  /** The paper that a step starts with or leaves, and what its layers can be opened with; null where nothing is known of those. */
+  private restingOf(step: number, atEnd: boolean): RestingPaper | null {
     const rest = this.restOf(step, atEnd);
     const layers = rest && this.recorded.get(rest.paper)?.[rest.atEnd ? 'goal' : 'start'];
-    if (!rest || !layers) return null;
-    const { spread } = this.steps[this.picturedIn(step, atEnd)]!;
-    const { own } = spread;
-    const resting = { ...rest, layers };
-    const reader = opened.get(step);
+    return rest && layers ? { ...rest, layers } : null;
+  }
+
+  /** How the layers of a step's paper are to lie, before it or after it. */
+  private askedOf(step: number, atEnd: boolean, opened: OpenedSteps): AskedLayers | null {
+    const resting = this.restingOf(step, atEnd);
+    if (!resting) return null;
+    const { way, apart } = this.setAt({ step, atEnd }, opened);
+    // A turn moves no layer on another: what it holds as it starts it holds to its end.
+    const pictured = this.picturedIn(step, atEnd && !this.steps[step]!.isTurn);
+    // What is set means what it does in the picture of the step that it is set for.
+    const of = opened.has(step) ? { step, atEnd } : pictured;
+    const hasAppsFront = this.hasAppsFront(of);
+    // What a picture holds tells nothing once its step is folded, or of its other side.
+    const isAsPictured = !pictured.atEnd && this.hasAppsFront(pictured) === hasAppsFront;
+    const { held } = this.steps[pictured.step]!.spread;
     return {
       ...resting,
-      way: reader?.way ?? wayOf(own ?? STARTS.connected),
-      apart: reader?.apart ?? (own ? apartOf(own) : 0),
-      heldBy: heldOn(resting, spread),
+      way,
+      apart: way.kind === 'connected' ? apart * this.steps[of.step]!.spread.lift : apart,
+      heldBy: heldOn(resting, hasAppsFront, isAsPictured ? held : null),
     };
   }
 
+  /** How they are set there: by the reader, or else by the author. */
+  private setAt({ step, atEnd }: StepEnd, opened: OpenedSteps): ReaderLayers {
+    const pictured = this.picturedIn(step, atEnd).step;
+    const own = this.steps[pictured]!.spread.own ?? { ...STARTS.connected, amount: 0 };
+    return opened.get(step) ?? { way: this.wayIn(pictured, own), apart: apartOf(own) };
+  }
+
+  /** The way that a spread of the app's goes in a step: where that is in perspective, Default goes straight up. */
+  private wayIn(step: number, spread: LayerSpreadOptions): LayerWay {
+    const isStraightUp = spread.kind === 'connected' && this.steps[step]!.spread.lift > 1;
+    return isStraightUp ? { kind: 'connected', pad: [0, 0] } : wayOf(spread);
+  }
+
+  /**
+   * Whether the front of the paper there is what the app has for the front of
+   * the model (`keptSide`): as the step's picture shows it, and as a turn takes
+   * it up, however far that has the model round.
+   */
+  private hasAppsFront({ step, atEnd }: StepEnd): boolean {
+    const { isTurn, spread } = this.steps[step]!;
+    if (isTurn) return step === 0 || this.hasAppsFront(this.leftBy(step - 1));
+    const resting = this.restingOf(step, atEnd);
+    return !resting || showsFront(resting) === spread.isFront;
+  }
+
+  /** What the next step takes up: of one in which nothing changes, what it starts with. */
+  private leftBy(step: number): StepEnd {
+    return { step, atEnd: this.timelines[step]!.motion !== 'still' };
+  }
+
   /** The step whose picture shows the paper that another starts with or leaves. */
-  private picturedIn(step: number, atEnd: boolean): number {
+  private picturedIn(step: number, atEnd: boolean): StepEnd {
     const { steps } = this;
-    if (!atEnd && !steps[step]!.isTurn) return step;
+    if (!atEnd && !steps[step]!.isTurn) return { step, atEnd };
     // A turn takes up the paper as the step before leaves it.
     if (!atEnd && step > 0) {
-      return this.picturedIn(step - 1, this.timelines[step - 1]!.motion !== 'still');
+      const before = this.leftBy(step - 1);
+      return this.picturedIn(before.step, before.atEnd);
     }
     const next = steps.findIndex(({ isTurn }, k) => k > step && !isTurn);
     const goesOn = next > 0 && steps[next]!.read.opening === undefined && steps[next]!.spread.own;
-    return goesOn ? next : step;
+    return goesOn ? { step: next, atEnd: false } : { step, atEnd };
   }
 
   private isTurning(step: number): boolean {
@@ -356,9 +409,8 @@ export class StageFilm {
     const atEnd = this.isOver(moment);
     if (pass?.kind === 'joins') {
       const settled = easeInOutSine(pass.share);
-      const early = { step: pass.early, atEnd: this.timelines[pass.early]!.motion !== 'still' };
       const [from, to] = [
-        { ...early, share: 1 - settled },
+        { ...this.leftBy(pass.early), share: 1 - settled },
         { step: pass.early + 1, atEnd: false, share: settled },
       ];
       return step === pass.early ? [from, to] : [to, from];

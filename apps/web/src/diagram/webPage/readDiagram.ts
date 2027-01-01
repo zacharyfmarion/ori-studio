@@ -14,7 +14,13 @@ import { unlessStopped } from '../../fold/video/unlessStopped';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import { flatSceneOf, type FoldScene, type FoldStateScene } from '../../fold/engine/foldEngineWire';
 import { nextFoldTask } from '../../fold/engine/foldSearch';
-import { isStep, posedRenderOf, type DiagramEntry } from '../document/diagramDocument';
+import { perspectiveSpread } from '../../layer-spread/presentation';
+import {
+  drawnInPerspective,
+  isStep,
+  posedRenderOf,
+  type DiagramEntry,
+} from '../document/diagramDocument';
 import { heldOn, showsFront } from '../player/layerWays';
 import type { RecordedLayers, RecordedSpread } from '../player/recordedDiagram';
 import type {
@@ -181,6 +187,9 @@ class FlatStates {
   }
 }
 
+/** In perspective the app lifts the layers of Default this many times as far as they are set. */
+const PERSPECTIVE_LIFT = perspectiveSpread({ amount: 1, reveal: [0, 0] }).amount;
+
 /** How its author has a step's layers, and so what its marks are on. */
 function openedIn(
   entry: DiagramEntry,
@@ -192,20 +201,27 @@ function openedIn(
   const render = isStep(entry) ? posedRenderOf(entry.source) : null;
   const showsPaper = render !== null && render.mode !== 'crease-pattern';
   if (!isStep(entry) || !pictured || !pose || !showsPaper)
-    return { spread: { own: null, held: null, isFront: true, ...layers }, opens, footings: null };
+    return {
+      spread: { own: null, lift: 1, held: null, isFront: true, ...layers },
+      opens,
+      footings: null,
+    };
   const faces = entry.picture ? drawnFaces(entry.picture, pose) : [];
   const own = authorsSpread(entry, faces, pictured.spreads, { ...pictured, pose });
-  const shown: PicturedPaper = { ...pictured, pose, own };
-  const isFront = showsAppsFront(entry, pictured.spreads);
-  const panel = heldInPicture(faces, pictured.spreads, shown, isFront);
-  const held = own?.kind === 'affine' && panel ? { keep: own.keep, at: panel.at } : null;
+  const isLifted = own?.kind === 'connected' && drawnInPerspective(render);
+  const drawn = isLifted ? perspectiveSpread(own) : own;
+  const shown: PicturedPaper = { ...pictured, pose, own: drawn };
   const resting = restingIn(shown);
-  const all = piecesInPicture(shown, heldOn(resting, { held, isFront }));
+  const isFront = showsAppsFront(entry, pictured.spreads);
+  const hasAppsFront = showsFront(resting) === isFront;
+  const panel = heldInPicture(faces, pictured.spreads, shown, hasAppsFront);
+  const held = own?.kind === 'affine' && panel ? { keep: own.keep, at: panel.at } : null;
+  const all = piecesInPicture(shown, heldOn(resting, hasAppsFront, held));
   // A mark is never on a layer that nothing shows of.
   const showing = own ? null : panelsShowing(pictured.spreads, pictured.paper, showsFront(resting));
   const pieces = showing ? all.filter(({ panel }) => showing.has(panel)) : all;
   return {
-    spread: { own, held, isFront, ...layers },
+    spread: { own, lift: isLifted ? PERSPECTIVE_LIFT : 1, held, isFront, ...layers },
     opens,
     footings: footingsOnPieces(pictured.paper, pieces, pictureUnitIn(pose.box)),
   };

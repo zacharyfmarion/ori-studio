@@ -44,7 +44,7 @@ export const sheetLayers = (): RecordedLayers => ({
 });
 
 export const NO_SPREAD: RecordedSpread = {
-  ...{ own: null, held: null, isFront: true },
+  ...{ own: null, lift: 1, held: null, isFront: true },
   ...{ before: null, after: null },
 };
 
@@ -162,6 +162,7 @@ export function recordedStrip(): RecordedDiagram {
         drawing: drawingOf([lineAt(-0.3, 0.9)], { left: -1, right: 0 }),
         spread: {
           ...NO_SPREAD,
+          isFront: false,
           own: { kind: 'depth', amount: 0.05, toward: 'right' },
           before: after,
         },
@@ -173,7 +174,7 @@ export function recordedStrip(): RecordedDiagram {
         words: 'Fold it some other way.',
         pose: behind,
       },
-      { spread: { ...NO_SPREAD, before: after, after: flapLayers() } }
+      { spread: { ...NO_SPREAD, isFront: false, before: after, after: flapLayers() } }
     ),
     stepOf(
       { opening: null, legs: [legOf()], words: 'The finished model.', pose: front },

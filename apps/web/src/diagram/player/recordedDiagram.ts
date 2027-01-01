@@ -75,10 +75,17 @@ export interface RecordedFooting {
 
 /** How a step's author has its layers, and what they can be opened with as its paper lies before and after it. */
 export interface RecordedSpread {
+  /** As they set it in the app. */
   own: LayerSpreadOptions | null;
+  /** How many times as far as it is set its picture lifts the layers of Default: more than once in perspective, where they go straight up. */
+  lift: number;
   /** What the author's Affine holds still. */
   held: { keep: SpreadKeep; at: SheetPlace } | null;
-  /** Whether the step's picture shows what the app has for the front of its model: Affine's top and bottom are that front's. */
+  /**
+   * Whether the step's picture shows what the app has for the front of its
+   * model: Affine's top and bottom are that front's. A turn has no picture, and
+   * goes by the step before it.
+   */
   isFront: boolean;
   before: RecordedLayers | null;
   after: RecordedLayers | null;

@@ -25,7 +25,7 @@ import type { LyingPaper } from './recordLayers';
 export interface PicturedPaper extends LyingPaper {
   layers: RecordedLayers;
   pose: FoldVideoPose;
-  /** How its author has its layers; null where they are as they are folded. */
+  /** How the picture has its layers; null where they are as they are folded. */
   own: LayerSpreadOptions | null;
 }
 

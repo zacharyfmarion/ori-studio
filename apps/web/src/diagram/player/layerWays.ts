@@ -84,26 +84,23 @@ export type HeldBy = (keep: SpreadKeep) => number | null;
 
 /**
  * Where the paper's own front has what the app keeps. The app means the front of
- * the model in a picture of it (`isFront`), which need not be the paper's: one
- * folded from a crease pattern has it where it is seen from in front.
+ * the model in a picture of it, which need not be the paper's (`hasAppsFront`):
+ * one folded from a crease pattern has it where it is seen from in front.
  */
-export const keptSide = (
-  resting: Parameters<typeof showsFront>[0],
-  isFront: boolean,
-  keep: SpreadKeep
-): SpreadKeep => {
-  if (showsFront(resting) === isFront) return keep;
+export const keptSide = (hasAppsFront: boolean, keep: SpreadKeep): SpreadKeep => {
+  if (hasAppsFront) return keep;
   return keep === 'top' ? 'bottom' : 'top';
 };
 
 /** What keeps still on a paper: in the way of its author's picture, `held`, what that does. */
 export function heldOn(
-  resting: RestingPaper,
-  { held, isFront }: Pick<RecordedSpread, 'held' | 'isFront'>
+  { paper, layers }: Pick<RestingPaper, 'paper' | 'layers'>,
+  hasAppsFront: boolean,
+  held: RecordedSpread['held']
 ): HeldBy {
   return (keep) => {
-    const theirs = held?.keep === keep ? panelAt(resting.paper, held.at) : null;
-    return theirs ?? resting.layers.holds[keptSide(resting, isFront, keep)];
+    const theirs = held?.keep === keep ? panelAt(paper, held.at) : null;
+    return theirs ?? layers.holds[keptSide(hasAppsFront, keep)];
   };
 }
 

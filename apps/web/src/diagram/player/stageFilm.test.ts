@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { SPREAD_AMOUNT_RANGE } from '../../cp-workspace/folded/layerSpreadSettings';
+import type { SpreadKeep } from '../../cp-workspace/folded/foldedLayerSpread';
+import {
+  DEFAULT_CONNECTED_SPREAD,
+  SPREAD_AMOUNT_RANGE,
+} from '../../cp-workspace/folded/layerSpreadSettings';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
 import { atRest, flapOver, foldedStrip } from '../../fold/video/foldMovingPaper.testSupport';
 import { FRONT, legOf, poseOf, windowOf } from '../../fold/video/foldVideoPaper.fixtures';
+import { wayOf } from './layerWays';
 import { AUTHORS_VIEW, turnedBy } from './playerView';
-import type { RecordedDiagram, RecordedLayers, RecordedStep } from './recordedDiagram';
+import type {
+  RecordedDiagram,
+  RecordedLayers,
+  RecordedSpread,
+  RecordedStep,
+} from './recordedDiagram';
 import {
   drawingOf,
   flapLayers,
@@ -300,6 +310,115 @@ describe('layers that a reader opens', () => {
       apart: expect.closeTo(0.03 / SPREAD_AMOUNT_RANGE.affine.max),
     });
     expect(film.startOf('depth', STRIP.jumps).way.kind).toBe('depth');
+  });
+
+  it('rise twice as far as they are set where Default is drawn in perspective, and straight up', () => {
+    const own = DEFAULT_CONNECTED_SPREAD;
+    const diagram = (lift: number) =>
+      stripWith({
+        [STRIP.stands]: ({ read, spread }) => ({
+          read: { ...read, pose: { ...read.pose!, radius: 1 } },
+          spread: { ...spread, own, lift },
+        }),
+      });
+    const film = new StageFilm(diagram(2));
+    const straightUp = { way: { kind: 'connected', pad: [0, 0] }, apart: expect.closeTo(0.07) };
+    expect(film.layersIn(stageStateOf({ step: STRIP.stands }))).toMatchObject(straightUp);
+    expect(film.startOf('connected', STRIP.stands)).toEqual(straightUp);
+    // A later step goes on from what its author set, and not from what perspective made of it.
+    expect(film.startOf('connected', STRIP.jumps)).toEqual({ ...straightUp, way: wayOf(own) });
+
+    const highest = (lift: number, open?: OpenedSteps) => {
+      const layers = shownBy(diagram(lift))({ step: STRIP.stands, ...(open && { opened: open }) });
+      const places = placesShown(only(layers));
+      return Math.max(...places.filter((_, k) => k % 3 === 2));
+    };
+    expect([1, 2].map((lift) => highest(lift))).toEqual([0.14, 0.28].map((z) => expect.closeTo(z)));
+    // What the reader sets means as much there as what the author did.
+    const further = new Map([
+      [STRIP.stands, { ...film.startOf('connected', STRIP.stands), apart: 0.5 }],
+    ]);
+    expect(highest(2, further)).toBeCloseTo(2);
+  });
+});
+
+describe('the layer that Affine keeps still', () => {
+  const affine = (keep: SpreadKeep) => ({ kind: 'affine', keep, skew: 0, axisDeg: 0 }) as const;
+  /** Before a turn of the model, on the card that says so as it starts and once it is done, and in the step after. */
+  const ABOUT_A_TURN = [
+    { step: STRIP.folds, folded: 1 },
+    { step: STRIP.turns, folded: 0 },
+    { step: STRIP.turns, folded: 1 },
+    { step: STRIP.stands, folded: 0 },
+  ];
+  /** Which of the strip's two panels does not go anywhere as its layers open: its end, 1, is over the rest, 0. */
+  const keptIn = (
+    diagram: RecordedDiagram,
+    keep: SpreadKeep | null,
+    about: readonly Partial<StageState>[] = ABOUT_A_TURN
+  ) =>
+    about
+      .map((state) => {
+        const shown = (apart: number) => {
+          const steps = diagram.steps.map(
+            (_, step) => [step, { way: affine(keep!), apart }] as const
+          );
+          const opened: OpenedSteps = new Map(keep || apart === 0 ? steps : []);
+          return placesShown(only(shownBy(diagram)({ ...state, opened })));
+        };
+        const [flat, open] = [shown(0), shown(0.5)];
+        const stays = (line: number) => Math.abs(open[6 * line]! - flat[6 * line]!) < 1e-6;
+        expect(stays(1)).toBe(true);
+        return [0, 1].filter((panel) => stays(2 * panel));
+      })
+      .flat();
+  const after = (spread: Partial<RecordedSpread>) =>
+    stripWith({ [STRIP.stands]: ({ spread: has }) => ({ spread: { ...has, ...spread } }) });
+
+  it.each([
+    ['layers that lie as they are folded', null],
+    ['layers that go by Depth', { kind: 'depth', amount: 0.05, toward: 'right' }],
+    ['layers that go by Affine', { amount: 0.05, ...affine('bottom') }],
+  ] as const)('is the same one all through a turn, before a step with %s', (_, own) => {
+    expect(keptIn(after({ own }), 'top')).toEqual([1, 1, 1, 1]);
+    expect(keptIn(after({ own }), 'bottom')).toEqual([0, 0, 0, 0]);
+  });
+
+  it('is the same one through two turns in a row', () => {
+    const { steps } = after({ own: null });
+    const again = STRIP.turns + 1;
+    const diagram = recordedOf([
+      ...steps.slice(0, again),
+      steps[STRIP.turns]!,
+      ...steps.slice(again),
+    ]);
+    const about = [0, 1].map((folded) => ({ step: again, folded }));
+    expect(keptIn(diagram, 'top', about)).toEqual([1, 1]);
+    expect(keptIn(diagram, 'bottom', about)).toEqual([0, 0]);
+  });
+
+  it('is the one that the next picture keeps, where the author opened them for that', () => {
+    const own = (keep: SpreadKeep) => ({ amount: 0.05, ...affine(keep) });
+    expect(keptIn(after({ own: own('top') }), null)).toEqual([1, 1, 1, 1]);
+    expect(keptIn(after({ own: own('bottom') }), null)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('is one that is on top now, and not the one that was before the step was folded', () => {
+    // Before it, the sheet has one layer, and its author’s picture keeps the larger part of that.
+    const own = { amount: 0.05, ...affine('top') };
+    const held = { keep: 'top', at: [0.2, 0.5] } as const;
+    const diagram = stripWith({
+      [STRIP.folds]: ({ spread }) => ({ spread: { ...spread, own, held } }),
+      [STRIP.stands]: ({ spread }) => ({ spread: { ...spread, own: null } }),
+    });
+    expect(keptIn(diagram, 'top')).toEqual([1, 1, 1, 1]);
+  });
+
+  it('goes by the front of what is in the picture, which can be the paper’s back', () => {
+    // As one that was folded anew from a crease pattern, and is seen from in front.
+    const anew = after({ own: null, isFront: true });
+    expect(keptIn(anew, 'top')).toEqual([1, 1, 1, 0]);
+    expect(keptIn(anew, 'bottom')).toEqual([0, 0, 0, 1]);
   });
 });
 
