@@ -322,7 +322,7 @@ the file's name and size, and Export.
   graphics card.
 - 268 random runs of 50 or 60 actions each, on more than twenty diagrams, all come to rest
   as they should, and leave no picture in memory once closed.
-- Some 3,700 random actions by mouse and key, in Chrome and WebKit, at seven sizes of window
+- Some 3,700 random actions by mouse and key, in Chrome and WebKit, at six sizes of window
   and on nine diagrams: the place, the buttons, the layers and the address are right after
   each, and a step put back is the picture it was at first. They found two of the faults
   above. What a reader does by touch was gone through once, with a phone's touch events.
