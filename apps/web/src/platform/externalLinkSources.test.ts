@@ -9,8 +9,10 @@
  * a literal off-site href and no target is worse there: it navigates the app's
  * own window away. This scan is the one place that can see all three.
  *
- * Tests are exempt (they assert the attributes), and so are the two helpers that
- * write them. A comment that spells out `_blank` trips it too; say "a new tab".
+ * Tests are exempt (they assert the attributes), and so are the helpers that write
+ * them: the app's two, and the one of the page that a diagram is exported as, which
+ * is read outside the app. A comment that spells out `_blank` trips it too; say "a
+ * new tab".
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
@@ -19,7 +21,11 @@ import { describe, expect, it } from 'vitest';
 // Vitest's root is `apps/web`. See `styles/globalStylesheets.test.ts`.
 const SRC = resolve(process.cwd(), 'src');
 
-const HELPERS = new Set(['platform/externalUrl.ts', 'components/ui/ExternalAnchor.tsx']);
+const HELPERS = new Set([
+  'platform/externalUrl.ts',
+  'components/ui/ExternalAnchor.tsx',
+  'diagram/webPage/page/element.ts',
+]);
 
 function sources(): string[] {
   return readdirSync(SRC, { recursive: true, encoding: 'utf8' })

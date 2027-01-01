@@ -21,10 +21,11 @@ import { DiagramWebPageExportPage } from './DiagramWebPageExportPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { track, toastSuccess, reportError } = vi.hoisted(() => ({
+const { track, toastSuccess, reportError, openUrl } = vi.hoisted(() => ({
   track: vi.fn(),
   toastSuccess: vi.fn(),
   reportError: vi.fn(),
+  openUrl: vi.fn(async () => undefined),
 }));
 vi.mock('../../../monitoring', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../monitoring')>()),
@@ -35,6 +36,7 @@ vi.mock('../../../analytics/runtime', async (importOriginal) => ({
   track,
 }));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
+vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl }));
 // What a step is drawn as is the recorder's (`recordDiagram.test.ts`).
 vi.mock('../../../diagram/webPage/recordDrawing', () => ({ recordDrawing: async () => null }));
 
@@ -354,6 +356,32 @@ describe('the Web page tab', () => {
     escape();
     expect(close).toHaveBeenCalledOnce();
     expect(track).toHaveBeenCalledWith('diagram web page export dismissed', { last_save: 'none' });
+  });
+
+  it('opens the page’s links as the app’s own: on the desktop, in the browser', async () => {
+    await open();
+    const page = frame().contentDocument!;
+    const link = page.createElement('a');
+    link.href = 'https://oristudio.dev/';
+    const words = link.appendChild(page.createElement('b'));
+    page.body.append(link);
+    const isLeftToBrowser = (type: string, button: number) =>
+      words.dispatchEvent(new MouseEvent(type, { button, bubbles: true, cancelable: true }));
+    // jsdom would follow it.
+    page.defaultView!.addEventListener('click', (event) => event.preventDefault());
+
+    expect(isLeftToBrowser('auxclick', 1)).toBe(true);
+    expect(openUrl).not.toHaveBeenCalled();
+
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    expect(isLeftToBrowser('auxclick', 1)).toBe(false);
+    await until(() => openUrl.mock.calls.length === 1);
+    expect(isLeftToBrowser('click', 0)).toBe(false);
+    await until(() => openUrl.mock.calls.length === 2);
+    expect(openUrl.mock.calls).toEqual([['https://oristudio.dev/'], ['https://oristudio.dev/']]);
+    page.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await tick();
+    expect(openUrl).toHaveBeenCalledTimes(2);
   });
 
   it('says that there is nothing to export, of the diagram or of the steps asked for', async () => {

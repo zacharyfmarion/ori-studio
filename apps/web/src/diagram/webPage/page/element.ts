@@ -26,6 +26,13 @@ export function button(
   return element;
 }
 
+/**
+ * A link to another site, in a tab of its own. The app's preview has its presses
+ * too (`useFramedPages.ts`), as the desktop's window opens no tabs.
+ */
+export const outsideLink = (href: string, text: string): HTMLAnchorElement =>
+  make('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** A drawing made of lines, in a square 24 units wide. */

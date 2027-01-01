@@ -67,6 +67,7 @@
 
 /* Where one fold of a step ends and the next begins. */
 .ticks i {
+  --at: 0;
   position: absolute;
   top: 15px;
   left: calc(var(--at) * (100% - var(--thumb)) + var(--thumb) / 2);

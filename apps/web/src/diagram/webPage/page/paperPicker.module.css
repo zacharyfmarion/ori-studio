@@ -5,6 +5,7 @@
 }
 
 .color {
+  --color: #fff;
   height: 40px;
   border: 1px solid #231f2055;
   border-radius: 4px;

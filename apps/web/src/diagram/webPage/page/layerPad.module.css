@@ -3,6 +3,10 @@
   --dot: 24px;
   --reach: calc(var(--half) - var(--dot) / 2);
   --hair: linear-gradient(#231f2026, #231f2026);
+  --x: 0;
+  --y: 0;
+  --long: 0;
+  --turn: 0rad;
   position: relative;
   width: calc(2 * var(--half));
   height: calc(2 * var(--half));

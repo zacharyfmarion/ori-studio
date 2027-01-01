@@ -20,7 +20,7 @@
  * that looks slightly wrong in a way nobody can place.
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Vitest's root is `apps/web`. Resolved from there rather than from
@@ -35,6 +35,13 @@ const REFERENCE = /var\(\s*(--[\w-]+)\s*([,)])/gu;
 
 /** Set on the element by Radix at runtime; a stylesheet never defines these. */
 const RUNTIME_INJECTED = /^--radix-/u;
+
+// Comments are prose, not declarations. One in `theme.css` names `--space-8` while
+// explaining that it does not exist, which the scanner would otherwise report as the
+// very bug the comment is describing.
+const readRules = (path: string) => readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+
+const definedIn = (css: string) => new Set([...css.matchAll(DEFINITION)].map((match) => match[1]!));
 
 /**
  * Undefined tokens this check has found but not fixed, with the number of
@@ -73,21 +80,12 @@ const KNOWN_MISSING: Record<string, number> = {
 
 describe('theme.css custom properties', () => {
   it('defines every property it reads without a fallback', () => {
-    const source = readFileSync(THEME_CSS, 'utf8');
+    const css = readRules(THEME_CSS);
     // Guard against the whole test passing vacuously on a wrong path or an
     // empty read — an assertion over nothing is worse than no assertion.
-    expect(source.length, 'theme.css looks empty; check THEME_CSS').toBeGreaterThan(10_000);
+    expect(css.length, 'theme.css looks empty; check THEME_CSS').toBeGreaterThan(10_000);
 
-    // Comments are prose, not declarations. This one names `--space-8` while
-    // explaining that it does not exist, which the scanner would otherwise
-    // report as the very bug the comment is describing.
-    const css = source.replace(/\/\*[\s\S]*?\*\//gu, '');
-
-    const defined = new Set<string>();
-    for (const match of css.matchAll(DEFINITION)) {
-      if (match[1]) defined.add(match[1]);
-    }
-
+    const defined = definedIn(css);
     const missing = new Map<string, number>();
     for (const match of css.matchAll(REFERENCE)) {
       const name = match[1];
@@ -114,31 +112,32 @@ describe('theme.css custom properties', () => {
  * toolbar's padding, and the radius derived from it. So every `var()` in one has
  * to name a property `theme.css` or the module itself defines: the same silent
  * drop as above, one file away from where the value lives.
+ *
+ * The page that a diagram is exported as is a document by itself, in which there
+ * is no `theme.css`: its tokens are those of its root.
  */
-describe('CSS module custom properties', () => {
-  it('reads only properties theme.css or the module defines', () => {
-    const defined = new Set<string>();
-    const theme = readFileSync(THEME_CSS, 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
-    for (const match of theme.matchAll(DEFINITION)) {
-      if (match[1]) defined.add(match[1]);
-    }
+const PAGE = 'diagram/webPage/page/';
+const PAGE_ROOT = `${PAGE}diagramPage.module.css`;
 
-    const modules = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((path) =>
-      path.endsWith('.module.css')
-    );
-    expect(modules.length, 'found no CSS module under src/; check SRC').toBeGreaterThan(0);
+describe('CSS module custom properties', () => {
+  it('reads only tokens, and properties the module defines', () => {
+    const theme = definedIn(readRules(THEME_CSS));
+    const page = definedIn(readRules(resolve(SRC, PAGE_ROOT)));
+
+    const modules = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .map((path) => path.split(sep).join('/'))
+      .filter((path) => path.endsWith('.module.css'));
+    expect(modules, 'found no CSS module of the page; check SRC').toContain(PAGE_ROOT);
 
     const missing: string[] = [];
     for (const path of modules) {
-      const css = readFileSync(resolve(SRC, path), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
-      const local = new Set<string>();
-      for (const match of css.matchAll(DEFINITION)) {
-        if (match[1]) local.add(match[1]);
-      }
+      const css = readRules(resolve(SRC, path));
+      const tokens = path.startsWith(PAGE) ? page : theme;
+      const local = definedIn(css);
       for (const match of css.matchAll(REFERENCE)) {
         const name = match[1];
         if (!name || match[2] === ',' || RUNTIME_INJECTED.test(name)) continue;
-        if (defined.has(name) || local.has(name)) continue;
+        if (tokens.has(name) || local.has(name)) continue;
         missing.push(`${path}: ${name}`);
       }
     }
@@ -147,7 +146,8 @@ describe('CSS module custom properties', () => {
       missing,
       'a CSS module reads a property neither theme.css nor the module defines, so the ' +
         'browser drops the declaration — declare it in theme.css (in both themes) if other ' +
-        'components or a theme must agree on it, or in the module if it is the component’s own'
+        'components or a theme must agree on it, or in the module if it is the component’s own ' +
+        `(for a module in ${PAGE}, ${PAGE_ROOT} is its theme.css)`
     ).toEqual([]);
   });
 });

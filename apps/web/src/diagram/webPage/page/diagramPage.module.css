@@ -1,7 +1,6 @@
 /*
  * The page's own tokens, and where its parts go. It is a document by itself,
- * outside of the app and its themes. Its colors follow the model's paper
- * (`pageColors.ts`).
+ * outside of the app and its themes: its parts read these and none of the app's.
  *
  * The widths and heights that it changes at are the same in every part's styles:
  *   1000px  too narrow for the view's options beside it: they are a drawer
@@ -24,6 +23,11 @@ html[data-diagram-page] body {
   --track: #f1ecee;
   --radius: 8px;
   --gutter: clamp(14px, 2.4vw, 32px);
+  /* These are set to follow the model's paper (`pageColors.ts`). */
+  --paper: #fff;
+  --other: #fff;
+  --field: #fff;
+  --deep: #231f20;
   position: relative;
   display: grid;
   grid-template:

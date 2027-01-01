@@ -1,5 +1,5 @@
 import styles from './cover.module.css';
-import { make } from './element';
+import { make, outsideLink } from './element';
 import type { PageCover } from './pageData';
 import { taggedParts } from './pageWords';
 
@@ -11,7 +11,7 @@ export function cover(
   { madeWith }: { madeWith: string }
 ): HTMLElement {
   const made = taggedParts(madeWith).map(({ tag, text }) =>
-    tag ? make('a', { href: MADE_WITH, target: '_blank', rel: 'noopener' }, text) : text
+    tag ? outsideLink(MADE_WITH, text) : text
   );
   return make(
     'section',

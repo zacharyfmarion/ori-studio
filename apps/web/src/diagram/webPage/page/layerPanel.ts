@@ -1,7 +1,7 @@
 import type { SpreadKeep, SpreadKind } from '../../../cp-workspace/folded/foldedLayerSpread';
 import type { DiagramPlayer } from '../../player/diagramPlayer';
 import { choice } from './choice';
-import { button, make, mark } from './element';
+import { button, make, mark, outsideLink } from './element';
 import { layerPad } from './layerPad';
 import styles from './layerPanel.module.css';
 import type { PageWords } from './pageWords';
@@ -34,7 +34,7 @@ export function layerPanel(player: DiagramPlayer, words: PageWords) {
     { class: styles.held },
     make('span', {}, words.keepStill),
     make('div', { class: styles.keeps }, keeps.element),
-    make('a', { href: AFFINE, target: '_blank', rel: 'noopener' }, words.affineCredit)
+    outsideLink(AFFINE, words.affineCredit)
   );
   const body = make(
     'div',

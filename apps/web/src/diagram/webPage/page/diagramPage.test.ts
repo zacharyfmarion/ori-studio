@@ -123,6 +123,17 @@ describe('going through a page', () => {
     expect(turn({ deltaY: 120, ctrlKey: true })).toEqual([70, false]);
   });
 
+  it('leads out of it in a tab of its own, which is not told of the page', async () => {
+    await openPage(pageDataOf(), browser);
+    const links = allByRole(document.body, 'link') as HTMLAnchorElement[];
+    expect(links.map(({ href }) => new URL(href).hostname)).toEqual(
+      expect.arrayContaining(['oristudio.dev', 'kei-morisue.github.io'])
+    );
+    for (const { target, rel } of links) {
+      expect([target, rel]).toEqual(['_blank', 'noopener noreferrer']);
+    }
+  });
+
   it('has no numbers where its author hides them', async () => {
     const diagram = recordedStrip();
     await openPage(

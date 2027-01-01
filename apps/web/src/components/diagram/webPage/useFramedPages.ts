@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { COVER } from '../../../diagram/webPage/page/pageData';
 import { previewShown, type PagePreview } from '../../../diagram/webPage/page/pagePreview';
 import type { MadeWebPage } from '../../../diagram/webPage/useWebPage';
+import { interceptExternalLinkClick } from '../../../platform/externalUrl';
 
 /** A page in a frame of its own, which stays the same element for as long as it is there. */
 export interface FramedPage {
@@ -35,6 +36,7 @@ export function useFramedPages(page: MadeWebPage | null): {
   const onLoad = useCallback((framed: FramedPage, frame: HTMLIFrameElement) => {
     shown.current = { page: framed.page, frame };
     passEscape(frame);
+    passLinks(frame);
     setFrames([{ ...framed, isThere: true }]);
   }, []);
   return { frames, onLoad };
@@ -60,4 +62,12 @@ function passEscape(frame: HTMLIFrameElement): void {
     if (key !== 'Escape' || defaultPrevented) return;
     frame.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
   });
+}
+
+/** Its links open as the app's own do: on the desktop, whose window has no tabs, in the browser. */
+function passLinks(frame: HTMLIFrameElement): void {
+  const pass = (event: MouseEvent) =>
+    interceptExternalLinkClick(event, (event.target as Element).closest('a')?.href);
+  frame.contentDocument?.addEventListener('click', pass);
+  frame.contentDocument?.addEventListener('auxclick', pass);
 }
