@@ -539,7 +539,7 @@ describe('reading a diagram for a video', () => {
       ['valley'],
       ['valley'],
       ['mountain', 'diagram-mountain'],
-      ['mountain', 'diagram-mountain'],
+      ['mountain'],
     ]);
   });
 
@@ -629,13 +629,14 @@ describe('pictures of crease patterns', () => {
     expect(reading.played()).toEqual([['a', 'one'], ['b'], ['two'], ['still'], ['still']]);
     expect(reading.asked).toContain('recognise one from a');
     expect(reading.asked).toContain('motion from one to b');
-    // Only of the folds that the sequence tells are its creases shown.
+    // Of a step linked to Fold only the folds that the sequence tells are its own; a picture's are
+    // whatever takes the paper on.
     expect(reading.pens()).toEqual([
       ['diagram-valley'],
-      ['mountain', 'diagram-mountain'],
+      ['valley', 'diagram-valley'],
       ['valley'],
-      ['valley'],
-      ['mountain', 'diagram-mountain'],
+      ['mountain'],
+      ['aux', 'aux'],
     ]);
   });
 

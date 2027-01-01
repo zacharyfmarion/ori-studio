@@ -1,185 +1,287 @@
 import { describe, expect, it } from 'vitest';
-import type { SheetStroke, SheetStrokeRole } from '../../cp-workspace/sheets/sheetThumbnail';
-import type { PaperScene, ScenePoint } from '../../lib/paper/paperScene';
-import type { DiagramStep } from '../document/diagramDocument';
-import { cpSource, cpStep } from '../document/diagramSteps.fixtures';
+import type { ScenePoint } from '../../lib/paper/paperScene';
+import {
+  createTurn,
+  type DiagramCpRender,
+  type DiagramCpSource,
+  type DiagramEntry,
+  type DiagramStep,
+} from '../document/diagramDocument';
+import { foldStepStep } from '../document/diagramSteps.fixtures';
+import {
+  BOOK,
+  diagramOf,
+  foldedStep,
+  patternOf,
+  patternStep,
+  withLines,
+  type Drawn,
+} from '../foldLines/foldLines.fixtures';
 import { diagramVideoPatterns } from './diagramVideoPattern';
 
-type Pair = [number, number];
+const ACROSS: Drawn = ['valley', [-0.5, 0.1], [0.5, 0.1]];
+const DOWN: Drawn = ['mountain', [0.2, -0.5], [0.2, 0.5]];
+const LOW: Drawn = ['valley', [-0.5, 0.3], [0.5, 0.3]];
+const flat = ([, from, to]: Drawn): Drawn => ['aux', from, to];
+const other = ([letter, from, to]: Drawn): Drawn => [
+  letter === 'mountain' ? 'valley' : 'mountain',
+  from,
+  to,
+];
+/** A quarter turned about the sheet's middle. */
+const turned = ([letter, [x1, y1], [x2, y2]]: Drawn): Drawn => [letter, [-y1, x1], [-y2, x2]];
 
-const stroke = (role: SheetStrokeRole, [x1, y1]: Pair, [x2, y2]: Pair): SheetStroke => ({
-  x1,
-  y1,
-  x2,
-  y2,
-  role,
-});
-/** The edge through `corners`, back to the first, its pieces in no order and running either way. */
-const edge = (...corners: Pair[]): SheetStroke[] =>
-  corners
-    .map((from, k) => ({ from, to: corners[(k + 1) % corners.length]! }))
-    .sort((a, b) => a.from[0] * 7 + a.from[1] - (b.from[0] * 7 + b.from[1]))
-    .map(({ from, to }, k) => (k % 2 ? stroke('edge', to, from) : stroke('edge', from, to)));
-const SQUARE = edge([0, 0], [100, 0], [100, 100], [0, 100]);
+const DESIGN: Drawn[] = [
+  ACROSS,
+  DOWN,
+  ['valley', [-0.5, -0.15], [0.5, -0.15]],
+  ['mountain', [-0.35, -0.5], [-0.35, 0.5]],
+];
 
-/** A step linked to a pattern of these lines, in a box of 100. */
-const stepOf = (strokes: SheetStroke[]): DiagramStep => ({
-  ...cpStep('step'),
-  source: { ...cpSource(), thumbnail: { viewBox: '0 0 100 100', strokes } },
-});
-/** What a video draws of steps linked to each of these patterns in turn. */
-const patternsOf = (...links: SheetStroke[][]) => links.map(stepOf).map(diagramVideoPatterns());
-const patternOf = (...strokes: SheetStroke[]) => patternsOf(strokes)[0]!;
+const PATTERNS = {
+  blank: [],
+  across: [ACROSS],
+  both: [ACROSS, DOWN],
+  /** `both`, listed the other way round and in pieces. */
+  bothInPieces: [
+    ['mountain', [0.2, 0.5], [0.2, -0.1]],
+    ['mountain', [0.2, -0.5], [0.2, -0.1]],
+    ACROSS,
+  ],
+  reversed: [other(ACROSS), DOWN],
+  all: [ACROSS, DOWN, LOW],
+  design: DESIGN,
+  designOn: [...DESIGN, LOW],
+  designTurned: DESIGN.map(turned),
+  designOnTurned: [...DESIGN, LOW].map(turned),
+  acrossCreased: [flat(ACROSS)],
+  bothCreased: [flat(ACROSS), flat(DOWN)],
+  acrossThenDownCreased: [ACROSS, flat(DOWN)],
+  speck: [ACROSS, DOWN, ['valley', [-0.3, -0.3], [-0.297, -0.3]]],
+  /** Another design. */
+  rows: [-0.4, -0.2, 0, 0.2, 0.4].map((y): Drawn => ['valley', [-0.5, y], [0.5, y]]),
+} as const satisfies Record<string, readonly Drawn[]>;
+type Pattern = keyof typeof PATTERNS;
 
-/** A place on the sheet as the links here say it. */
-const inBox = ([x, y]: ScenePoint) => [x, y].map((at) => Math.round((at + 0.5) * 1000) / 10);
-/** The paper a pattern lies on. */
-const paperOf = (scene: PaperScene | null) =>
-  scene?.items
-    .flatMap((item) => (item.kind === 'face' ? item.rings : []))
-    .map((ring) => ring.map(inBox));
-/** The step's own creases: which way each goes, and where. */
-const ownOf = (scene: PaperScene | null) =>
-  scene?.items.flatMap((item) =>
-    item.kind === 'line' && item.role.startsWith('diagram-')
-      ? [[item.role.replace('diagram-', ''), ...inBox(item.a), ...inBox(item.b)].join(' ')]
-      : []
-  );
+/** A picture of a pattern folded, of the pattern itself, and of it on its way. */
+const folded = (pattern: Pattern) => foldedStep(pattern, pattern, BOOK);
+const shown = (pattern: Pattern) => patternStep(`shown ${pattern}`, pattern);
+function halfway(pattern: Pattern, foldPercent = 60): DiagramStep {
+  const { source, ...step } = folded(pattern);
+  const render = { mode: 'simulated', foldPercent } as DiagramCpRender;
+  return { ...step, source: { ...(source as DiagramCpSource), render } };
+}
+const turn = () => createTurn({ kind: 'turn-over', axis: 'vertical' });
+/** A picture linked to Fold, its link keeping what the step folds to. */
+function inFold(pattern: Pattern, moment: 'before' | 'after' = 'before'): DiagramStep {
+  const at = (value: number) => 100 * (value + 0.5);
+  const box: Drawn[] = [
+    ['aux', [-0.5, -0.5], [0.5, -0.5]],
+    ['aux', [0.5, -0.5], [0.5, 0.5]],
+    ['aux', [0.5, 0.5], [-0.5, 0.5]],
+    ['aux', [-0.5, 0.5], [-0.5, -0.5]],
+  ];
+  const strokes = [...box, ...PATTERNS[pattern]].map(([role, a, b], k) => ({
+    x1: at(a[0]),
+    y1: at(a[1]),
+    x2: at(b[0]),
+    y2: at(b[1]),
+    role: k < 4 ? ('edge' as const) : role,
+  }));
+  return foldStepStep(`fold ${pattern}`, {
+    moment,
+    thumbnail: { viewBox: '0 0 100 100', strokes },
+  });
+}
 
-const ACROSS = stroke('valley', [0, 50], [100, 50]);
-const DOWN = stroke('mountain', [50, 0], [50, 100]);
-const flat = (crease: SheetStroke): SheetStroke => ({ ...crease, role: 'aux' });
+const NAMED: Record<string, Drawn> = { across: ACROSS, down: DOWN, low: LOW };
+/** Which crease a line is, whichever way it runs, and `turned` of a turned copy's; its ends where it is none. */
+function nameOf(a: ScenePoint, b: ScenePoint): string {
+  const near = ([x, y]: ScenePoint, [u, v]: readonly number[]) => Math.hypot(x - u!, y - v!) < 1e-6;
+  for (const [name, drawn] of Object.entries(NAMED))
+    for (const [as, [, from, to]] of [
+      [name, drawn],
+      [`${name} turned`, turned(drawn)],
+    ] as const)
+      if ((near(a, from) && near(b, to)) || (near(a, to) && near(b, from))) return as;
+  return [...a, ...b].map((value) => value.toFixed(2)).join(' ');
+}
 
-describe('diagramVideoPatterns', () => {
-  it('lays the lines on the front of the paper, the creases that lie flat too, and the step’s own over them', () => {
-    const scene = patternOf(
-      stroke('aux', [0, 50], [60, 50]),
-      stroke('unassigned', [60, 50], [60, 100]),
-      stroke('mountain', [0, 0], [60, 50]),
-      stroke('valley', [60, 50], [100, 100]),
-      ...edge([0, 0], [100, 0], [100, 100], [60, 100], [0, 100], [0, 50])
-    )!;
+/** Next to each of `entries`: the folds and creases of the pattern, and those that are the step's own. */
+function patternsOf(entries: readonly DiagramEntry[]) {
+  const { steps, assets } = diagramOf(entries, PATTERNS);
+  const next = diagramVideoPatterns(steps, assets);
+  return steps.map((entry) => {
+    const scene = next(entry);
+    const linesIn = (pens: readonly string[]) =>
+      scene!.items.flatMap((item) =>
+        item.kind === 'line' && pens.includes(item.role)
+          ? [`${item.role.replace('diagram-', '')} ${nameOf(item.a, item.b)}`]
+          : []
+      );
+    return (
+      scene && {
+        pattern: linesIn(['mountain', 'valley', 'aux']).sort(),
+        own: linesIn(['diagram-mountain', 'diagram-valley']),
+      }
+    );
+  });
+}
+const ownIn = (...entries: DiagramEntry[]) => patternsOf(entries).map((next) => next?.own ?? null);
+
+describe('the crease patterns next to steps drawn from crease patterns', () => {
+  it('are what each folds to, with the folds it makes as its own, and at rest next to the last', () => {
+    expect(patternsOf([folded('blank'), folded('across'), folded('both')])).toEqual([
+      { pattern: ['valley across'], own: ['valley across'] },
+      { pattern: ['mountain down', 'valley across'], own: ['mountain down'] },
+      { pattern: ['mountain down', 'valley across'], own: [] },
+    ]);
+  });
+
+  it('have a fold that is turned the other way as the step’s own, but not a speck', () => {
+    expect(ownIn(folded('both'), folded('reversed'))).toEqual([['mountain across'], []]);
+    expect(ownIn(folded('across'), folded('speck'))).toEqual([['mountain down'], []]);
+  });
+
+  it('are at rest next to a turn of the model, and as the step before it came to', () => {
+    const [step, over, next] = patternsOf([folded('across'), turn(), folded('both')]);
+    expect(step!.own).toEqual(['mountain down']);
+    expect(over).toEqual({ pattern: step!.pattern, own: [] });
+    expect(next!.own).toEqual([]);
+    expect(ownIn(turn(), folded('across'), folded('both'))[0]).toBeNull();
+  });
+
+  it('have the creases a step makes as its own where it folds nothing', () => {
+    expect(patternsOf([folded('across'), folded('acrossThenDownCreased')])[0]).toEqual({
+      pattern: ['aux down', 'valley across'],
+      own: ['valley down'],
+    });
+    // One opened again is not made.
+    expect(ownIn(folded('across'), folded('acrossCreased'), folded('both'))).toEqual([
+      [],
+      ['valley across', 'mountain down'],
+      [],
+    ]);
+  });
+
+  it('leave a crease to the step whose author’s line tells to make it, though its picture has it already', () => {
+    const makes = (pattern: Pattern, ...creases: Drawn[]) => withLines(shown(pattern), ...creases);
     expect(
-      scene.items.map((item) =>
-        item.kind === 'line' ? item.role : item.kind === 'face' && item.side
+      ownIn(
+        makes('acrossCreased', ACROSS),
+        makes('bothCreased', ['valley', DOWN[1], DOWN[2]]),
+        folded('bothCreased')
       )
-    ).toEqual([
-      'front',
-      ...['aux', 'aux', 'mountain', 'valley', 'diagram-mountain', 'diagram-valley'],
-      ...Array<string>(6).fill('edge'),
+    ).toEqual([['valley across'], ['valley down'], []]);
+  });
+
+  it('give the folds drawn on a crease pattern to the step that shows it, and not to the one before', () => {
+    expect(patternsOf([folded('across'), shown('all'), folded('all')])).toEqual([
+      { pattern: ['valley across'], own: [] },
+      {
+        pattern: ['mountain down', 'valley across', 'valley low'],
+        own: ['mountain down', 'valley low'],
+      },
+      { pattern: ['mountain down', 'valley across', 'valley low'], own: [] },
     ]);
-    expect(paperOf(scene)).toEqual([
-      [
-        [0, 0],
-        [100, 0],
-        [100, 100],
-        [60, 100],
-        [0, 100],
-        [0, 50],
-      ],
-    ]);
-    expect(scene).toMatchObject({
-      bounds: { minX: -0.5, minY: -0.5, maxX: 0.5, maxY: 0.5 },
-      sheet: 1,
+    // What else the next picture has folded, it folds as well.
+    expect(ownIn(shown('across'), folded('both'))[0]).toEqual(['valley across', 'mountain down']);
+    // Only the creases it has are made before it.
+    expect(patternsOf([folded('across'), shown('acrossThenDownCreased')])[0]).toEqual({
+      pattern: ['aux down', 'valley across'],
+      own: ['valley down'],
     });
   });
 
-  it('takes for a step’s own what the last pattern had not, or had folded the other way', () => {
-    const turned = stroke('mountain', [0, 50], [30, 50]);
-    const rest = stroke('valley', [30, 50], [100, 50]);
-    const patterns = patternsOf(
-      [...SQUARE, ACROSS],
-      [...SQUARE, ACROSS, DOWN],
-      [...SQUARE, turned, rest, DOWN]
-    );
-    expect(patterns.map(ownOf)).toEqual([
-      ['valley 0 50 100 50'],
-      ['mountain 50 0 50 100'],
-      ['mountain 0 50 30 50'],
+  it('fold nothing again where a sheet is laid open between two pictures of it folded', () => {
+    const shows = (before: Pattern, after: Pattern) =>
+      ownIn(folded('rows'), folded(before), shown('bothCreased'), folded(after), folded('all'))[2];
+    expect(shows('both', 'both')).toEqual([]);
+    expect(shows('both', 'all')).toEqual(['valley low']);
+    // It was not folded so: then all of it is now.
+    expect(shows('blank', 'both')).toEqual(['valley across', 'mountain down']);
+  });
+
+  it('go on as they were next to a model posed halfway', () => {
+    const patterns = patternsOf([
+      folded('across'),
+      halfway('both'),
+      halfway('bothInPieces'),
+      folded('both'),
     ]);
-  });
-
-  it('draws a pattern as it was first while the steps go on showing it, however a link lists its lines', () => {
-    const [half, other] = [
-      stroke('mountain', [50, 100], [50, 40]),
-      stroke('mountain', [50, 0], [50, 40]),
-    ];
-    const patterns = patternsOf(
-      [...SQUARE, ACROSS],
-      [...SQUARE, ACROSS, DOWN],
-      [...SQUARE, ACROSS, DOWN],
-      [half, ACROSS, other, ...SQUARE].reverse()
-    );
-    expect(patterns.slice(1).map(ownOf)).toEqual(Array(3).fill(['mountain 50 0 50 100']));
-  });
-
-  it('takes a crease folded and unfolded for a valley, of a step that folds nothing', () => {
-    const patterns = patternsOf(
-      [...SQUARE, flat(DOWN)],
-      [...SQUARE, flat(DOWN), ACROSS],
-      // It opens that one: nothing it made.
-      [...SQUARE, flat(DOWN), flat(ACROSS)],
-      [...SQUARE, DOWN, flat(ACROSS), stroke('aux', [0, 25], [100, 25])]
-    );
-    expect(patterns.map(ownOf)).toEqual([
-      ['valley 50 0 50 100'],
-      ['valley 0 50 100 50'],
+    expect(patterns.map((next) => next!.own)).toEqual([
+      ['mountain down'],
+      ['mountain down'],
+      ['mountain down'],
       [],
-      ['mountain 50 0 50 100'],
+    ]);
+    // One posed as far as it goes has nothing left to fold, nor is one of another design the last step's.
+    expect(ownIn(folded('across'), halfway('both', 100), folded('both'))[1]).toEqual([]);
+    expect(ownIn(folded('blank'), folded('rows'), halfway('both'), folded('both'))[2]).toEqual([]);
+  });
+
+  it('are laid as the step has its own where its author went on with a turned copy', () => {
+    const [step, next] = patternsOf([folded('design'), folded('designOnTurned')]);
+    expect(step!.own).toEqual(['valley low']);
+    expect(step!.pattern).toContain('mountain down');
+    expect(next!.pattern).toContain('mountain down turned');
+    expect(ownIn(folded('designTurned'), folded('designOn'))[0]).toEqual(['valley low turned']);
+    expect(ownIn(folded('designTurned'), shown('designOn'))[1]).toEqual(['valley low']);
+  });
+
+  it('are at rest where the next picture is of another design, or has no pattern', () => {
+    const upload = (): DiagramStep => ({ ...folded('blank'), source: null });
+    const steps = [folded('rows'), folded('both'), upload(), folded('across'), folded('both')];
+    expect(ownIn(...steps)).toEqual([[], [], null, ['mountain down'], []]);
+  });
+
+  it('are all the steps’ own where they show one pattern all through, turns and all', () => {
+    const all = ['valley across', 'mountain down'];
+    expect(ownIn(folded('both'), turn(), halfway('both'), folded('both'))).toEqual([
+      all,
+      all,
+      all,
+      all,
+    ]);
+    expect(ownIn(folded('bothCreased'))).toEqual([['valley across', 'valley down']]);
+  });
+});
+
+describe('the crease patterns of steps linked to Fold, which keep what they fold to', () => {
+  it('have as the step’s own what the last pattern had not', () => {
+    expect(patternsOf([inFold('across'), turn(), inFold('both')])).toEqual([
+      { pattern: ['valley across'], own: ['valley across'] },
+      { pattern: ['valley across'], own: [] },
+      { pattern: ['mountain down', 'valley across'], own: ['mountain down'] },
     ]);
   });
 
-  it('starts over with a sheet of another shape, or another design', () => {
-    const strip = edge([0, 0], [100, 0], [100, 50], [0, 50]);
-    const design = [10, 20, 30, 40].map((x) => stroke('valley', [x, 0], [x, 100]));
-    const patterns = patternsOf(
-      [...SQUARE, ACROSS, ...design],
-      [...SQUARE, ACROSS, DOWN],
-      [...strip, stroke('mountain', [50, 0], [50, 50])]
-    );
-    expect(patterns.slice(1).map(ownOf)).toEqual([
-      ['valley 0 50 100 50', 'mountain 50 0 50 100'],
-      ['mountain 50 25 50 75'],
+  it('are drawn as they were first for as long as the steps go on showing one', () => {
+    expect(ownIn(inFold('across'), inFold('both'), inFold('bothInPieces', 'after'))).toEqual([
+      ['valley across'],
+      ['mountain down'],
+      ['mountain down'],
     ]);
   });
 
-  it('leaves out what is no longer than two drawings of one pattern may differ', () => {
-    const speck = stroke('mountain', [20, 20], [20.3, 20]);
-    const patterns = patternsOf([...SQUARE, ACROSS], [...SQUARE, ACROSS, speck, DOWN]);
-    expect(ownOf(patterns[1]!)).toEqual(['mountain 50 0 50 100']);
+  it('go on from a crease pattern, which takes none of their folds for its own', () => {
+    expect(ownIn(folded('across'), inFold('both'), folded('all'))).toEqual([
+      [],
+      ['mountain down'],
+      [],
+    ]);
+    // One that shows them made is as good as any other picture.
+    expect(ownIn(folded('across'), inFold('both', 'after'))[0]).toEqual(['mountain down']);
   });
 
-  it('follows a sheet of any shape round its outside, past cuts and holes', () => {
-    const sheet: Pair[] = [
-      [40, 0],
-      [100, 0],
-      [100, 100],
-      [0, 100],
-      [0, 60],
-      [40, 60],
-    ];
-    const scene = patternOf(
-      ...edge(...sheet),
-      // A cut from a corner inwards, and one from another, with a fork.
-      stroke('edge', [40, 0], [60, 30]),
-      stroke('edge', [100, 100], [80, 80]),
-      stroke('edge', [80, 80], [70, 80]),
-      stroke('edge', [80, 80], [80, 70]),
-      // A hole.
-      ...edge([50, 65], [60, 65], [60, 75], [50, 75])
-    );
-    expect(paperOf(scene)).toEqual([sheet]);
-  });
-
-  it('is lines alone where the edges enclose nothing, and nothing without an edge: the next step goes by the one before', () => {
-    expect(paperOf(patternOf(stroke('edge', [0, 0], [100, 0])))).toEqual([]);
-    const [first, without, next] = patternsOf(
-      [...SQUARE, ACROSS],
-      [DOWN],
-      [...SQUARE, ACROSS, DOWN]
-    );
-    expect(first).not.toBeNull();
-    expect(without).toBeNull();
-    expect(ownOf(next!)).toEqual(['mountain 50 0 50 100']);
+  it('are at rest until their paper is known, which then says what was folded', () => {
+    const { steps, assets } = diagramOf([folded('across'), inFold('all')], PATTERNS);
+    const next = diagramVideoPatterns(steps, assets);
+    const own = (to?: Pattern) =>
+      next(steps[0]!, to && patternOf(PATTERNS[to]))!.items.flatMap((item) =>
+        item.kind === 'line' && item.role.startsWith('diagram-') ? [nameOf(item.a, item.b)] : []
+      );
+    expect(own()).toEqual([]);
+    expect(own('both')).toEqual(['down']);
   });
 });

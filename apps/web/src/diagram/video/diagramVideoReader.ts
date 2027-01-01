@@ -18,6 +18,7 @@ import {
 import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import type { FoldMotionLeg } from '../../fold/engine/foldEngineMotionWire';
 import type { FoldSession, FoldSessionRuntime } from '../../fold/session/foldSession';
+import { foldStatePatternThumbnail } from '../../fold/sequence/foldStateFrame';
 import { foldStepSentence } from '../../fold/stepSentence';
 import type {
   FoldVideoDrawing,
@@ -46,6 +47,7 @@ import {
   type DiagramStep,
   type DiagramTurn,
 } from '../document/diagramDocument';
+import { drawnPattern, type StepPattern } from '../foldLines/stepPattern';
 import { linksToEdit, stepPapers, type StepPapers } from '../recognise/stepPapers';
 import { createStepRecogniser, type StepRecogniser } from '../recognise/stepRecogniser';
 import { turnedView } from '../recognise/turnedView';
@@ -157,14 +159,17 @@ export function diagramVideoReaders({
 
       const taken: GivenStep[] = [];
       given.set(studio, taken);
-      const patternOf = diagramVideoPatterns();
+      const patternOf = diagramVideoPatterns(
+        steps.map(({ entry }) => entry),
+        assets
+      );
       // The engine works on each step while the studio takes what came before it.
       await oneAhead(steps, wait, {
         make: async ({ entry, paper }, k, before: ReadStep | null) =>
           isTurn(entry)
-            ? readTurn(entry, before, steps[k + 1])
+            ? readTurn(entry, before, { next: steps[k + 1], pattern: patternOf(entry) })
             : readStep(entry, paper, {
-                pattern: patternOf(entry) ?? undefined,
+                patternOf: (to) => patternOf(entry, to),
                 lying: before?.left ?? null,
                 turns: turnsAfter(steps, k),
                 engine,
@@ -203,13 +208,13 @@ export function diagramVideoReaders({
     step: DiagramStep,
     paper: DiagramVideoPaper | null,
     {
-      pattern,
+      patternOf,
       lying,
       turns,
       engine,
     }: {
-      /** The one its link keeps, for a step that Fold does not have the paper of. */
-      pattern: PaperScene | undefined;
+      /** The one that goes by its links, for a step that Fold does not have the paper of; `to` is what Fold has it come to. */
+      patternOf: (to?: StepPattern | null) => PaperScene | undefined;
       lying: LyingPaper | null;
       /** How the model is turned before the next step. */
       turns: readonly TurnKind[];
@@ -222,7 +227,7 @@ export function diagramVideoReaders({
     const start = paper && (await startOf(paper, lying, turns, engine));
     if (!paper || !start) {
       const pose = diagramVideoPose(step, assets, null) ?? diagramVideoTurnPose();
-      return alone({ words, pose, light, pattern });
+      return alone({ words, pose, light, pattern: patternOf() });
     }
     const { state, opening } = start;
     const pose = diagramVideoPose(step, assets, state) ?? {
@@ -241,7 +246,7 @@ export function diagramVideoReaders({
         pose,
         light,
         pattern: isDrawnState(state)
-          ? pattern
+          ? patternOf(isDrawnState(moved.left) ? null : patternIn(moved.left))
           : foldVideoPatternOf(state, moved.state, moved.collapsed),
       },
       found: { folds, cut: legs.find(({ cut }) => cut)?.cut ?? null },
@@ -252,11 +257,10 @@ export function diagramVideoReaders({
   const readTurn = (
     turn: DiagramTurn,
     before: ReadStep | null,
-    next: DiagramVideoStep | undefined
+    { next, pattern }: { next: DiagramVideoStep | undefined; pattern: PaperScene | undefined }
   ): ReadStep => {
     const card = cardOf(turn)!;
     const words = foldStepSentence(t, { op: 'turn', turn: card });
-    const pattern = before?.read.pattern;
     const lying = before?.left;
     if (!lying) return alone({ words, pose: diagramVideoTurnPose(), pattern });
     const { state, light } = lying;
@@ -328,6 +332,12 @@ async function startOf(
   if (lying?.state.at === paper.from) return { state: lying.state, opening: undefined };
   const isUsed = turns.length > 0 || engine.goesOn(paper);
   return isUsed ? engine.still(paper.from) : null;
+}
+
+/** The crease pattern of a state of Fold's, as a link would keep it. */
+function patternIn({ scene }: DiagramVideoState): StepPattern | null {
+  const thumbnail = foldStatePatternThumbnail(scene);
+  return thumbnail && drawnPattern(thumbnail);
 }
 
 /** What a step plays that the engine has no answer for. */
