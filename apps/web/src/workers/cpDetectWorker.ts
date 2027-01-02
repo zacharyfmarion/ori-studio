@@ -43,6 +43,7 @@ import {
   cpDetectCandidateSourceFromFold,
   cpDetectSolveInput,
   cpDetectSolveState,
+  cpDetectBoxPleatGrid,
   cpDetectTopologyDiagnostics,
 } from '../engine/cpDetectTypes';
 import type { CpExactSolveFoldResult, CpExactSolvedGraph } from '../engine/cpExactSolveTypes';
@@ -500,6 +501,7 @@ const api = {
         solve,
         solveInput: cpDetectSolveInput(decoded.report),
         topologyDiagnostics: cpDetectTopologyDiagnostics(decoded.report),
+        boxPleatGrid: cpDetectBoxPleatGrid(decoded.report),
       };
     });
   },
