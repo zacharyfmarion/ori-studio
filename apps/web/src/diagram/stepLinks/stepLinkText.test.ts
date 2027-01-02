@@ -41,6 +41,42 @@ const adding = (beforeId: string) => {
   return next;
 };
 
+describe('the digits of a number in a text', () => {
+  const one = (text: string, number: string, from: string, to = from): LinkedText => {
+    const start = text.indexOf(number);
+    const between = /\p{Nd}+(.*?)\p{Nd}+$/u.exec(number)?.[1] ?? '';
+    return { text, links: [{ start, end: start + number.length, steps: { from, to }, between }] };
+  };
+
+  it('stay the ones it was typed in', () => {
+    const now = adding('s3');
+    for (const [was, next] of [
+      ['كرر الخطوات ٦-٩ في الخلف', 'كرر الخطوات ٧-١٠ في الخلف'],
+      ['كرر الخطوات ۶-۹ في الخلف', 'كرر الخطوات ۷-۱۰ في الخلف'],
+      ['كرر الخطوات 6-9 في الخلف', 'كرر الخطوات 7-10 في الخلف'],
+    ] as const) {
+      const number = /\p{Nd}-\p{Nd}/u.exec(was)![0];
+      expect(reordered(one(was, number, 's6', 's9'), TWELVE, now).text).toBe(next);
+    }
+    const range = one('من الخطوة (٦) إلى الخطوة (٩)', '٦) إلى الخطوة (٩', 's6', 's9');
+    expect(reordered(range, TWELVE, now).text).toBe('من الخطوة (٧) إلى الخطوة (١٠)');
+    expect(reordered(range, TWELVE, without('s6', 's7', 's8')).text).toBe('من الخطوة (٦)');
+    expect(reordered(range, TWELVE, ['s1']).text).toBe('من الخطوة (?)');
+  });
+
+  it('are those of the number nearest it, for one picked from the list', () => {
+    const pick = (text: string) => {
+      const at = text.indexOf('|');
+      const steps = { from: 's11', to: 's12' };
+      const plain = { text: text.replace('|', ''), links: [] };
+      return withLink(plain, { start: at, end: at }, steps, TWELVE).text;
+    };
+    expect(pick('A4: كرر الخطوة ٦ و|')).toBe('A4: كرر الخطوة ٦ و١١–١٢');
+    expect(pick('كرر | و٦')).toBe('كرر ١١–١٢ و٦');
+    expect(pick('كرر الخطوات |')).toBe('كرر الخطوات 11–12');
+  });
+});
+
 const REPEAT = linked('Repeat steps [6-9] behind');
 const after = (now: readonly string[], moved: readonly string[] = []) =>
   reordered(REPEAT, TWELVE, now, new Set(moved)).text;

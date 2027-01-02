@@ -93,6 +93,10 @@ A text field and a step's card take their direction from their text
 (`dir="auto"`), line by line, as the page does; so do the names in Layers and
 in the list of steps a number can follow, which are cut at their own end.
 
+A step's number in an Arabic instruction follows its step, as it does in the
+app's languages (`diagram-linked-step-numbers.md`), and a file is named by its
+title's own letters (`platform/exportFilename.ts`).
+
 ### Known limits
 
 - Arabic copied out of the PDF comes out in broken words. It prints right. The

@@ -27,6 +27,10 @@ describe('a step number in a text', () => {
       'Turn 90 degrees',
       'At step 1.5 mm',
       'Repeat 6-9 behind',
+      'اطوِ 2 من الأطراف',
+      'الخطوة 6أ',
+      'الخطوة ١٫٥ مم',
+      'كرر 6-9 في الخلف',
     ])
       expect(read(text), text).toEqual([]);
   });
@@ -45,6 +49,7 @@ describe('a step number in a text', () => {
     ['French', 'Comme à l’étape 6, 2 rabats'],
     ['Portuguese', 'Como no passo 6, 2 abas'],
     ['Russian', 'Как в шаге 6, 2 клапана'],
+    ['Arabic', 'كما في الخطوة 6، 2 من الأطراف'],
     ['Japanese', '手順6、8枚を折る'],
     ['Chinese', '如步骤6，8个角'],
     ['English', 'After step 6... 8 flaps'],
@@ -117,9 +122,76 @@ describe('a step number in a text', () => {
   });
 
   it.each([
+    ['one step', 'كرر الخطوة 6 على الجانب الآخر', ['6']],
+    ['a range', 'كرر الخطوات 6-9 في الخلف', ['6-9']],
+    ['a range, in Arabic digits', 'كرر الخطوات ٦-٩ في الخلف', ['٦-٩']],
+    ['a range, in Persian digits', 'كرر الخطوات ۶–۹ في الخلف', ['۶–۹']],
+    ['a range, with the line of a word for its dash', 'كرر الخطوات ٦ـ٩', ['٦ـ٩']],
+    ['from and to', 'كرر الخطوات من 6 إلى 9', ['6 إلى 9']],
+    ['from, and a dash', 'كرر الخطوات من 6-9', ['6-9']],
+    ['from, each in brackets', 'كرر الخطوات من (6) إلى (9)', ['6) إلى (9']],
+    ['from number to number', 'كرر الخطوات من رقم 6 إلى رقم 9', ['6 إلى رقم 9']],
+    ['to', 'كرر الخطوات 6 إلى 9', ['6 إلى 9']],
+    ['until', 'كرر الخطوات 6 حتى 9', ['6 حتى 9']],
+    ['and until', 'كرر الخطوات من ٦ وحتى ٩', ['٦ وحتى ٩']],
+    ['up to', 'كرر الخطوات من 6 إلى غاية 9', ['6 إلى غاية 9']],
+    ['up to, in one word', 'كرر الخطوات من 6 لغاية 9', ['6 لغاية 9']],
+    ['from step to step', 'كرر من الخطوة 6 إلى الخطوة 9', ['6 إلى الخطوة 9']],
+    ['two steps', 'كرر الخطوتين 6 و7', ['6', '7']],
+    ['two steps, at the start of a clause', 'الخطوتان 6 و7 للخلف', ['6', '7']],
+    ['two steps, the and apart', 'كرر الخطوتين 6 و 7', ['6', '7']],
+    ['two steps, the and against both', 'كرر الخطوتين 6و7', ['6', '7']],
+    ['two steps, each named', 'كرر الخطوة 6 والخطوة 8', ['6', '8']],
+    ['one or the other', 'انظر الخطوة 6 أو 7', ['6', '7']],
+    ['a list', 'كرر الخطوات 6، 8، 10 و12', ['6', '8', '10', '12']],
+    ['a list, with a comma before its and', 'كرر الخطوات 6؛ 8، و10', ['6', '8', '10']],
+    ['a list, each in brackets', 'كرر الخطوات (6)، (8)', ['6', '8']],
+    ['a list of ranges', 'كرر الخطوات 2-4 و7 و9-11', ['2-4', '7', '9-11']],
+    ['a list of ranges in words', 'الخطوات من 2 إلى 4 ومن 7 إلى 9', ['2 إلى 4', '7 إلى 9']],
+    ['by its number', 'كما في الخطوة رقم 6', ['6']],
+    ['by their numbers', 'كرر الخطوتين رقمي 6 و7', ['6', '7']],
+    ['by their numbers, several', 'كرر الخطوات أرقام 6 و8 و10', ['6', '8', '10']],
+    ['in brackets', 'كرر الخطوات (6-9) في الخلف', ['6-9']],
+    ['each in brackets', 'كرر الخطوتين (6) و(7)', ['6', '7']],
+    ['a range in brackets', 'كرر الخطوات (من 6 إلى 9)', ['6 إلى 9']],
+    ['a range, each in brackets', 'من الخطوة رقم (6) إلى الخطوة رقم (9)', ['6) إلى الخطوة رقم (9']],
+    ['to the step, in one word', 'ارجع للخطوة 6', ['6']],
+    ['and by the step, in one word', 'ابدأ وبالخطوة 6', ['6']],
+    ['without the', 'كرر خطوة 6 وخطوات 8-9', ['6', '8-9']],
+    ['the previous ones', 'كرر الخطوات السابقة 6-9', ['6-9']],
+    ['the previous two', 'كرر الخطوتين السابقتين (6 و7)', ['6', '7']],
+    ['the ones named before', 'كرر الخطوات نفسها 6-9', ['6-9']],
+    ['these', 'كرر هذه الخطوات 6-9', ['6-9']],
+    ['the same ones', 'كرر نفس الخطوات من 6 إلى 9', ['6 إلى 9']],
+    // Words that end as "first" and "each" do.
+    ['try the step', 'حاول الخطوة 6', ['6']],
+    ['the shape of the step', 'شكل الخطوة 6', ['6']],
+  ])('is read in Arabic, %s: %s', (_what, text, numbers) => {
+    expect(read(text)).toEqual(numbers);
+  });
+
+  it('is read in Arabic however it is spelt', () => {
+    for (const text of [
+      'كَرِّرِ الخُطُواتِ مِنْ 6 إلى 9',
+      'كرر الخطوات من 6 الى 9',
+      'كرر الخطوات من 6 إلي 9',
+      'كرر الخـطـوات من 6 إلـى 9',
+      'كرر الخطوه 6 الي الخطوه 9',
+      'كرر الخَطوةَ (6) حَتّى (9)',
+    ])
+      expect(
+        stepReferences(text).map(({ first, last }) => [first, last]),
+        text
+      ).toEqual([[6, 9]]);
+  });
+
+  it.each([
     ['Japanese', '6ステップで折る'],
     ['Chinese', '第6个角'],
     ['Chinese', '折6步'],
+    ['Arabic', 'اطوِ في 6 خطوات'],
+    ['Arabic', 'كرر آخر 6 خطوات'],
+    ['Arabic', 'الخطوات الـ6 الأخيرة'],
   ])('is not a count of steps in %s: %s', (_language, text) => {
     expect(read(text)).toEqual([]);
   });
@@ -138,6 +210,14 @@ describe('a step number in a text', () => {
     ['Russian', 'Повторите шаг 3 раза'],
     ['Japanese', '手順3回'],
     ['Chinese', '重复步骤3次'],
+    ['Arabic', 'كرر الخطوة 3 مرات'],
+    ['Arabic', 'كرّر الخطوة 3 مرّات أخرى'],
+    ['Arabic', 'كرر الخطوة ٣ مرات'],
+    ['Arabic', 'كرر الخطوة (3) مرات'],
+    ['Arabic', 'كرر الخطوة 12 مرة'],
+    ['Arabic', 'كرر الخطوة 3 أو 4 مرات'],
+    ['Arabic', 'كرر الخطوة من 3 إلى 4 مرات'],
+    ['Arabic', 'كرر الخطوات السابقة 3 مرات'],
   ])('is not how many times in %s: %s', (_language, text) => {
     expect(read(text)).toEqual([]);
   });
@@ -146,6 +226,7 @@ describe('a step number in a text', () => {
     ['Spanish', 'Un paso de 3 a 5 capas'],
     ['French', 'Une étape de 2 plis'],
     ['Portuguese', 'Um passo de 3 abas'],
+    ['Arabic', 'خطوة من 3 إلى 5 طبقات'],
   ])('is not what a step is made of in %s: %s', (_language, text) => {
     expect(read(text)).toEqual([]);
   });
@@ -161,6 +242,16 @@ describe('a step number in a text', () => {
     ['Russian', 'На этом шаге 2 клапана'],
     ['Japanese', 'この手順2枚'],
     ['Chinese', '在此步骤2个角'],
+    ['Arabic', 'في هذه الخطوة 2 من الأطراف'],
+    ['Arabic', 'وبهذه الخطوة 2 من الأطراف'],
+    ['Arabic', 'في هذة الخطوه 2 من الأطراف'],
+    ['Arabic', 'كرر نفس الخطوة 2'],
+    ['Arabic', 'كرر ذات الخطوة 2'],
+    ['Arabic', 'في كل خطوة 2 من الأطراف'],
+    ['Arabic', 'بعد آخر خطوة 2 من الأطراف'],
+    ['Arabic', 'بعد أوّل خطوة 2 من الأطراف'],
+    ['Arabic', 'في تلك الخطوة 2 من الأطراف'],
+    ['Arabic', 'بعد الخطوة السابقة 2 من الأطراف'],
   ])('is not a number after one step pointed at in %s: %s', (_language, text) => {
     expect(read(text)).toEqual([]);
   });
@@ -180,6 +271,8 @@ describe('a step number in a text', () => {
     for (const times of ['x3', '×3', 'x 3', '(x3)'])
       expect(read(`Repeat steps 6-9 ${times}`), times).toEqual(['6-9']);
     expect(read('Repeat steps 6-9x3')).toEqual(['6-9']);
+    expect(read('كرر الخطوات 6-9 3 مرات')).toEqual(['6-9']);
+    expect(read('كرر الخطوات ٦-٩ ×٣')).toEqual(['٦-٩']);
   });
 
   it('is found at once in the longest text a step takes', () => {
@@ -187,6 +280,12 @@ describe('a step number in a text', () => {
     stepReferences(`steps ${'6, '.repeat(300)}`);
     stepReferences(`steps ${Array.from({ length: 250 }, (_each, at) => at + 1).join(', ')}`);
     stepReferences(`steps 6${' '.repeat(990)}`);
+    stepReferences(`الخطوات ${'6، '.repeat(300)}`);
+    stepReferences(`الخطوات ${Array.from({ length: 250 }, (_each, at) => at + 1).join(' و')}`);
+    stepReferences(`الخطوات${' '.repeat(490)}6${' '.repeat(490)}`);
+    stepReferences('الخطوات '.repeat(125));
+    stepReferences(`${'الخـ'.repeat(240)} 6`);
+    stepReferences(`خ${'ـ'.repeat(990)}طوة 6`);
     expect(performance.now() - started).toBeLessThan(500);
   });
 });

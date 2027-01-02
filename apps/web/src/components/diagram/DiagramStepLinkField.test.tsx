@@ -8,6 +8,7 @@ import {
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
+import { readDiagram, writeDiagram } from '../../diagram/document/diagramFile';
 import { useStepAnnotations } from '../../diagram/annotate/useStepAnnotations';
 import { flushPendingEdits } from '../../lib/pendingEdits';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -235,6 +236,21 @@ describe('typing a step’s number', () => {
       'typed',
       'callout'
     );
+  });
+
+  it('does so in Arabic, in the digits it is typed in, and is written and read back so', () => {
+    show(<Row />);
+    type('كرر الخطوات ٦-٩ في الخلف');
+    expect(tints()).toEqual([['٦-٩', 'accent']]);
+    blur();
+    addStep();
+    expect(field().value).toBe('كرر الخطوات ٧-١٠ في الخلف');
+    const read = readDiagram(JSON.parse(JSON.stringify(writeDiagram(state().diagram!))));
+    expect(read!.document.stepLinks).toEqual(state().diagram!.stepLinks);
+    remove('s6', 's7', 's8');
+    expect(field().value).toBe('كرر الخطوات ٧ في الخلف');
+    remove('s9');
+    expect(tints()).toEqual([['?', 'warning']]);
   });
 
   it('links one it ends with as the field is left, and a callout’s that is all it says', () => {
@@ -629,6 +645,26 @@ describe('the list of steps', () => {
     click(button());
     click(option(4));
     expect(field().value).toBe('步骤4');
+  });
+
+  it('does so in Arabic, whose "and" is written against the number', () => {
+    show(<Row />);
+    type('كرر الخطوتين#');
+    click(option(6));
+    press('Escape');
+    type(' و#');
+    click(option(8));
+    press('Escape');
+    expect(field().value).toBe('كرر الخطوتين 6 و8');
+    input('كرر الخطوات ٦ و من الخلف', 'كرر الخطوات ٦ و'.length);
+    click(button());
+    click(option(8));
+    press('Escape');
+    expect(field().value).toBe('كرر الخطوات ٦ و٨ من الخلف');
+    input('كرر الـ');
+    click(button());
+    click(option(8));
+    expect(field().value).toBe('كرر الـ8');
   });
 
   it('is open for one field at a time, where a finger’s press leaves the focus out of them too', () => {

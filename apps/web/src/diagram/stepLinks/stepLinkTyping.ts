@@ -10,6 +10,7 @@
  *
  * Pure.
  */
+import { DIGIT, writeNumber } from './stepDigits';
 import {
   changeBetween,
   changed,
@@ -47,11 +48,13 @@ export interface Typed {
 /** After a number, up to the caret: nothing, or a dash another number may follow. */
 const GOES_ON = new RegExp(`^(?:\\s*${DASH}\\s*)?$`);
 
+const ENDS_IN_A_DIGIT = new RegExp(`${DIGIT}$`);
+
 const hashesIn = (text: string): number => text.split('#').length - 1;
 
 /**
  * Whether a number of `text` names steps there are, written as a link writes
- * it, which "03" and "6-6" are not, and clear of the digits of another, as "12#3" is not.
+ * it, which "03", "6-6" and "6-٩" are not, and clear of the digits of another, as "12#3" is not.
  */
 function namesSteps(
   text: string,
@@ -59,9 +62,10 @@ function namesSteps(
   order: readonly string[]
 ): boolean {
   if (first < 1 || first > last || last > order.length) return false;
-  if (/\d$/.test(text.slice(0, start))) return false;
-  const reads = first === last ? `${first}` : `${first}${between}${last}`;
-  return text.slice(start, end).replaceAll('#', '') === reads;
+  if (ENDS_IN_A_DIGIT.test(text.slice(0, start))) return false;
+  const words = text.slice(start, end).replaceAll('#', '');
+  const [from, to] = [writeNumber(first, words), writeNumber(last, words)];
+  return words === (first === last ? from : `${from}${between}${to}`);
 }
 
 /** `linked` with the number `at` following the steps it names, its `#` gone. */
