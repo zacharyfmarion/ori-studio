@@ -336,6 +336,33 @@ describe('fontTextSetter, from right to left', () => {
     }
   });
 
+  it('lets go of joiners and lone marks at once as it cuts, not shaping the line again for each', () => {
+    let shapings = 0;
+    const counted: FontLookup = (key, weight) => {
+      const metrics = arabic(key, weight);
+      if (!metrics?.joined) return metrics;
+      const joined = (text: string) => {
+        shapings += 1;
+        return metrics.joined!(text);
+      };
+      return { ...metrics, joined };
+    };
+    const letters = 'ب'.repeat(41);
+    // Room for the letters while the last of them joins the next, and not for the shape it ends a word in.
+    const widthMm = shaped(`${letters}…`) - 0.1;
+    const text = letters + '\u2060\u064b'.repeat(1000) + 'ص'.repeat(60);
+    const [line] = fontTextSetter(counted, 'sc').paragraph(text, widthMm, S, 1).lines;
+    expect(line!.text).toBe(`${'ب'.repeat(40)}…`);
+    expect(shapings).toBeLessThan(10);
+  });
+
+  it('keeps the digits a verse sign holds, which make a line no wider, as it cuts after them', () => {
+    const verse = '\u06dd١٢٣';
+    const widthMm = shaped(`${verse}ب…`) - 0.1;
+    const [line] = set(`${verse}${'ب'.repeat(40)}`, widthMm, 1).lines;
+    expect(line!.text).toBe(`${verse}…`);
+  });
+
   it('keeps the spaces of a note as typed: an indent as room at its right, the rest as spaces no renderer collapses', () => {
     const [line] = set('  - لا   مقص.', 200, 99, 'pre-wrap').lines;
     const [words] = line!.runs;
