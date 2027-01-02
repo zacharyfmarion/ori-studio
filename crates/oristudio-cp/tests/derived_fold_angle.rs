@@ -306,7 +306,8 @@ fn continuous_symmetric_draw_stays_correct_because_it_clones() {
         Point::new(-100.0, 0.0),
         Point::new(0.0, 0.0),
         LineColor::Blue2,
-    );
+    )
+    .expect("the path ends");
 
     assert!(
         added > 0,

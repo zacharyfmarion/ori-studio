@@ -278,6 +278,8 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
     endOpenCanvasSessions('document-replaced');
     await openInEdit(RAISED);
     for (const listener of [...edit.lost]) listener({ engine: 'oristudio-cp' });
+    // Edit opens its own pattern again, which is no part of what the step asks.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     asked.length = 0;
     await run({ verb: 'turn-over' });
     expect(labels()).toEqual(['Adjust pose', 'Adjust pose']);

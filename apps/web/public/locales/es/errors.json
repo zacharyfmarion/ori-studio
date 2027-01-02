@@ -20,6 +20,8 @@
   },
   "cp": {
     "beingSaved": "El patrón de pliegues no se puede cambiar mientras se guarda.",
+    "endlessReflection": "Esta línea se refleja una y otra vez sin llegar a un borde ni volver a su punto de partida, así que no se ha dibujado nada.",
+    "engineRestarted": "Algo salió mal con esa acción, así que se ha deshecho. Tu patrón de pliegues está como antes.",
     "foldProducedNothing": "Estos pliegues no tienen ninguna forma plegada en plano que dibujar",
     "layerOrderNotApplied": "Orden de capas no pudo aplicar este orden a {{name}}. Su imagen no cambia.",
     "layerOrderNotFolded": "Orden de capas no pudo plegar estos pliegues en este orden.",

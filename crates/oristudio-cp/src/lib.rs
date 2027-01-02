@@ -729,6 +729,9 @@ pub enum CommandError {
 /// vertex. See `apps/web/src/lib/toastMessages.ts` for the sentence.
 pub const REFUSED_PINNED_VERTEX: &str = "pinned_vertex";
 
+/// The refusal token for a line reflected through the creases that never ends.
+pub const REFUSED_ENDLESS_REFLECTION: &str = "endless_reflection";
+
 /// High-level implementation state for a source-mapped Oriedita operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum OperationStatus {
@@ -2958,6 +2961,10 @@ fn dispatch_command(
                 points[1],
                 active_line_color(&command),
             )
+            .map_err(|_| CommandError::Refused {
+                operation: command.operation,
+                code: REFUSED_ENDLESS_REFLECTION,
+            })?
         }
         OperationId::FoldableLineDraw => {
             let points = required_points(&command, 2)?;

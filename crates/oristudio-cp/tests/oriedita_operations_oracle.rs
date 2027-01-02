@@ -2052,35 +2052,49 @@ fn continuous_symmetric_draw_matches_oriedita_oracle() {
         return;
     };
 
-    let segments = vec![
+    let to_an_edge = vec![
         segment(2.0, -1.0, 2.0, 1.0, LineColor::Blue2),
         segment(4.0, -1.0, 4.0, 1.0, LineColor::Black0),
     ];
-    let mut model = model_from_segments(&segments);
-    let added = continuous_symmetric_draw(
-        &mut model,
-        Point::new(0.0, 0.0),
-        Point::new(1.0, 0.0),
-        LineColor::Red1,
-    );
-
-    let mut args = vec![
-        "foldline-continuous-symmetric-draw".to_string(),
-        "0.0".to_string(),
-        "0.0".to_string(),
-        "1.0".to_string(),
-        "0.0".to_string(),
-        LineColor::Red1.number().to_string(),
-        segments.len().to_string(),
+    // Round a vertex and back to where it started, exactly: upstream overflows
+    // its stack on a loop that is only nearly exact.
+    let round_a_vertex = vec![
+        segment(0.0, 0.0, 1000.0, 0.0, LineColor::Red1),
+        segment(0.0, 0.0, 0.0, 1000.0, LineColor::Blue2),
+        segment(0.0, 0.0, -1000.0, 0.0, LineColor::Red1),
+        segment(0.0, 0.0, 0.0, -1000.0, LineColor::Red1),
     ];
-    push_segment_args(&mut args, &segments);
-    let rust_summary = format!("added|{added}\n{}", line_segment_set_summary(&model));
-    assert_line_summary_close(
-        &rust_summary,
-        &run_oracle(&oracle, &args),
-        1e-9,
-        "continuous-symmetric-draw",
-    );
+    for (name, start, through, segments) in [
+        (
+            "continuous-symmetric-draw to an edge",
+            Point::new(0.0, 0.0),
+            Point::new(1.0, 0.0),
+            to_an_edge,
+        ),
+        (
+            "continuous-symmetric-draw round a vertex",
+            Point::new(50.0, 50.0),
+            Point::new(0.0, 100.0),
+            round_a_vertex,
+        ),
+    ] {
+        let mut model = model_from_segments(&segments);
+        let added = continuous_symmetric_draw(&mut model, start, through, LineColor::Red1)
+            .expect("the path ends");
+
+        let mut args = vec![
+            "foldline-continuous-symmetric-draw".to_string(),
+            start.x.to_string(),
+            start.y.to_string(),
+            through.x.to_string(),
+            through.y.to_string(),
+            LineColor::Red1.number().to_string(),
+            segments.len().to_string(),
+        ];
+        push_segment_args(&mut args, &segments);
+        let rust_summary = format!("added|{added}\n{}", line_segment_set_summary(&model));
+        assert_line_summary_close(&rust_summary, &run_oracle(&oracle, &args), 1e-9, name);
+    }
 }
 
 #[test]

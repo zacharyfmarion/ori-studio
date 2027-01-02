@@ -61,7 +61,8 @@ vi.mock('../../engine/cpExactSolve', () => ({
  */
 const REBUILT_INPUT = { schema: 'exact-solve-input', source: 'rebuilt-from-document' };
 const exportCreasesAsFold = vi.hoisted(() => vi.fn());
-vi.mock('../../store/workspaceStore/oristudioCpRuntime', () => ({
+vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   exportOristudioCpCreasesAsFold: exportCreasesAsFold,
 }));
 const rebuildSolveInput = vi.hoisted(() => vi.fn());

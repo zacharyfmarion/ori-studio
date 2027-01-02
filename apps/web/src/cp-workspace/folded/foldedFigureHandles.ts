@@ -170,6 +170,24 @@ export function foldedFigureHandleEpoch(): number {
  */
 export function resetFoldedFigureHandles(): Promise<void> {
   const freed = handles.reset();
+  resetHandleTables();
+  // Awaitable so a caller replacing a document can let the kernel settle before
+  // folding into it again; safe to ignore, which every other caller does.
+  return freed;
+}
+
+/**
+ * Drop all bookkeeping and free nothing, for an engine that crashed. The one
+ * that replaces it numbers its handles from 0 again, so a free would let go of
+ * a figure folded since.
+ */
+export function forgetFoldedFigureHandles(): void {
+  handles.forget();
+  resetHandleTables();
+}
+
+/** Everything kept beside a handle. */
+function resetHandleTables(): void {
   resetFolded3dRenderModels();
   resetFolded3dAuxLines();
   resetFoldedFlatScenes();
@@ -178,7 +196,4 @@ export function resetFoldedFigureHandles(): Promise<void> {
   // reason: a live orbit frame outliving its document would draw a figure at a
   // camera no entry in the store has.
   clearAllFolded3dOrbits();
-  // Awaitable so a caller replacing a document can let the kernel settle before
-  // folding into it again; safe to ignore, which every other caller does.
-  return freed;
 }

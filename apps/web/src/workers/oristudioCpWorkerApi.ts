@@ -126,8 +126,22 @@ function exportWithTexts(handle: number, texts: FlatText[], exporter: () => stri
   }
 }
 
+/**
+ * Load the kernel, once. Where the browser could not fetch it, say so by the
+ * code of an engine that is not there (`workerErrorCode`) rather than let it pass
+ * for one that crashed, and try again with the next call.
+ */
 async function ensureReady() {
-  ready ??= init().then(() => undefined);
+  ready ??= init().then(
+    () => undefined,
+    (error: unknown) => {
+      ready = null;
+      throw {
+        code: 'worker_oristudio_cp',
+        message: error instanceof Error ? error.message : String(error),
+      } satisfies WasmErrorEnvelope;
+    }
+  );
   await ready;
 }
 

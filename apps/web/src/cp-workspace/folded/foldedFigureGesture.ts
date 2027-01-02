@@ -12,6 +12,7 @@ import {
 import { foldedFiguresAtRest, foldedSelectionAtRest } from './foldedFiguresAtRest';
 import { pendingFoldedModelWrites, supersedeFoldedModelWrites } from './foldedModelWriteQueue';
 import { foldedFigureListsEqual } from './foldedFigureState';
+import { onFoldedFiguresLost } from './foldedFiguresWithoutEngine';
 
 interface FoldedFigureSnapshot {
   figures: readonly OristudioCpFoldedFigureEntry[];
@@ -27,7 +28,14 @@ interface FoldedFigureSnapshot {
 }
 
 /** The handles an open gesture holds, by the snapshot it began with. */
-const heldHandles = new WeakMap<FoldedFigureSnapshot, number[]>();
+const heldHandles = new Map<FoldedFigureSnapshot, number[]>();
+
+// The figures an open gesture began with lose their folds with the rest. Its
+// entry would otherwise put back handles the next engine gives to others, and a
+// verb that only crashed would read as having changed every figure.
+onFoldedFiguresLost((without) => {
+  for (const snapshot of heldHandles.keys()) snapshot.figures = without(snapshot.figures);
+});
 
 /**
  * The folded-figure layer's undo bracket. Owners: `'canvas'` (the overlay

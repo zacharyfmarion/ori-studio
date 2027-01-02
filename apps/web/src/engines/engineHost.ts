@@ -1,11 +1,18 @@
 import { wrap, type Remote } from 'comlink';
 import { createOristudioCpNativeClient } from '../engine/oristudioCpNativeClient';
-import { attachWorkerDiagnostics, type WorkerFailure } from '../lib/workerDiagnostics';
+import {
+  attachWorkerDiagnostics,
+  workerErrorCode,
+  type WorkerFailure,
+} from '../lib/workerDiagnostics';
+import { reportError } from '../monitoring';
 import { isDesktopRuntime } from '../platform/runtime';
 import { installFoldCancellation } from '../lib/foldCancellation';
 import type { OristudioBpWorkerApi } from '../workers/oristudioBpWorker';
 import type { OristudioCpWorkerApi } from '../workers/oristudioCpWorker';
 import type { TreemakerWorkerApi } from '../workers/treemakerWorker';
+import { CpEngineCrash, watchCpEngine, type WatchedCpEngine } from './cpEngineCrash';
+import type { CpClient } from './cpTaskSession';
 
 /**
  * One owner for the app's long-lived engine clients.
@@ -50,19 +57,33 @@ export const ENGINE_IDS: readonly EngineId[] = ['treemaker', 'oristudio-cp', 'or
  * built from the id, because that is the form the bundler statically analyses to
  * emit the worker chunk. A table of thunks keeps them literal.
  */
-type Connection<E extends EngineId> =
-  | { worker: Worker; client: EngineClients[E] }
-  /** Desktop CP runs natively through Tauri commands — no worker to own. */
-  | { worker: null; client: EngineClients[E] };
+interface Connection<E extends EngineId> {
+  /** Null on the desktop, where CP runs natively through Tauri commands: no worker to own. */
+  worker: Worker | null;
+  client: EngineClients[E];
+  /** Settles every call still waiting on the engine, for one that can. */
+  end?: WatchedCpEngine['end'];
+}
 
-const CONNECTORS: { [E in EngineId]: () => Connection<E> } = {
+/** What a call rejects with when Edit's engine crashed under it: the next call has a new one. */
+export const CP_ENGINE_RESTARTED = 'cp_engine_restarted';
+
+/** Told by an engine that finds it has crashed while its worker lives on. */
+type EngineCrashed = (cause: string, message: string) => void;
+
+function watched(engine: CpClient, crashed: EngineCrashed) {
+  const { client, end } = watchCpEngine(engine, crashed);
+  return { client: client as unknown as Remote<OristudioCpWorkerApi>, end };
+}
+
+const CONNECTORS: { [E in EngineId]: (crashed: EngineCrashed) => Connection<E> } = {
   treemaker: () => {
     const worker = new Worker(new URL('../workers/treemakerWorker.ts', import.meta.url), {
       type: 'module',
     });
     return { worker, client: wrap<TreemakerWorkerApi>(worker) };
   },
-  'oristudio-cp': () => {
+  'oristudio-cp': (crashed) => {
     if (isDesktopRuntime()) {
       // Desktop: native Rust engine via Tauri commands (no wasm worker). The
       // native client implements the same OristudioCpWorkerApi surface.
@@ -71,7 +92,7 @@ const CONNECTORS: { [E in EngineId]: () => Connection<E> } = {
       // webview's run-id counter — so cancellation is prepared on both branches,
       // not just the one with a worker.
       installFoldCancellation(client);
-      return { worker: null, client };
+      return { worker: null, ...watched(client, crashed) };
     }
     const worker = new Worker(new URL('../workers/oristudioCpWorker.ts', import.meta.url), {
       type: 'module',
@@ -81,7 +102,7 @@ const CONNECTORS: { [E in EngineId]: () => Connection<E> } = {
     // client and so also on the respawn after a crash, which is the case where a
     // fold-time install would silently leave Stop dead with its button enabled.
     installFoldCancellation(client);
-    return { worker, client };
+    return { worker, ...watched(client, crashed) };
   },
   'oristudio-bp': () => {
     const worker = new Worker(new URL('../workers/oristudioBpWorker.ts', import.meta.url), {
@@ -149,17 +170,33 @@ export async function connectEngine<E extends EngineId>(id: E): Promise<EngineCl
   const existing = live.get(id);
   if (existing) return existing.client as EngineClients[E];
 
-  const connection = CONNECTORS[id]();
+  // The client is dead: every further call on it would hang. Drop it so the
+  // next `connectEngine` spawns a replacement, and tell the registry its
+  // handles are gone.
+  const lose = (failure: WorkerFailure) => {
+    if (live.get(id)?.client !== connection.client) return;
+    drop(id);
+    announceLoss({ engine: id, failure });
+    if (!connection.end) return;
+    const { message, loadFailed } = failure;
+    const told = connection.end({
+      code: loadFailed ? workerErrorCode(id) : CP_ENGINE_RESTARTED,
+      message,
+    });
+    connection.worker?.terminate();
+    // The call it was running says so.
+    return told && !loadFailed ? 'handled' : undefined;
+  };
+  const connection = CONNECTORS[id]((cause, message) => {
+    if (live.get(id)?.client !== connection.client) return;
+    reportError(new CpEngineCrash(cause, message), {
+      surface: `engine:${id}`,
+      tags: { reason: cause },
+    });
+    lose({ worker: id, kind: 'error', message });
+  });
   const detachDiagnostics = connection.worker
-    ? attachWorkerDiagnostics(connection.worker, id, (failure) => {
-        // The client is dead: every further call on it would hang. Drop it so the
-        // next `connectEngine` spawns a replacement, and tell the registry its
-        // handles are gone.
-        if (live.get(id)?.worker === connection.worker) {
-          drop(id);
-          announceLoss({ engine: id, failure });
-        }
-      })
+    ? attachWorkerDiagnostics(connection.worker, id, lose)
     : () => undefined;
 
   live.set(id, { worker: connection.worker, client: connection.client, detachDiagnostics });

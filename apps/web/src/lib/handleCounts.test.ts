@@ -41,4 +41,14 @@ describe('references to an engine’s handles', () => {
     expect(freed).toEqual([0, 1]);
     expect([counts.count(0), counts.count(1)]).toEqual([0, 0]);
   });
+
+  it('are forgotten with an engine that went, and free nothing in the next', () => {
+    const free = vi.fn();
+    const counts = createHandleCounts(free);
+    counts.retain(0);
+    counts.forget();
+    counts.release(0);
+    expect(free).not.toHaveBeenCalled();
+    expect([counts.count(0), counts.epoch()]).toEqual([0, 1]);
+  });
 });

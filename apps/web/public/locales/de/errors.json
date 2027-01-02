@@ -20,6 +20,8 @@
   },
   "cp": {
     "beingSaved": "Das Faltmuster kann nicht geändert werden, während es gespeichert wird.",
+    "endlessReflection": "Diese Linie wird immer weiter gespiegelt, ohne einen Rand zu erreichen oder zu ihrem Anfang zurückzukehren. Es wurde daher nichts gezeichnet.",
+    "engineRestarted": "Bei dieser Aktion ist etwas schiefgegangen, sie wurde daher rückgängig gemacht. Ihr Faltmuster ist so wie zuvor.",
     "foldProducedNothing": "Diese Faltlinien haben keine flache Faltform, die sich zeichnen ließe",
     "layerOrderNotApplied": "Die Lagenreihenfolge konnte diese Reihenfolge nicht auf {{name}} anwenden. Sein Bild bleibt unverändert.",
     "layerOrderNotFolded": "Die Lagenreihenfolge konnte diese Faltlinien nicht in dieser Reihenfolge falten.",

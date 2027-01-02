@@ -1,9 +1,10 @@
 use oristudio_cp::geometry::{LineColor, LineSegment, Point};
 use oristudio_cp::model::{CreasePatternModel, GridState, SnapCandidates, SnapPolicy};
 use oristudio_cp::operations::construction::{
-    DrawCreaseTarget, FoldableLineDrawOperationMode, angle_restricted_converging_candidates,
-    angle_system_candidates, angle_system_draw_to_destination, axiom5_draw_to_destination,
-    axiom5_indicators, axiom7_draw_to_destination, axiom7_indicator, commit_axiom5_indicator,
+    DrawCreaseTarget, EndlessReflection, FoldableLineDrawOperationMode,
+    angle_restricted_converging_candidates, angle_system_candidates,
+    angle_system_draw_to_destination, axiom5_draw_to_destination, axiom5_indicators,
+    axiom7_draw_to_destination, axiom7_indicator, commit_axiom5_indicator,
     commit_parallel_width_indicator, continuous_symmetric_draw, double_symmetric_draw,
     draw_crease_angle_restricted_3_candidates, draw_crease_angle_restricted_3_to_point,
     draw_crease_angle_restricted_5, draw_crease_angle_restricted_converging, draw_crease_segment,
@@ -17,8 +18,8 @@ use oristudio_cp::operations::construction::{
     square_bisector_parallel_indicator, symmetric_draw,
 };
 use oristudio_cp::{
-    CreasePatternCommand, CreasePatternCommandPayload, CreasePatternDocument, OperationId,
-    execute_command, preview_command,
+    CommandError, CreasePatternCommand, CreasePatternCommandPayload, CreasePatternDocument,
+    OperationId, execute_command, preview_command,
 };
 
 #[test]
@@ -359,7 +360,7 @@ fn continuous_symmetric_draw_reflects_across_successive_hits_and_alternates_colo
             Point::new(1.0, 0.0),
             LineColor::Red1,
         ),
-        2
+        Ok(2)
     );
     assert!(contains_segment_close(
         &model.line_segments,
@@ -373,6 +374,127 @@ fn continuous_symmetric_draw_reflects_across_successive_hits_and_alternates_colo
         Point::new(4.0, 0.0),
         LineColor::Blue2,
     ));
+}
+
+/// Four creases meeting at the origin, the last `off` to the side at its far
+/// end. A line drawn towards (0, 100) goes round the vertex, and comes back to
+/// where it started only as nearly as the creases fold flat.
+fn creases_round_a_vertex(off: f64) -> Vec<LineSegment> {
+    vec![
+        segment(0.0, 0.0, 1000.0, 0.0, LineColor::Red1),
+        segment(0.0, 0.0, 0.0, 1000.0, LineColor::Blue2),
+        segment(0.0, 0.0, -1000.0, 0.0, LineColor::Red1),
+        segment(0.0, 0.0, off, -1000.0, LineColor::Red1),
+    ]
+}
+
+fn draw_round_the_vertex(
+    model: &mut CreasePatternModel,
+    start: Point,
+) -> Result<usize, EndlessReflection> {
+    continuous_symmetric_draw(model, start, Point::new(0.0, 100.0), LineColor::Red1)
+}
+
+/// Every line, whichever end it starts from, in an order rounding cannot change.
+fn lines_in_order(model: &CreasePatternModel) -> Vec<([f64; 4], LineColor)> {
+    let near = |value: f64| (value * 100.0).round() as i64;
+    let mut lines: Vec<_> = model
+        .line_segments
+        .iter()
+        .map(|line| {
+            let (one, other) = ([line.a.x, line.a.y], [line.b.x, line.b.y]);
+            let (first, second) = if one.map(near) <= other.map(near) {
+                (one, other)
+            } else {
+                (other, one)
+            };
+            ([first[0], first[1], second[0], second[1]], line.color)
+        })
+        .collect();
+    lines.sort_by_key(|(ends, _)| ends.map(near));
+    lines
+}
+
+#[test]
+fn continuous_symmetric_draw_closes_a_loop_that_misses_its_start_by_rounding() {
+    // From the middle of a side, and from a crease the loop crosses.
+    for start in [Point::new(50.0, 50.0), Point::new(100.0, 0.0)] {
+        let mut exact = model_from_segments(&creases_round_a_vertex(0.0));
+        draw_round_the_vertex(&mut exact, start).expect("the loop closes");
+        // As far out as the creases of a real pattern are: a millionth of a unit.
+        let mut rounded = model_from_segments(&creases_round_a_vertex(1e-6));
+        draw_round_the_vertex(&mut rounded, start).expect("the loop closes");
+
+        let (exact, rounded) = (lines_in_order(&exact), lines_in_order(&rounded));
+        assert_eq!(exact.len(), rounded.len(), "from {start:?}");
+        for ((ends, color), (nearly, same_color)) in exact.iter().zip(&rounded) {
+            assert_eq!(color, same_color);
+            for (value, near) in ends.iter().zip(nearly) {
+                assert!((value - near).abs() < 1e-5, "{ends:?} is not {nearly:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn continuous_symmetric_draw_refuses_a_path_that_never_ends() {
+    let mut model = model_from_segments(&creases_round_a_vertex(0.1));
+    let before = model.clone();
+
+    assert_eq!(
+        draw_round_the_vertex(&mut model, Point::new(50.0, 50.0)),
+        Err(EndlessReflection)
+    );
+    assert_eq!(model, before);
+}
+
+#[test]
+fn an_endless_reflection_is_refused_by_name() {
+    let mut document = CreasePatternDocument {
+        crease_pattern: model_from_segments(&creases_round_a_vertex(0.1)),
+        ..CreasePatternDocument::default()
+    };
+    let before = document.clone();
+
+    let refusal = execute_command(
+        &mut document,
+        CreasePatternCommand::new(OperationId::ContinuousSymmetricDraw).with_payload(
+            CreasePatternCommandPayload {
+                points: vec![Point::new(50.0, 50.0), Point::new(0.0, 100.0)],
+                ..CreasePatternCommandPayload::default()
+            },
+        ),
+    );
+
+    assert_eq!(
+        refusal,
+        Err(CommandError::Refused {
+            operation: OperationId::ContinuousSymmetricDraw,
+            code: "endless_reflection",
+        })
+    );
+    assert_eq!(document, before);
+}
+
+#[test]
+fn continuous_symmetric_draw_goes_past_creases_that_lie_on_each_other() {
+    // The first two hits are closer together than two points can be told apart,
+    // which is not the path coming back to where it started.
+    let mut model = model_from_segments(&[
+        segment(2.0, -1.0, 2.0, 1.0, LineColor::Blue2),
+        segment(2.000_01, -1.0, 2.000_01, 1.0, LineColor::Blue2),
+        segment(4.0, -1.0, 4.0, 1.0, LineColor::Black0),
+    ]);
+
+    assert_eq!(
+        continuous_symmetric_draw(
+            &mut model,
+            Point::new(0.0, 0.0),
+            Point::new(1.0, 0.0),
+            LineColor::Red1,
+        ),
+        Ok(3)
+    );
 }
 
 #[test]

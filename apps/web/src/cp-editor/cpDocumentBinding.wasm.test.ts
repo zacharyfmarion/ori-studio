@@ -181,6 +181,142 @@ describe.skipIf(!wasmAvailable)('createCpDocumentBinding', () => {
     expect(replacement.calls).toEqual([]);
   });
 
+  describe('in an engine that replaced a crashed one', () => {
+    let replacement: Editor;
+    let shown: OristudioCpDocumentState | null;
+    let binding: CpDocumentBinding;
+    const crash = () => editor.connect.mockImplementation(async () => replacement.client);
+    const load = (title: string) =>
+      binding.load((api) => api.loadDocument(createStarterOristudioCpDocument(title)), SOURCE);
+
+    beforeEach(async () => {
+      // Kernels of their own: the new one has nothing the old one held.
+      vi.resetModules();
+      editor = editorOver(await startCpKernel());
+      vi.resetModules();
+      replacement = editorOver(await startCpKernel());
+      binding = createCpDocumentBinding({
+        client: editor.connect,
+        isConnected: () => true,
+        shown: () => shown,
+      });
+      await load('the first');
+      shown = await load('case');
+      shown = await binding.execute('CreaseMakeValley', { line_ids: [1] });
+    });
+
+    it.each([...changes, ...questions])('carries on with %s', async (_, call) => {
+      const kept = structuredClone(shown!.document);
+      crash();
+      await call(binding, shown!);
+      expect(replacement.calls.filter((name) => name === 'loadDocument')).toHaveLength(1);
+      expect(replacement.calls[0]).toBe('loadDocument');
+      expect(binding.handle).toBe(0);
+
+      const undone = await binding.restoreDocument(kept);
+      expect(undone.document).toEqual(kept);
+      expect(undone.loadSerial).toBe(shown!.loadSerial);
+    });
+
+    it('opens the pattern once for calls made together', async () => {
+      crash();
+      const [state] = await Promise.all([binding.refresh(), binding.sheetIndex()]);
+      expect(state?.document).toEqual(shown!.document);
+      expect(replacement.calls.filter((name) => name === 'loadDocument')).toHaveLength(1);
+    });
+
+    it('keeps nothing of a pattern closed as it was opened again', async () => {
+      const { client } = replacement;
+      const closedMeanwhile = Object.assign(Object.create(client) as CpClient, {
+        loadDocument: async (document: OristudioCpDocumentSnapshot) => {
+          const opened = await client.loadDocument(document);
+          await binding.release();
+          return opened;
+        },
+      });
+      editor.connect.mockImplementation(async () => closedMeanwhile);
+      await expect(binding.refresh()).resolves.toBeNull();
+      expect(replacement.calls).toEqual(['loadDocument', 'freeDocument']);
+      expect(binding.handle).toBeNull();
+    });
+
+    it('still has the pattern it shows when opening another crashed', async () => {
+      const failing = {
+        ...inProcessClient(editor.wasm),
+        documentGeometry: () => Promise.reject(new Error('The engine was lost')),
+      } as unknown as CpClient;
+      editor.connect.mockImplementation(async () => failing);
+      await expect(load('another')).rejects.toThrow('The engine was lost');
+      crash();
+      expect((await binding.refresh())?.document).toEqual(shown!.document);
+    });
+
+    it.each(changes.slice(0, 3))(
+      'does not take the pattern from before %s for the one after it',
+      async (_, call) => {
+        // The kernel makes the change, and crashes before it is read.
+        const { client } = editor;
+        const lost = () => Promise.reject(new Error('The engine was lost'));
+        const makes =
+          <A extends unknown[]>(change: (...args: A) => Promise<unknown>) =>
+          async (...args: A) => {
+            const answer = await change(...args);
+            crash();
+            return answer;
+          };
+        editor.connect.mockImplementation(
+          async () =>
+            ({
+              executeCommand: makes(client.executeCommand),
+              insertLineSegments: makes(client.insertLineSegments),
+              replaceLineSegments: makes(client.replaceLineSegments),
+              loadDocument: client.loadDocument,
+              documentGeometry: lost,
+              summary: lost,
+              operationDescriptors: lost,
+            }) as unknown as CpClient
+        );
+        await expect(call(binding, shown!)).rejects.toThrow('The engine was lost');
+        expect((await binding.refresh())?.document).toEqual(shown!.document);
+      }
+    );
+
+    it('has the one just opened when that is not shown yet', async () => {
+      const opened = await load('another');
+      crash();
+      expect((await binding.refresh())?.document).toEqual(opened.document);
+      expect(binding.loadSerial).toBe(opened.loadSerial);
+    });
+
+    it('goes back to the one shown, when the one opened in its place is no use', async () => {
+      await load('another');
+      crash();
+      await binding.returnToShown();
+      const state = await binding.execute('CreaseMakeValley', { line_ids: [2] });
+      expect(state).toMatchObject({ loadSerial: shown!.loadSerial, source: shown!.source });
+      expect(colors(state.document).slice(0, 2)).toEqual(['Blue2', 'Blue2']);
+    });
+
+    it('closes the one opened when nothing is shown', async () => {
+      shown = null;
+      await binding.returnToShown();
+      expect(binding.handle).toBeNull();
+    });
+
+    it('tries again after a pattern that would not open', async () => {
+      const refuses = {
+        ...inProcessClient(replacement.wasm),
+        loadDocument: vi.fn(() => Promise.reject(new Error('Not this time'))),
+      };
+      editor.connect.mockImplementation(async () => refuses as unknown as CpClient);
+      await expect(binding.refresh()).rejects.toThrow('Not this time');
+      await expect(binding.refresh()).rejects.toThrow('Not this time');
+      expect(refuses.loadDocument).toHaveBeenCalledTimes(2);
+      crash();
+      expect((await binding.refresh())?.document).toEqual(shown!.document);
+    });
+  });
+
   it('opens in a new engine after one that was lost as it opened', async () => {
     editor.connect.mockResolvedValue({
       ...inProcessClient(wasm),

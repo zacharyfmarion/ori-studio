@@ -125,7 +125,7 @@ import {
   type EngineClient,
 } from '../engineRuntime';
 import { withDesignHandle } from '../../../engines/designHandles';
-import { onEngineLost } from '../../../engines/engineHost';
+import { CP_ENGINE_RESTARTED, onEngineLost } from '../../../engines/engineHost';
 import { fetchCpShareWithRetry } from '../../../cp-workspace/share/cpShareService';
 import {
   createBlankOristudioCpDocument,
@@ -155,6 +155,8 @@ import {
   releaseOristudioCpDocument,
   runOristudioCpCheckCommand,
   setOristudioCpFoldedFigureModel as setRuntimeOristudioCpFoldedFigureModel,
+  reopenOristudioCpDocument,
+  setOristudioCpShownDocument,
 } from '../oristudioCpRuntime';
 import { FOLD_RUN_NONE, foldCancellationAvailable } from '../../../lib/foldCancellation';
 import {
@@ -175,6 +177,7 @@ import type {
   OristudioCpPressedFigure,
   OristudioCpSelectionLayerOrderOpening,
   OristudioCpFoldRunKind,
+  OristudioCpHistoryEntry,
   WorkspaceSliceCreator,
   WorkspaceState,
 } from '../types';
@@ -188,6 +191,7 @@ import {
   foldedFigureHandleEpoch,
   releaseFoldedFigureHandle,
   releaseFoldedFigureHandles,
+  forgetFoldedFigureHandles,
   resetFoldedFigureHandles,
   retainFoldedFigureHandles,
   setFoldedFigureHandleFree,
@@ -235,6 +239,10 @@ import {
   holdFoldedFigureAtRest,
   holdFoldedPlaceholderAtRest,
 } from '../../../cp-workspace/folded/foldedFiguresAtRest';
+import {
+  announceFoldedFiguresLost,
+  foldedFiguresWithoutEngine,
+} from '../../../cp-workspace/folded/foldedFiguresWithoutEngine';
 import { nextFoldedFigureId } from '../../../cp-workspace/folded/foldedFigureIds';
 import { foldPressMoved, markFoldPress } from '../../../cp-workspace/folded/foldPress';
 import {
@@ -499,12 +507,64 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
   // "Folding…" toast whose Stop writes into a dead worker's buffer. A run on an
   // engine of its own is not on the one that went, and stays to be stopped.
   stopListeningForCpEngineLoss?.();
-  stopListeningForCpEngineLoss = onEngineLost(({ engine }) => {
+  stopListeningForCpEngineLoss = onEngineLost(({ engine, failure }) => {
     if (engine !== 'oristudio-cp') return;
     const runs = Object.entries(get().oristudioCpFoldRuns);
     const going = runs.filter(([, run]) => run.ownEngine);
     if (going.length < runs.length) set({ oristudioCpFoldRuns: Object.fromEntries(going) });
+    letGoOfLostFolds();
+    // An engine the browser could not fetch is not there to open anything in.
+    if (!failure?.loadFailed) void reopenShownDocument();
   });
+
+  // What an engine that replaces a crashed one is given to open.
+  setOristudioCpShownDocument(() => get().oristudioCpDocument);
+
+  /**
+   * The engine went, and every fold with it: no figure on the canvas or in
+   * undo's reach may name one, since the next engine numbers its own from 0.
+   */
+  function letGoOfLostFolds(): void {
+    const state = get();
+    const left = foldedFiguresWithoutEngine();
+    const withoutFolds = (entry: OristudioCpHistoryEntry): OristudioCpHistoryEntry => ({
+      ...entry,
+      foldedFigures: left(entry.foldedFigures ?? []),
+    });
+    const lost = {
+      oristudioCpFoldedFigures: left(state.oristudioCpFoldedFigures),
+      oristudioCpHistoryPast: state.oristudioCpHistoryPast.map(withoutFolds),
+      oristudioCpHistoryFuture: state.oristudioCpHistoryFuture.map(withoutFolds),
+    };
+    announceFoldedFiguresLost(left);
+    forgetFoldedFigureHandles();
+    lastWrittenKernelModel.clear();
+    set(lost);
+  }
+
+  let reopeningShownDocument = false;
+
+  /**
+   * Open the pattern in the engine that replaces a crashed one, for the store to
+   * name it by the handle it has there. Once for a crash: a pattern that crashes
+   * the new engine as it opens waits for the user's next command to try again.
+   */
+  async function reopenShownDocument(): Promise<void> {
+    const shown = get().oristudioCpDocument;
+    if (!shown || reopeningShownDocument) return;
+    reopeningShownDocument = true;
+    try {
+      const open = await reopenOristudioCpDocument();
+      const live = get().oristudioCpDocument;
+      // Not where a file is on its way in: the engine has that one open.
+      if (open && live?.loadSerial === open.loadSerial && live.handle !== open.handle)
+        set({ oristudioCpDocument: { ...live, handle: open.handle } });
+    } catch (error) {
+      console.error('[ori-studio] the crease pattern did not reopen in a new engine', error);
+    } finally {
+      reopeningShownDocument = false;
+    }
+  }
 
   // Handles are owned by reachability (live list + history), not by the delete
   // action — see cp-workspace/foldedFigureHandles.
@@ -785,6 +845,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // cache disagreeing, which is the exact condition this exists to prevent —
       // surfacing it beats drifting silently.
       const normalized = engineError(error);
+      // A crash took the figure's kernel model with it: nothing is out of step.
+      if (normalized.code === CP_ENGINE_RESTARTED) return;
       lastWrittenKernelModel.delete(handle);
       set({
         oristudioCpError: normalized.message,
@@ -1280,6 +1342,32 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     restorePreviousFigureQuietly(previous);
     const error = typeof why === 'string' ? { code: 'invalid_operation', message: why } : why;
     set({ oristudioCpError: error.message, error });
+    return false;
+  }
+
+  /**
+   * Report a press the figure could not take, on the figure too. Where the press
+   * crashed the engine, the figure is as the crash left it, which is as it was
+   * before the press: only a copy on its way has nothing behind it to keep.
+   */
+  function foldedFigureFailed(id: string, error: WasmErrorEnvelope): false {
+    const { oristudioCpFoldedFigures: figures, oristudioCpActiveFoldedFigureId: active } = get();
+    set({
+      ...(error.code === CP_ENGINE_RESTARTED
+        ? {
+            oristudioCpFoldedFigures: figures.filter(
+              (figure) => figure.id !== id || figure.status !== 'loading'
+            ),
+            oristudioCpActiveFoldedFigureId: foldedSelectionAtRest(active, figures),
+          }
+        : {
+            oristudioCpFoldedFigures: figures.map((figure) =>
+              figure.id === id ? { ...figure, status: 'error', error: error.message } : figure
+            ),
+          }),
+      oristudioCpError: error.message,
+      error,
+    });
     return false;
   }
 
@@ -4248,17 +4336,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // the solution it already was. The kernel rolled its session back for the
         // same reason (Phase 3's transaction), so the two agree.
         if (isFoldCancellation(error)) return restorePreviousFigureQuietly(figure);
-        const normalized = engineError(error);
-        set({
-          oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((candidate) =>
-            candidate.id === figure.id
-              ? { ...candidate, status: 'error', error: normalized.message }
-              : candidate
-          ),
-          oristudioCpError: normalized.message,
-          error: normalized,
-        });
-        return false;
+        return foldedFigureFailed(figure.id, engineError(error));
       } finally {
         atRest();
       }
@@ -4346,17 +4424,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // case and can walk a long way to get there. Stopped, the figure keeps
         // the case it was already showing.
         if (isFoldCancellation(error)) return restorePreviousFigureQuietly(figure);
-        const normalized = engineError(error);
-        set({
-          oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((candidate) =>
-            candidate.id === figure.id
-              ? { ...candidate, status: 'error', error: normalized.message }
-              : candidate
-          ),
-          oristudioCpError: normalized.message,
-          error: normalized,
-        });
-        return false;
+        return foldedFigureFailed(figure.id, engineError(error));
       } finally {
         atRest();
       }
@@ -4473,17 +4541,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         });
         return true;
       } catch (error) {
-        const normalized = engineError(error);
-        set({
-          oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((candidate) =>
-            candidate.id === figure.id
-              ? { ...candidate, status: 'error', error: normalized.message }
-              : candidate
-          ),
-          oristudioCpError: normalized.message,
-          error: normalized,
-        });
-        return false;
+        return foldedFigureFailed(figure.id, engineError(error));
       }
     },
 
@@ -4577,17 +4635,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         });
         return true;
       } catch (error) {
-        const normalized = engineError(error);
-        set({
-          oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((candidate) =>
-            candidate.id === figure.id
-              ? { ...candidate, status: 'error', error: normalized.message }
-              : candidate
-          ),
-          oristudioCpError: normalized.message,
-          error: normalized,
-        });
-        return false;
+        return foldedFigureFailed(figure.id, engineError(error));
       } finally {
         const remaining = liveModelWriteCount(id) - 1;
         if (remaining > 0) {
@@ -5245,17 +5293,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         return true;
       } catch (error) {
         if (error instanceof FoldMovedOn) return await foldLandedOnNothing(error);
-        const normalized = engineError(error);
-        set({
-          oristudioCpFoldedFigures: get().oristudioCpFoldedFigures.map((figure) =>
-            figure.id === figureId
-              ? { ...figure, status: 'error', error: normalized.message }
-              : figure
-          ),
-          oristudioCpError: normalized.message,
-          error: normalized,
-        });
-        return false;
+        return foldedFigureFailed(figureId, engineError(error));
       } finally {
         placeholderAtRest();
       }

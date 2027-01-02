@@ -182,7 +182,7 @@ export function CpEditingSurface({ session, view, menu, extras }: CpEditingSurfa
         {...(extras ?? NO_EXTRAS)}
         lineSegments={editableCp.crease_pattern.line_segments}
         geometry={geometry}
-        framingKey={`${loadId}:${extras?.cpDocumentHandle ?? 'none'}`}
+        framingKey={`${loadId}:${pattern?.loadSerial ?? 'none'}`}
         // Not an affine made from the document: a file's saved Oriedita camera is
         // a view, and baking it in here gave the canvas two disagreeing user
         // spaces. See the note on `cpModelToSvg`.

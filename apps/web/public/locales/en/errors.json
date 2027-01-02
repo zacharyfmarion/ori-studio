@@ -20,6 +20,8 @@
   },
   "cp": {
     "beingSaved": "The crease pattern can’t be changed while it is being saved.",
+    "endlessReflection": "This line keeps reflecting without reaching an edge or coming back to where it started, so nothing was drawn.",
+    "engineRestarted": "Something went wrong with that action, so it was undone. Your crease pattern is as it was before.",
     "foldProducedNothing": "These creases have no flat folded form to draw",
     "layerOrderNotApplied": "Layer order couldn’t apply this order to {{name}}. Its picture is unchanged.",
     "layerOrderNotFolded": "Layer order couldn’t fold these creases in this order.",

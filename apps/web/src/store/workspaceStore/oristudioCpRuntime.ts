@@ -56,6 +56,13 @@ export type OristudioCpClient = Remote<OristudioCpWorkerApi>;
 
 export { oristudioCpError };
 
+let shownDocument: () => OristudioCpDocumentState | null = () => null;
+
+/** Install how to read the document Edit shows. Called once, from the store slice. */
+export function setOristudioCpShownDocument(shown: () => OristudioCpDocumentState | null): void {
+  shownDocument = shown;
+}
+
 /**
  * Edit's one open document. Most of this module is a call on it, by the name
  * the rest of the app knows; `cp-editor/cpDocumentBinding.ts` says what each does.
@@ -64,6 +71,7 @@ const editDocument = createCpDocumentBinding({
   // Worker + comlink client are owned by `engines/engineHost`.
   client: getOristudioCpClient,
   isConnected: () => isEngineConnected('oristudio-cp'),
+  shown: () => shownDocument(),
 });
 
 export function isCurrentOristudioCpDocumentState(state: OristudioCpDocumentState): boolean {
@@ -106,6 +114,29 @@ export async function getOristudioCpOperationDescriptors(): Promise<
   OristudioCpOperationDescriptor[]
 > {
   return editDocument.operationDescriptors();
+}
+
+/** Which document is open, and its handle. */
+export interface OpenOristudioCpDocument {
+  handle: number;
+  loadSerial: number;
+}
+
+function openOristudioCpDocument(): OpenOristudioCpDocument | null {
+  const { handle, loadSerial } = editDocument;
+  return handle === null ? null : { handle, loadSerial };
+}
+
+/** The open document in the engine as it is now, opened there again after a crash. */
+export async function reopenOristudioCpDocument(): Promise<OpenOristudioCpDocument | null> {
+  await editDocument.engineWithDocument();
+  return openOristudioCpDocument();
+}
+
+/** Open the document the store shows again, in place of one that was opened and is no use. */
+export async function returnToShownOristudioCpDocument(): Promise<OpenOristudioCpDocument | null> {
+  await editDocument.returnToShown();
+  return openOristudioCpDocument();
 }
 
 export async function releaseOristudioCpDocument(): Promise<void> {
@@ -343,8 +374,9 @@ export async function importAddOristudioCpDocumentFromText(
 ): Promise<OristudioCpDocumentState> {
   if (editDocument.handle === null) throw new Error(NO_CP_DOCUMENT);
   editDocument.countChange();
+  const targetHandle = (await reopenOristudioCpDocument())?.handle;
+  if (targetHandle === undefined) throw new Error(NO_CP_DOCUMENT);
   const api = await getOristudioCpClient();
-  const targetHandle = editDocument.handle;
   lastImportAddPlacement = null;
 
   const target = await readImportAddTarget(api, targetHandle);
@@ -378,8 +410,7 @@ export async function importAddOristudioCpDocumentFromText(
     await api.freeDocument(importedHandle).catch(() => undefined);
   }
 
-  const merged = await refreshOristudioCpDocument(null);
-  if (!merged) throw new Error('Editable crease-pattern document was released');
+  const merged = await editDocument.refreshAfterChange(api, null);
 
   if (!target.blank) {
     // The kernel appends the import and only divides added-against-existing, and
@@ -483,9 +514,7 @@ async function runOnAddedLines(
 ): Promise<OristudioCpDocumentState> {
   editDocument.countChange();
   const result = await api.executeCommand(targetHandle, operationId, payload);
-  const refreshed = await refreshOristudioCpDocument(result);
-  if (!refreshed) throw new Error('Editable crease-pattern document was released');
-  return refreshed;
+  return editDocument.refreshAfterChange(api, result);
 }
 
 interface ImportAddTarget {

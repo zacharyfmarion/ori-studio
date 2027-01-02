@@ -19,7 +19,7 @@ export interface HandleCounts {
   /**
    * How many times the handle space has been torn down wholesale.
    *
-   * Bumped by {@link reset}. An async caller holding a handle it obtained
+   * Bumped by {@link reset} and {@link forget}. An async caller holding a handle it obtained
    * earlier — a background rehydrate, say — compares this before adopting: the
    * number changing means every handle from before, including the one it is
    * holding, belongs to a kernel document that no longer exists.
@@ -30,6 +30,8 @@ export interface HandleCounts {
   epoch(): number;
   /** Free every handle still held; settles once the engine has. */
   reset(): Promise<void>;
+  /** Drop every reference and free nothing: the engine went, and its handles with it. */
+  forget(): void;
 }
 
 /** `free` lets go of a handle no reference is left to. */
@@ -62,6 +64,10 @@ export function createHandleCounts(free: (handle: number) => Promise<void> | voi
       const freed = [...counts.keys()].map((handle) => free(handle));
       counts.clear();
       return Promise.allSettled(freed).then(() => undefined);
+    },
+    forget() {
+      epoch += 1;
+      counts.clear();
     },
   };
 }

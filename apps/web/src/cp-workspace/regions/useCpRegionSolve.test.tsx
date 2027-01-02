@@ -81,7 +81,8 @@ const FOLD_JSON = JSON.stringify({
 });
 
 const exportCreasesAsFold = vi.hoisted(() => vi.fn());
-vi.mock('../../store/workspaceStore/oristudioCpRuntime', () => ({
+vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   exportOristudioCpCreasesAsFold: exportCreasesAsFold,
 }));
 

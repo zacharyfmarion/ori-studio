@@ -16,7 +16,8 @@ const { exportCp, exportRegion, sheetIndex } = vi.hoisted(() => ({
   exportRegion: vi.fn(async () => '{"region":true}'),
   sheetIndex: vi.fn(),
 }));
-vi.mock('../../store/workspaceStore/oristudioCpRuntime', () => ({
+vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   exportOristudioCpDocumentAsFold: exportCp,
   exportOristudioCpCreasesAsFold: exportRegion,
 }));

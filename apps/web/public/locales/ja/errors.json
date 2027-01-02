@@ -20,6 +20,8 @@
   },
   "cp": {
     "beingSaved": "展開図の保存中は変更できません。",
+    "endlessReflection": "この線は端に届くことも始点に戻ることもなく反射し続けるため、何も描画しませんでした。",
+    "engineRestarted": "この操作で問題が発生したため、取り消しました。展開図は操作前の状態のままです。",
     "foldProducedNothing": "これらの折り線には描画できる平坦な折り上がり形状がありません",
     "layerOrderNotApplied": "{{name}} にこの重なり順を適用できませんでした。図は変わっていません。",
     "layerOrderNotFolded": "これらの折り線をこの重なり順で折れませんでした。",

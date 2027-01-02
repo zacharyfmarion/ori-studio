@@ -15,7 +15,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use oristudio_cp::CreasePatternDocument;
 use oristudio_cp::cancel::{CancelHandle, CancelSource, RunId};
@@ -43,8 +43,12 @@ const MAX_TASK_SESSIONS: usize = 8;
 
 /// Managed engine state — one [`CpSession`] behind a `Mutex`, shared via `Arc` so
 /// each command can move a handle onto its `spawn_blocking` worker thread.
+///
+/// The slot is replaced, never the session inside it, once a command panics: the
+/// commands still waiting on the old session then fail with it, rather than run
+/// on whatever the page opens in the new one.
 pub struct CpEngine {
-    main: Arc<Mutex<CpSession>>,
+    main: Mutex<Arc<Mutex<CpSession>>>,
     tasks: Mutex<HashMap<u32, TaskSession>>,
     next_id: AtomicU32,
 }
@@ -52,12 +56,6 @@ pub struct CpEngine {
 struct TaskSession {
     engine: Arc<Mutex<CpSession>>,
     cancel: Arc<FoldCancel>,
-}
-impl std::ops::Deref for CpEngine {
-    type Target = Mutex<CpSession>;
-    fn deref(&self) -> &Self::Target {
-        &self.main
-    }
 }
 impl CpEngine {
     fn task(&self, id: u32) -> Result<TaskSession, EngineError> {
@@ -71,7 +69,17 @@ impl CpEngine {
     fn engine(&self, id: Option<u32>) -> Result<Arc<Mutex<CpSession>>, EngineError> {
         match id {
             Some(id) => Ok(self.task(id)?.engine),
-            None => Ok(Arc::clone(&self.main)),
+            None => Ok(Arc::clone(
+                &self.main.lock().unwrap_or_else(PoisonError::into_inner),
+            )),
+        }
+    }
+    /// Start the main session over if `crashed` is still it. A task session is
+    /// left to the page, which closes the one that crashed.
+    fn replace_crashed(&self, crashed: &Arc<Mutex<CpSession>>) {
+        let mut main = self.main.lock().unwrap_or_else(PoisonError::into_inner);
+        if Arc::ptr_eq(&main, crashed) {
+            *main = Arc::new(Mutex::new(CpSession::new()));
         }
     }
     fn open_task(&self) -> Result<u32, EngineError> {
@@ -123,7 +131,7 @@ impl CpEngine {
 }
 pub fn new_state() -> CpEngine {
     CpEngine {
-        main: Arc::new(Mutex::new(CpSession::new())),
+        main: Mutex::new(Arc::new(Mutex::new(CpSession::new()))),
         tasks: Mutex::new(HashMap::new()),
         next_id: AtomicU32::new(1),
     }
@@ -213,14 +221,32 @@ where
     T: Send + 'static,
 {
     let engine = state.engine(session_id)?;
+    run_on(&state, engine, f).await
+}
+
+/// Lock `engine` on a blocking thread and run `f` there. An `f` that panics takes
+/// that session with it, and the next command gets a new one.
+async fn run_on<T, F>(
+    state: &CpEngine,
+    engine: Arc<Mutex<CpSession>>,
+    f: F,
+) -> Result<T, EngineError>
+where
+    F: FnOnce(&mut CpSession) -> Result<T, EngineError> + Send + 'static,
+    T: Send + 'static,
+{
+    let running = Arc::clone(&engine);
     tauri::async_runtime::spawn_blocking(move || {
-        let mut session = engine
+        let mut session = running
             .lock()
             .map_err(|_| EngineError::new("engine_poisoned", "CP engine state is unavailable"))?;
         f(&mut session)
     })
     .await
-    .map_err(|_| EngineError::new("engine_task", "CP engine task did not complete"))?
+    .map_err(|_| {
+        state.replace_crashed(&engine);
+        EngineError::new("engine_task", "CP engine task did not complete")
+    })?
 }
 
 /// [`run`] with a cancel binding installed on the blocking thread.
@@ -249,17 +275,13 @@ where
         Some(id) => state.task(id)?.cancel,
         None => Arc::clone(cancel.inner()) as Arc<dyn CancelSource>,
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    run_on(&state, engine, move |session| {
         let _bound = oristudio_cp::cancel::bind(
             RunId::new(run_id).map(|run_id| CancelHandle::new(source, run_id)),
         );
-        let mut session = engine
-            .lock()
-            .map_err(|_| EngineError::new("engine_poisoned", "CP engine state is unavailable"))?;
-        f(&mut session)
+        f(session)
     })
     .await
-    .map_err(|_| EngineError::new("engine_task", "CP engine task did not complete"))?
 }
 
 // --- operation catalog ------------------------------------------------------
@@ -1145,11 +1167,12 @@ const CANCELLABLE_FOLD_COMMANDS: &[&str] = &[
 mod tests {
     use super::{
         CANCELLABLE_FOLD_COMMANDS, FoldCancel, MAX_TASK_SESSIONS, NATIVE_CP_COMMAND_NAMES,
-        new_cancel_state, new_state,
+        new_cancel_state, new_state, run_on,
     };
     use oristudio_cp::cancel::{CancelSource, RunId};
-    use oristudio_cp::session::CP_ENGINE_COMMANDS;
+    use oristudio_cp::session::{CP_ENGINE_COMMANDS, CpSession};
     use std::sync::atomic::Ordering;
+    use std::sync::{Arc, Mutex};
 
     const SQUARE_CP: &str =
         "2 0.0 0.0 1.0 0.0\n2 1.0 0.0 1.0 1.0\n2 1.0 1.0 0.0 1.0\n2 0.0 1.0 0.0 0.0\n";
@@ -1254,6 +1277,34 @@ mod tests {
         assert!(RunId::new(0).is_none());
     }
 
+    /// A command that panics ends its session for good: the lock is poisoned. The
+    /// next command gets a new one, and one that was already waiting on the old
+    /// session must not run on what the page has opened in the new one since.
+    #[test]
+    fn a_panic_replaces_the_session_for_the_next_command() {
+        let state = new_state();
+        let before = state.engine(None).unwrap();
+        let load = |session: &mut CpSession| session.load_cp(SQUARE_CP, "edit");
+        let on = |engine: &Arc<Mutex<CpSession>>| {
+            tauri::async_runtime::block_on(run_on(&state, Arc::clone(engine), load))
+        };
+        let handle = on(&before).expect("the session answers");
+
+        let crashed: Result<(), _> = tauri::async_runtime::block_on(run_on(
+            &state,
+            Arc::clone(&before),
+            |_: &mut CpSession| panic!("the kernel panicked"),
+        ));
+        assert_eq!(crashed.unwrap_err().code, "engine_task");
+
+        let after = state.engine(None).unwrap();
+        assert!(after.lock().unwrap().document_summary(handle).is_err());
+        assert_eq!(on(&after).expect("the new session answers"), handle);
+
+        assert_eq!(on(&before).unwrap_err().code, "engine_poisoned");
+        assert!(Arc::ptr_eq(&after, &state.engine(None).unwrap()));
+    }
+
     #[test]
     fn task_handles_and_cancellation_are_isolated_from_edit() {
         let state = new_state();
@@ -1264,7 +1315,13 @@ mod tests {
             cancel: std::sync::Arc::default(),
         };
         state.tasks.lock().unwrap().insert(1, task.clone());
-        let main_handle = state.lock().unwrap().load_cp(SQUARE_CP, "edit").unwrap();
+        let main_handle = state
+            .engine(None)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .load_cp(SQUARE_CP, "edit")
+            .unwrap();
         let task_handle = task
             .engine
             .lock()
@@ -1291,6 +1348,8 @@ mod tests {
         assert!(state.engine(Some(1)).is_err());
         assert_eq!(
             state
+                .engine(None)
+                .unwrap()
                 .lock()
                 .unwrap()
                 .document_summary(main_handle)
@@ -1309,14 +1368,28 @@ mod tests {
         for _ in 0..MAX_TASK_SESSIONS {
             state.open_task().unwrap();
         }
-        let edit = state.lock().unwrap().load_cp(SQUARE_CP, "edit").unwrap();
+        let edit = state
+            .engine(None)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .load_cp(SQUARE_CP, "edit")
+            .unwrap();
 
         state.end_page_sessions();
 
         assert!(state.tasks.lock().unwrap().is_empty());
         assert!(state.engine(Some(1)).is_err());
         // Edit's own session is not a task, and keeps its document.
-        assert!(state.lock().unwrap().document_summary(edit).is_ok());
+        assert!(
+            state
+                .engine(None)
+                .unwrap()
+                .lock()
+                .unwrap()
+                .document_summary(edit)
+                .is_ok()
+        );
         assert!(state.open_task().is_ok(), "the next page has room again");
     }
 
@@ -1345,10 +1418,13 @@ mod tests {
     fn load_and_summary_through_state() {
         let state = new_state();
         let handle = {
-            let mut session = state.lock().unwrap();
+            let main = state.engine(None).unwrap();
+            let mut session = main.lock().unwrap();
             session.load_cp(SQUARE_CP, "square").expect("load cp")
         };
         let summary = state
+            .engine(None)
+            .unwrap()
             .lock()
             .unwrap()
             .document_summary(handle)
@@ -1363,7 +1439,8 @@ mod tests {
     #[test]
     fn a_selection_serializes_as_the_selected_lines() {
         let state = new_state();
-        let mut session = state.lock().unwrap();
+        let main = state.engine(None).unwrap();
+        let mut session = main.lock().unwrap();
         let handle = session.load_cp(SQUARE_CP, "square").expect("load cp");
         let outcome = session
             .execute_selection_command(

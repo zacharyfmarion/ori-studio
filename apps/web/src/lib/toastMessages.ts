@@ -55,6 +55,16 @@ export function humanizeError(error: unknown, t: TFunction): string {
         'errors:cp.pinnedVertex',
         'That crease starts at a pinned vertex, so it cannot be lengthened. Unpin the vertex first, or extend a different crease.'
       );
+    case 'endless_reflection':
+      return t(
+        'errors:cp.endlessReflection',
+        'This line keeps reflecting without reaching an edge or coming back to where it started, so nothing was drawn.'
+      );
+    case 'cp_engine_restarted':
+      return t(
+        'errors:cp.engineRestarted',
+        'Something went wrong with that action, so it was undone. Your crease pattern is as it was before.'
+      );
     case 'cp_being_saved':
       return t(
         'errors:cp.beingSaved',

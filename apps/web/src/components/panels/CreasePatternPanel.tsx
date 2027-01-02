@@ -232,7 +232,7 @@ function CreasePatternPanelBody() {
   );
 
   const editableCp = oristudioCpDocument?.document ?? null;
-  const editableCpHandle = oristudioCpDocument?.handle ?? null;
+  const editableCpLoad = oristudioCpDocument?.loadSerial ?? null;
   const editableCpSummary = oristudioCpDocument?.summary ?? null;
   // Why the editable kernel refused this file, recorded by `loadCreasePattern`.
   // Only meaningful in the read-only state below, where there is no document.
@@ -374,7 +374,8 @@ function CreasePatternPanelBody() {
       return;
     }
 
-    const restoreKey = `${projectLoadId}:${editableCpHandle ?? 'none'}`;
+    // By load: the handle changes when a crashed engine is replaced.
+    const restoreKey = `${projectLoadId}:${editableCpLoad ?? 'none'}`;
     if (restoredNativeCanvasModelRef.current === restoreKey) return;
     restoredNativeCanvasModelRef.current = restoreKey;
     if (nativeActiveLineColor) setActiveCpLineColor(nativeActiveLineColor);
@@ -383,7 +384,7 @@ function CreasePatternPanelBody() {
     }
   }, [
     editableCp,
-    editableCpHandle,
+    editableCpLoad,
     nativeActiveLineColor,
     nativeCanvasToolOptions,
     projectLoadId,
@@ -770,7 +771,7 @@ function CreasePatternPanelBody() {
                     view={view}
                     menu={cpContextMenu}
                     extras={{
-                      cpDocumentHandle: editableCpHandle,
+                      cpDocumentHandle: oristudioCpDocument?.handle ?? null,
                       images: imageAnnotations,
                       regions: regionAnnotations,
                       overlayBoxes: bindings.overlayBoxes,
