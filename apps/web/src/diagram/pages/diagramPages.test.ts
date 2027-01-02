@@ -12,6 +12,7 @@ import {
 } from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
 import {
+  diagramHasArabicText,
   diagramUsesHanStyle,
   largestHeld,
   layoutDiagram,
@@ -393,24 +394,34 @@ describe('layoutDiagram', () => {
   });
 });
 
-describe('diagramUsesHanStyle', () => {
-  /** A diagram titled `title`, its one step's words `words` and its one label `label`. */
-  function diagram({
-    title = 'Crane',
-    words = 'Fold in half.',
-    label = 'A',
-  }: { title?: string; words?: string; label?: string } = {}): DiagramDocument {
-    const mark: KnownDiagramAnnotation = {
-      id: 'l-1',
-      kind: 'label',
-      from: [0.3, 0.3],
-      to: [0.3, 0.3],
-      text: label,
-    };
-    const step = { ...cpStep('s-1'), text: words, annotations: [mark] };
-    return insertSteps(createDiagram({ title, hanStyle: 'jp' }), [step], 0);
-  }
+/** A diagram titled `title`, its one step's words `words` and its one label `label`. */
+function diagram({
+  title = 'Crane',
+  words = 'Fold in half.',
+  label = 'A',
+}: { title?: string; words?: string; label?: string } = {}): DiagramDocument {
+  const mark: KnownDiagramAnnotation = {
+    id: 'l-1',
+    kind: 'label',
+    from: [0.3, 0.3],
+    to: [0.3, 0.3],
+    text: label,
+  };
+  const step = { ...cpStep('s-1'), text: words, annotations: [mark] };
+  return insertSteps(createDiagram({ title, hanStyle: 'jp' }), [step], 0);
+}
 
+describe('diagramHasArabicText', () => {
+  it('is true for a title, a step’s words or a label in the Arabic script, and for no other', () => {
+    expect(diagramHasArabicText(diagram({ title: 'كركي' }))).toBe(true);
+    expect(diagramHasArabicText(diagram({ words: 'از وسط تا بزنید.' }))).toBe(true);
+    expect(diagramHasArabicText(diagram({ label: 'أ' }))).toBe(true);
+    expect(diagramHasArabicText(diagram())).toBe(false);
+    expect(diagramHasArabicText(diagram({ title: 'עגור', words: '对折。' }))).toBe(false);
+  });
+});
+
+describe('diagramUsesHanStyle', () => {
   it('is false for a diagram in Latin letters alone, whatever its Han style', () => {
     expect(diagramUsesHanStyle(diagram())).toBe(false);
     expect(diagramUsesHanStyle({ ...diagram(), hanStyle: 'sc' })).toBe(false);

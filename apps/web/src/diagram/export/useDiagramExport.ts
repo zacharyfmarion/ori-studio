@@ -39,6 +39,7 @@ import { loadDiagramFonts, type DiagramFonts } from '../fonts/diagramFonts';
 import type { FontSubsetter } from '../fonts/fontSubset';
 import {
   diagramFontTexts,
+  diagramHasArabicText,
   enlargeArrowCount,
   preparedPages,
   type PreparedDiagramPages,
@@ -435,7 +436,10 @@ export function useDiagramExport(
           empty: empty.length,
           enlarged: stepsOf(document).filter((step) => step.zoom !== undefined).length,
         },
-        pdf || svg ? { titleBlock: hasTitleBlock(document.page) } : undefined
+        {
+          arabicText: diagramHasArabicText(document),
+          ...(pdf || svg ? { titleBlock: hasTitleBlock(document.page) } : {}),
+        }
       );
       toast.success(t('toasts:diagramExport.saved', 'Exported {{name}}', { name }));
       close();

@@ -742,8 +742,9 @@ export interface DiagramStepFilesExported {
  * those enlarged (Revision 2), `placed` those placed by hand and
  * `outsideMargin` those placed with a part past the margin — the one
  * placement notice the export lists, sent as `clash_bucket` — all bucketed.
- * `pages` is what the pages printed besides the steps, for the PDF and the
- * SVG: whether the first carried the title block. Step files have none.
+ * `content` is what else the diagram holds: whether any of its text is in the
+ * Arabic script and, for the PDF and the SVG, whether the first page carried
+ * the title block, which step files have none of.
  * Enums and buckets only: never the title, a step or a size.
  */
 export function trackDiagramExported(
@@ -757,12 +758,13 @@ export function trackDiagramExported(
     placed?: number;
     outsideMargin?: number;
   },
-  pages?: { titleBlock: boolean }
+  content: { arabicText: boolean; titleBlock?: boolean }
 ): void {
   const shown = (value: boolean) => (value ? 'shown' : 'hidden');
   track(ANALYTICS_EVENTS.diagramExported, {
     format,
-    ...(pages ? { title_block: shown(pages.titleBlock) } : {}),
+    arabic_text: content.arabicText ? 'yes' : 'no',
+    ...(content.titleBlock === undefined ? {} : { title_block: shown(content.titleBlock) }),
     ...(how === null
       ? {}
       : 'preset' in how

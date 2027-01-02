@@ -46,7 +46,7 @@ import {
 } from './diagramPageLayout';
 import { fontTextSetter } from './fontTextSetter';
 import { numbersByInk } from './stepNumberDisplay';
-import { textUsesHanStyle } from '../fonts/fontScripts';
+import { isArabicText, textUsesHanStyle } from '../fonts/fontScripts';
 import { UPLOAD_HAN_KEY, uploadTextRuns, type UploadTextRun } from '../upload/uploadText';
 import {
   layoutPicture,
@@ -545,6 +545,11 @@ export function diagramFontTexts(document: DiagramDocument): DiagramFontText[] {
       runFontText(text, face)
     ),
   ];
+}
+
+/** Whether any of the diagram's text is in the Arabic script, read off the texts the font loader reads. */
+export function diagramHasArabicText(document: DiagramDocument): boolean {
+  return diagramFontTexts(document).some(({ text }) => isArabicText(text));
 }
 
 /** `diagramUsesHanStyle` per document: the Page pane asks on every change to the store. */
