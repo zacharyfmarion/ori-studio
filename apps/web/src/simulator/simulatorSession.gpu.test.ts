@@ -45,6 +45,7 @@ vi.mock('@treemaker/origami-simulator', async (importOriginal) => {
       return () => undefined;
     }
     setHighlightTriangles() {}
+    setEmphasisTriangles() {}
     setFoldedOrder() {}
     render(camera: CameraUniforms) {
       drawn.push(camera);
@@ -165,6 +166,17 @@ describe('the camera a frame was drawn with', () => {
     const pinned = await session.setPinnedFaces([0]);
     expect(pinned).toMatchObject({ applied: 1, dropped: 0 });
     expect(pinned?.camera).toEqual(orbited?.camera);
+  });
+
+  it('goes with a frame drawn again to light up the pin a row points at', async () => {
+    load();
+    const before = await frame();
+    const frames = drawn.length;
+
+    const lit = await session.setEmphasizedFaces([0]);
+    expect(drawn).toHaveLength(frames + 1);
+    expect(lit?.bitmap).not.toBeNull();
+    expect(lit?.camera).toEqual(before.camera);
   });
 });
 

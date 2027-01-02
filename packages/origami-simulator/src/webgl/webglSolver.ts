@@ -146,6 +146,8 @@ export class WebglSolver implements SolverBackend {
   private meshRenderer: MeshRenderer | null = null;
   /** Held until the renderer exists; see {@link setHighlightTriangles}. */
   private highlightTriangles: ArrayLike<number> | null = null;
+  /** Held until the renderer exists; see {@link setEmphasisTriangles}. */
+  private emphasisTriangles: ArrayLike<number> | null = null;
   /** The same, for {@link setFoldedOrder}. */
   private foldedOrder: FoldedOrder | null = null;
   private readonly edgesVertices: [number, number][];
@@ -639,6 +641,16 @@ export class WebglSolver implements SolverBackend {
     this.meshRenderer?.setHighlightTriangles(triangles);
   }
 
+  /**
+   * The triangles a frame drawn with `highlight` draws over every layer — a pin
+   * the user is pointing at. Held as the highlight is; see
+   * {@link MeshRenderer.setEmphasisTriangles}.
+   */
+  setEmphasisTriangles(triangles: ArrayLike<number> | null): void {
+    this.emphasisTriangles = triangles;
+    this.meshRenderer?.setEmphasisTriangles(triangles);
+  }
+
   /** Draw every frame in the order of the finished flat fold, or by depth alone for null. Held as the highlight is. */
   setFoldedOrder(order: FoldedOrder | null): void {
     this.foldedOrder = order;
@@ -654,6 +666,7 @@ export class WebglSolver implements SolverBackend {
         simulated: true,
       });
       this.meshRenderer.setHighlightTriangles(this.highlightTriangles);
+      this.meshRenderer.setEmphasisTriangles(this.emphasisTriangles);
       this.meshRenderer.setFoldedOrder(this.foldedOrder);
     }
     return this.meshRenderer;

@@ -40,16 +40,9 @@ const SURFACE = { width: 400, height: 300 };
 const BOX: SimulatorGesture = {
   kind: 'box',
   rect: { left: 0, top: 0, right: 100, bottom: 100 },
-  shift: false,
   touch: false,
 };
-const CLICK: SimulatorGesture = {
-  kind: 'click',
-  point: { x: 5, y: 5 },
-  shift: false,
-  touch: false,
-};
-const SHIFT_CLICK: SimulatorGesture = { ...CLICK, shift: true };
+const CLICK: SimulatorGesture = { kind: 'click', point: { x: 5, y: 5 }, touch: false };
 
 /** A model with ten triangles, each its own crease-pattern face. */
 function model(): SimulatorModelView {
@@ -76,6 +69,7 @@ function fakeRuntime(extra: Partial<SimulatorToolsRuntime> = {}): SimulatorTools
       applied: 1,
       dropped: 0,
     })),
+    setEmphasizedFaces: vi.fn(async () => true),
     beginPull: vi.fn(async (): Promise<SimulatorPullStart | null> => 'pulling'),
     movePull: vi.fn(),
     endPull: vi.fn(async () => ({ movedCreases: 4 })),
@@ -170,9 +164,10 @@ describe('useSimulatorTools', () => {
     expect(storedPins()).toEqual([2, 7]);
     expect(runtime.setPinnedFaces).toHaveBeenLastCalledWith([2, 7], runtime.model);
     expect(tools().pinned).toEqual([2, 7]);
-    expect(tools().view.pinnedCount).toBe(2);
+    expect(tools().view.pinned).toEqual([2, 7]);
     // The canvas-2D tint: the triangles of the pinned faces.
     expect([...tools().highlights.pinned]).toEqual([2, 7]);
+    expect(tools().highlights.emphasized.size).toBe(0);
   });
 
   it('picks from the drawn frame on the canvas-2D path', async () => {
@@ -210,16 +205,43 @@ describe('useSimulatorTools', () => {
     expect(runtime.setPinnedFaces).not.toHaveBeenCalled();
   });
 
-  it('empties the pins when a plain click finds nothing, as Box Select does', async () => {
+  it('keeps the pins when a click or a box finds nothing', async () => {
+    // A click that missed the paper by a millimetre must not throw pins away.
     useWorkspaceStore.getState().setSimulatorPins(1, 'whole:1:all', [3]);
     const runtime = fakeRuntime({ pickFaces: vi.fn(async () => []) });
     render(options({ runtime }));
     await settle();
 
     act(() => tools().runGesture(CLICK, SURFACE));
+    act(() => tools().runGesture(BOX, SURFACE));
     await settle();
 
-    expect(storedPins()).toEqual([]);
+    expect(storedPins()).toEqual([3]);
+  });
+
+  it('pins or unpins a face with each click, and adds what a box reaches', async () => {
+    useWorkspaceStore.getState().setSimulatorPins(1, 'whole:1:all', [3]);
+    const pickFaces = vi
+      .fn<SimulatorToolsRuntime['pickFaces']>()
+      .mockResolvedValueOnce([6])
+      .mockResolvedValueOnce([1, 2])
+      .mockResolvedValueOnce([3]);
+    render(options({ runtime: fakeRuntime({ pickFaces }) }));
+    await settle();
+
+    act(() => tools().runGesture(CLICK, SURFACE));
+    await settle();
+    expect(storedPins()).toEqual([3, 6]);
+
+    // A box after clicks keeps what they pinned.
+    act(() => tools().runGesture(BOX, SURFACE));
+    await settle();
+    expect(storedPins()).toEqual([1, 2, 3, 6]);
+
+    // Clicking a pinned face again unpins it alone.
+    act(() => tools().runGesture(CLICK, SURFACE));
+    await settle();
+    expect(storedPins()).toEqual([1, 2, 6]);
   });
 
   it('drops a pick answered after the model was replaced', async () => {
@@ -244,9 +266,9 @@ describe('useSimulatorTools', () => {
       .mockImplementationOnce(async () => [5]);
     render(options({ runtime: fakeRuntime({ pickFaces }) }));
 
-    // Click pins face 5 alone; Shift-click then toggles it off again.
+    // A click pins face 5; a second click unpins it again.
     act(() => tools().runGesture(CLICK, SURFACE));
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     slow.resolve([5]);
     await settle();
 
@@ -269,7 +291,7 @@ describe('useSimulatorTools', () => {
     await settle();
     expect(storedPins()).toEqual([1]);
 
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
 
     expect(setPinnedFaces).toHaveBeenNthCalledWith(2, [1, 2], expect.anything());
@@ -292,9 +314,9 @@ describe('useSimulatorTools', () => {
 
     act(() => tools().runGesture(BOX, SURFACE));
     await settle();
-    act(() => tools().runGesture({ ...BOX, shift: true }, SURFACE));
+    act(() => tools().runGesture(BOX, SURFACE));
     vi.mocked(runtime.pickFaces).mockResolvedValueOnce([2]);
-    act(() => tools().runGesture({ ...BOX, shift: true }, SURFACE));
+    act(() => tools().runGesture(BOX, SURFACE));
     await settle();
 
     expect(reported).toEqual([
@@ -419,6 +441,94 @@ describe('useSimulatorTools', () => {
     expect(tools().view.options.pinThroughLayers).toBe(false);
   });
 
+  it('unpins one face from its row, leaving the rest, and reports it', async () => {
+    useWorkspaceStore.getState().setSimulatorPins(1, 'whole:1:all', [3, 5, 8]);
+    const runtime = fakeRuntime();
+    render(options({ runtime }));
+    await settle();
+
+    act(() => tools().verbs.removePin(5));
+    await settle();
+    expect(storedPins()).toEqual([3, 8]);
+    expect(runtime.setPinnedFaces).toHaveBeenLastCalledWith([3, 8], runtime.model);
+
+    // A face no longer pinned has nothing to remove, and nothing to report.
+    act(() => tools().verbs.removePin(5));
+    expect(tracked).toEqual([
+      {
+        event: 'simulator pin removed',
+        properties: { surface: 'simulate', pinned_count_bucket: '<=5' },
+      },
+    ]);
+  });
+
+  it('shows the pin a row points at, in the worker and on the canvas-2D path', async () => {
+    useWorkspaceStore.getState().setSimulatorPins(1, 'whole:1:all', [3, 5]);
+    const runtime = fakeRuntime();
+    render(options({ runtime }));
+    await settle();
+    const pinned = tools().highlights.pinned;
+
+    act(() => tools().verbs.emphasizePin(5, true));
+    await settle();
+    expect(runtime.setEmphasizedFaces).toHaveBeenLastCalledWith([5], runtime.model);
+    expect([...tools().highlights.emphasized]).toEqual([5]);
+    // The pinned tint keeps its identity, so the canvas-2D framing keeps its anchor.
+    expect(tools().highlights.pinned).toBe(pinned);
+
+    // Leaving another row takes nothing from this one.
+    act(() => tools().verbs.emphasizePin(3, false));
+    expect([...tools().highlights.emphasized]).toEqual([5]);
+
+    act(() => tools().verbs.emphasizePin(5, false));
+    await settle();
+    expect(runtime.setEmphasizedFaces).toHaveBeenLastCalledWith([], runtime.model);
+    expect(tools().highlights.emphasized.size).toBe(0);
+  });
+
+  it('drops the emphasis with its pin, since a removed row never says the pointer left', async () => {
+    useWorkspaceStore.getState().setSimulatorPins(1, 'whole:1:all', [3, 5]);
+    const runtime = fakeRuntime();
+    render(options({ runtime }));
+    await settle();
+
+    act(() => tools().verbs.emphasizePin(5, true));
+    act(() => tools().verbs.removePin(5));
+    await settle();
+
+    expect(tools().highlights.emphasized.size).toBe(0);
+    expect(runtime.setEmphasizedFaces).toHaveBeenLastCalledWith([], runtime.model);
+  });
+
+  it('asks the worker for no emphasis on the canvas-2D path, which draws its own', async () => {
+    useWorkspaceStore.getState().setSimulatorPins(1, 'whole:1:all', [3]);
+    const runtime = fakeRuntime({ gpuActive: false });
+    render(options({ runtime }));
+    await settle();
+
+    act(() => tools().verbs.emphasizePin(3, true));
+    await settle();
+    expect(runtime.setEmphasizedFaces).not.toHaveBeenCalled();
+    expect([...tools().highlights.emphasized]).toEqual([3]);
+  });
+
+  it('reports an emphasis the worker failed for no known reason, without a toast', async () => {
+    useWorkspaceStore.getState().setSimulatorPins(1, 'whole:1:all', [3]);
+    const setEmphasizedFaces = vi.fn(async (): Promise<boolean> => {
+      throw new Error('drawElements failed');
+    });
+    render(options({ runtime: fakeRuntime({ setEmphasizedFaces }) }));
+    await settle();
+
+    act(() => tools().verbs.emphasizePin(3, true));
+    await settle();
+    expect(toastError).not.toHaveBeenCalled();
+    expect(reported[0]?.context).toEqual({
+      surface: 'simulator:pins',
+      tags: { backend: 'gpu', reason: 'emphasis' },
+    });
+  });
+
   it('takes no gesture before the simulation is ready', async () => {
     const runtime = fakeRuntime({ pickFaces: vi.fn(async () => [1]) });
     render(options({ runtime, ready: false }));
@@ -532,7 +642,7 @@ describe('useSimulatorTools analytics', () => {
         properties: {
           surface: 'simulate',
           gesture: 'box',
-          mode: 'replace',
+          mode: 'add',
           depth: 'all-layers',
           outcome: 'changed',
           pinned_count_bucket: '<=5',
@@ -543,10 +653,10 @@ describe('useSimulatorTools analytics', () => {
         properties: {
           surface: 'simulate',
           gesture: 'click',
-          mode: 'replace',
+          mode: 'toggle',
           depth: 'front',
           outcome: 'empty',
-          pinned_count_bucket: '<=0',
+          pinned_count_bucket: '<=5',
         },
       },
     ]);

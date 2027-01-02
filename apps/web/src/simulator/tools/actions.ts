@@ -32,6 +32,13 @@ import type {
 export interface SimulatorToolVerbs {
   selectTool: (id: SimulatorToolId, source: SimulatorToolSelectSource) => void;
   clearPins: (source: SimulatorPinsClearSource) => void;
+  /** Unpin one face: a row's ×. */
+  removePin: (face: number) => void;
+  /**
+   * Point at one pin on the model, or stop: a row's hover and focus. Stopping
+   * leaves another pin's emphasis alone, so rows can say it in any order.
+   */
+  emphasizePin: (face: number, on: boolean) => void;
   setOption: (id: SimulatorToolOptionId, value: boolean, source: SimulatorToolOptionSource) => void;
   /** Let the pose a pull left go: the paper springs back to the fold. */
   springBack: (source: Exclude<SimulatorPoseReleaseSource, 'fold-control' | 'restart'>) => void;
@@ -41,7 +48,7 @@ export interface SimulatorToolVerbs {
 export interface SimulatorToolHost {
   /** Cmd is the navigate modifier, and has a name worth printing. */
   apple: boolean;
-  /** A finger: no Shift, no hover, and a tap toggles. */
+  /** A finger: it taps rather than clicks, and has no button to turn the model with. */
   coarse: boolean;
 }
 
@@ -69,6 +76,17 @@ export interface SimulatorToolToggle {
   set: (value: boolean) => void;
 }
 
+/** One pinned face, as a row of the tool window. */
+export interface SimulatorPinRow {
+  face: number;
+  label: string;
+  /** The ×'s name: it says which face it unpins. */
+  removeLabel: string;
+  remove: () => void;
+  /** Show this pin on the model over every layer, or stop. */
+  emphasize: (on: boolean) => void;
+}
+
 export interface SimulatorToolWindowModel {
   /** Which window: the Pin or Pull tool's, or the pins' and pose's under another tool. */
   kind: 'pin' | 'pull' | 'pins';
@@ -76,8 +94,13 @@ export interface SimulatorToolWindowModel {
   meta: string;
   instructions: readonly string[];
   toggles: readonly SimulatorToolToggle[];
-  /** Clear, while there are pins. The count is the header's `meta`. */
-  pins: { clearLabel: string; clear: () => void } | null;
+  /** The pins, one row each, and Clear, while there are any. The count is the header's `meta`. */
+  pins: {
+    listLabel: string;
+    rows: readonly SimulatorPinRow[];
+    clearLabel: string;
+    clear: () => void;
+  } | null;
   /** Spring back, while the paper holds a pose. */
   pose: { springBackLabel: string; springBack: () => void } | null;
   /** Pull with nothing pinned: pins come first, and the way to make some. */
@@ -168,7 +191,7 @@ export function simulatorToolButtons(
     active: view.activeToolId === tool.id,
     badge:
       view.activeToolId !== tool.id &&
-      ((tool.id === 'pin' && view.pinnedCount > 0) || (tool.id === 'pull' && view.posed)),
+      ((tool.id === 'pin' && view.pinned.length > 0) || (tool.id === 'pull' && view.posed)),
     select: () => verbs.selectTool(tool.id, surface),
   }));
 }
@@ -181,56 +204,53 @@ function pinCountLabel(t: TFunction, count: number): string {
   });
 }
 
-function pinInstructions(t: TFunction, host: SimulatorToolHost): string[] {
+/** How to turn the model with a tool in hand that takes the drag for itself. */
+function orbitInstruction(t: TFunction, host: SimulatorToolHost): string {
   if (host.coarse) {
-    return [
-      t('panels:simulator.tools.pin.touchBox', 'Drag a box to pin the faces inside it.'),
-      t('panels:simulator.tools.pin.touchTap', 'Tap a face to pin or unpin it.'),
-      t('panels:simulator.tools.pin.touchOrbit', 'Switch to Orbit to turn the model.'),
-    ];
+    return t('panels:simulator.tools.pin.touchOrbit', 'Switch to Orbit to turn the model.');
   }
+  return host.apple
+    ? t('panels:simulator.tools.pin.orbitApple', 'Cmd-drag turns the model.')
+    : t('panels:simulator.tools.pin.orbitMiddle', 'Drag with the middle button to turn the model.');
+}
+
+function pinInstructions(t: TFunction, host: SimulatorToolHost): string[] {
   return [
-    t(
-      'panels:simulator.tools.pin.box',
-      'Drag a box to pin the faces inside it, or click one face.'
-    ),
-    t(
-      'panels:simulator.tools.pin.shift',
-      'Shift-drag adds to the pins. Shift-click pins or unpins one face.'
-    ),
-    host.apple
-      ? t('panels:simulator.tools.pin.orbitApple', 'Cmd-drag turns the model.')
-      : t(
-          'panels:simulator.tools.pin.orbitMiddle',
-          'Drag with the middle button to turn the model.'
-        ),
+    t('panels:simulator.tools.pin.box', 'Drag a box to pin the faces inside it.'),
+    host.coarse
+      ? t('panels:simulator.tools.pin.touchTap', 'Tap a face to pin or unpin it.')
+      : t('panels:simulator.tools.pin.click', 'Click a face to pin or unpin it.'),
+    orbitInstruction(t, host),
   ];
 }
 
 function pullInstructions(t: TFunction, host: SimulatorToolHost): string[] {
-  const lines = [
+  return [
     t('panels:simulator.tools.pull.drag', 'Drag the paper to pull it. Pinned faces hold still.'),
     t(
       'panels:simulator.tools.pull.keep',
       'Let go and it stays. Play or scrub the fold to let it spring back.'
     ),
+    ...(host.coarse
+      ? []
+      : [t('panels:simulator.tools.pull.cancel', 'Esc while dragging puts it back.')]),
+    orbitInstruction(t, host),
   ];
-  if (host.coarse) {
-    return [
-      ...lines,
-      t('panels:simulator.tools.pin.touchOrbit', 'Switch to Orbit to turn the model.'),
-    ];
-  }
-  return [
-    ...lines,
-    t('panels:simulator.tools.pull.cancel', 'Esc while dragging puts it back.'),
-    host.apple
-      ? t('panels:simulator.tools.pin.orbitApple', 'Cmd-drag turns the model.')
-      : t(
-          'panels:simulator.tools.pin.orbitMiddle',
-          'Drag with the middle button to turn the model.'
-        ),
-  ];
+}
+
+/**
+ * A pinned face's row. Faces are numbered from 1 in the order the crease
+ * pattern keeps them, so a row keeps its name while others come and go.
+ */
+function pinRow(t: TFunction, face: number, verbs: SimulatorToolVerbs): SimulatorPinRow {
+  const number = face + 1;
+  return {
+    face,
+    label: t('panels:simulator.tools.pins.face', 'Face {{number}}', { number }),
+    removeLabel: t('panels:simulator.tools.pins.unpin', 'Unpin face {{number}}', { number }),
+    remove: () => verbs.removePin(face),
+    emphasize: (on: boolean) => verbs.emphasizePin(face, on),
+  };
 }
 
 function windowTitle(
@@ -251,7 +271,7 @@ function windowTitle(
 }
 
 function windowMeta(t: TFunction, view: SimulatorToolsView): string {
-  if (view.pinnedCount > 0) return pinCountLabel(t, view.pinnedCount);
+  if (view.pinned.length > 0) return pinCountLabel(t, view.pinned.length);
   if (view.posed) return t('panels:simulator.tools.pose.meta', 'Posed');
   return t('panels:simulator.tools.instructions', 'Instructions');
 }
@@ -289,7 +309,7 @@ export function simulatorToolWindow(
   if (!sections) return null;
   return {
     kind: sections.kind,
-    title: windowTitle(t, sections.kind, view.pinnedCount),
+    title: windowTitle(t, sections.kind, view.pinned.length),
     meta: windowMeta(t, view),
     instructions: !sections.instructions
       ? []
@@ -304,6 +324,8 @@ export function simulatorToolWindow(
     })),
     pins: sections.pins
       ? {
+          listLabel: t('panels:simulator.tools.pins.list', 'Pinned faces'),
+          rows: view.pinned.map((face) => pinRow(t, face, verbs)),
           clearLabel: t('panels:simulator.tools.pins.clear', 'Clear pins'),
           clear: () => verbs.clearPins('tool-window'),
         }
@@ -334,7 +356,7 @@ export function simulatorToolWindow(
  */
 export function simulatorToolMenuVerbs(view: SimulatorToolsView): SimulatorShortcutId[] {
   const verbs: SimulatorShortcutId[] = [];
-  if (view.pinnedCount > 0) verbs.push('simulator.pins.clear');
+  if (view.pinned.length > 0) verbs.push('simulator.pins.clear');
   if (view.posed) verbs.push('simulator.pull.springBack');
   return verbs;
 }

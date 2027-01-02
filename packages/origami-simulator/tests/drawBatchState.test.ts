@@ -173,8 +173,8 @@ interface Run {
   after?: GlState;
 }
 
-/** A context as GlCore leaves it, a mesh on it with the highlight set, and the frame's clearing render. */
-function open(): Run {
+/** A context as GlCore leaves it, and a mesh on it. */
+function meshOnRaster(): Run {
   const { positions, topology } = mesh();
   const raster = createGlRaster({ positions, topology }, { width: SIZE, height: SIZE });
   const gl = raster.gl;
@@ -188,9 +188,19 @@ function open(): Run {
   );
   const core = { gl, getTexture: (name: string) => textures.get(name) } as unknown as GlCore;
   const renderer = new MeshRenderer(core, topology, { sheet: 2, perspectiveDepth: true });
-  renderer.setHighlightTriangles([2, 4]);
-  renderer.render(CAMERA, { ...OPAQUE, showFaces: false }, null);
   return { raster, mesh: renderer };
+}
+
+/**
+ * A mesh with the highlight set, and the lower square's first triangle — under
+ * the upper square — emphasized, after the frame's clearing render.
+ */
+function open(): Run {
+  const run = meshOnRaster();
+  run.mesh.setHighlightTriangles([2, 4]);
+  run.mesh.setEmphasisTriangles([0]);
+  run.mesh.render(CAMERA, { ...OPAQUE, showFaces: false }, null);
+  return run;
 }
 
 /** `steps` in one batch: the state copy sends only what changes. */
@@ -281,6 +291,7 @@ describe('a draw batch’s state copy', () => {
     expect(color.some((c) => c.startsWith('blend(') && c.includes(':0,0,1,0.4@0.5'))).toBe(true);
     expect(color.some((c) => c.startsWith('blend(') && c.includes(':0,1,0,0.2@0.5'))).toBe(true);
     expect(color.some((c) => c.startsWith('h:t'))).toBe(true);
+    expect(color.some((c) => c.startsWith('h:t0'))).toBe(true);
     expect(color.some((c) => c.startsWith('blend(') && c.includes('[e1@0.5'))).toBe(true);
     expect(color.some((c) => c === 'e3' || c === 'e11')).toBe(true);
     // No copied mask triangle paints: masks write no colour.
@@ -469,6 +480,33 @@ describe('a draw batch’s state copy', () => {
     expect(draws).toHaveLength(2);
     expect(draws[1]!.vertexArray.id).toBe(draws[0]!.vertexArray.id);
     expect(draws[1]!.elements?.buffer.source).toBe(draws[0]!.elements?.buffer.source);
+  });
+});
+
+describe('emphasized triangles on the raster', () => {
+  /** One frame of the mesh with `emphasis` set, the highlight asked for or not. */
+  function frame(emphasis: number[] | null, options: MeshDrawOptions = { highlight: true }) {
+    const run = meshOnRaster();
+    run.mesh.setEmphasisTriangles(emphasis);
+    run.mesh.render(CAMERA, { ...OPAQUE, showEdges: true }, null, options);
+    return run.raster.frame();
+  }
+
+  it('show over the layers in front of them, and leave the depth the paper wrote', () => {
+    // From this camera the lower square hides the upper one.
+    const plain = frame(null);
+    const emphasized = frame([2]);
+    expect(plain.color.some((c) => /^t[23]$/.test(c))).toBe(false);
+    const shown = emphasized.color.filter(
+      (c, i) => c.startsWith('h:t2') && /^t[01]$/.test(plain.color[i]!)
+    );
+    expect(shown.length).toBeGreaterThan(0);
+    // So the creases still test against the faces in front, as they did.
+    expect(Array.from(emphasized.depth)).toEqual(Array.from(plain.depth));
+  });
+
+  it('never show in a frame that does not ask for the highlight — an export', () => {
+    expect(frame([0], {}).color).toEqual(frame(null, {}).color);
   });
 });
 

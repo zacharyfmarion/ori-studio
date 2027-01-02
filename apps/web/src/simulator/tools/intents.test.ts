@@ -11,41 +11,28 @@ type PinGesture = Exclude<SimulatorGesture, { kind: 'pull' }>;
 const box = (extra: Partial<Extract<SimulatorGesture, { kind: 'box' }>> = {}): PinGesture => ({
   kind: 'box',
   rect: { left: 10, top: 20, right: 110, bottom: 220 },
-  shift: false,
   touch: false,
   ...extra,
 });
 const click = (extra: Partial<Extract<SimulatorGesture, { kind: 'click' }>> = {}): PinGesture => ({
   kind: 'click',
   point: { x: 30, y: 40 },
-  shift: false,
   touch: false,
   ...extra,
 });
 
 describe('pinIntentFor', () => {
+  // Pins only accumulate from a gesture: a box adds, a click or a tap toggles.
   it.each([
-    ['box', box(), THROUGH, { gesture: 'box', mode: 'replace', reach: 'all-layers' }],
-    ['box, layers off', box(), VISIBLE, { gesture: 'box', mode: 'replace', reach: 'visible' }],
-    [
-      'Shift+box',
-      box({ shift: true }),
-      THROUGH,
-      { gesture: 'box', mode: 'add', reach: 'all-layers' },
-    ],
+    ['box', box(), THROUGH, { gesture: 'box', mode: 'add', reach: 'all-layers' }],
+    ['box, layers off', box(), VISIBLE, { gesture: 'box', mode: 'add', reach: 'visible' }],
     [
       'finger box',
       box({ touch: true }),
       VISIBLE,
       { gesture: 'box', mode: 'add', reach: 'visible' },
     ],
-    ['click', click(), THROUGH, { gesture: 'click', mode: 'replace', reach: 'front' }],
-    [
-      'Shift+click',
-      click({ shift: true }),
-      THROUGH,
-      { gesture: 'click', mode: 'toggle', reach: 'front' },
-    ],
+    ['click', click(), THROUGH, { gesture: 'click', mode: 'toggle', reach: 'front' }],
     ['tap', click({ touch: true }), THROUGH, { gesture: 'tap', mode: 'toggle', reach: 'front' }],
   ] as const)('%s', (_name, gesture, options, expected) => {
     expect(pinIntentFor(gesture, options, SURFACE)).toMatchObject({

@@ -52,8 +52,8 @@ export type SimulatorToolNotice = 'recovered' | 'strained';
 /** What the tools show, read by the rail, the window and the cursor. */
 export interface SimulatorToolsView {
   activeToolId: SimulatorToolId;
-  /** Faces pinned on the model on screen. */
-  pinnedCount: number;
+  /** The crease-pattern faces pinned on the model on screen, ascending. */
+  pinned: readonly number[];
   options: SimulatorToolOptions;
   notices: readonly SimulatorToolNotice[];
   /** The paper holds a pose a pull left it in, rather than following the fold. */
@@ -73,7 +73,7 @@ export interface SimulatorToolWindowSections {
   /** How to use the tool, for as long as it has nothing else to report. */
   instructions: boolean;
   options: readonly SimulatorToolOptionId[];
-  /** The pinned count, with Clear. */
+  /** The pins, one row each, with Clear. */
   pins: boolean;
   /** Spring back, while the paper holds a pose. */
   pose: boolean;
@@ -115,11 +115,6 @@ export interface CssSize {
 export interface SimulatorPointerInput {
   kind: 'down' | 'move' | 'up' | 'cancel';
   point: CssPoint;
-  /**
-   * Shift is held. Read from the press, as Edit reads it for a box select, so
-   * letting go of Shift halfway through does not change what the box does.
-   */
-  shift: boolean;
   /** A finger, rather than a mouse or a pen. */
   touch: boolean;
 }
@@ -129,8 +124,8 @@ export interface SimulatorPointerInput {
  * finishes, or each step of a pull, which acts as it goes rather than at the end.
  */
 export type SimulatorGesture =
-  | { kind: 'box'; rect: CssRect; shift: boolean; touch: boolean }
-  | { kind: 'click'; point: CssPoint; shift: boolean; touch: boolean }
+  | { kind: 'box'; rect: CssRect; touch: boolean }
+  | { kind: 'click'; point: CssPoint; touch: boolean }
   | { kind: 'pull'; phase: SimulatorPullPhase; point: CssPoint; touch: boolean };
 
 /** A pull's steps: the press, each move, and letting go — kept, or abandoned. */
@@ -150,8 +145,11 @@ export interface SimulatorGestureEngine<S> {
   reduce(state: S, input: SimulatorPointerInput): SimulatorGestureOutput<S>;
 }
 
-/** How a pick combines with the pins already set. */
-export type PinMode = 'replace' | 'add' | 'toggle';
+/**
+ * How a pick combines with the pins already set: a box adds what it reaches,
+ * and a click toggles the face it hits. Nothing replaces the set; Clear empties it.
+ */
+export type PinMode = 'add' | 'toggle';
 
 /**
  * Which faces a pick reached: every layer centred in a box, only what shows in

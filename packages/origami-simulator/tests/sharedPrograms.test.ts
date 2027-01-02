@@ -68,6 +68,7 @@ describe('the programs the meshes of one context share', () => {
     const first = shared.mesh();
     const second = shared.mesh();
     first.setHighlightTriangles([1]);
+    first.setEmphasisTriangles([0]);
     first.render(CAMERA, TRANSLUCENT_WITH_AUX, null, {
       tint: [1, 0, 0, 0.5],
       tintClip: { plane: [1, 0, 0, 0], tint: [0, 1, 0, 0.5] },

@@ -774,8 +774,8 @@ export interface Folded3dMeshFrame {
 
 /**
  * A simulation's frame drawn again with no solver step behind it, for a new
- * camera or new settings. Its bitmap is null when the worker drew straight to a
- * transferred canvas.
+ * camera, new settings or a pin pointed at. Its bitmap is null when the worker
+ * drew straight to a transferred canvas.
  */
 export type SimulatorRedraw = Folded3dMeshFrame;
 
@@ -1618,6 +1618,23 @@ const api = {
       : { bitmap: null, camera: null };
     const result: SimulatorPinResult = { applied, dropped, bitmap, camera };
     return bitmap ? transfer(result, [bitmap]) : result;
+  },
+
+  /**
+   * Draw these crease-pattern faces over every layer, in the pin tint, until
+   * the next call: the pin a tool window row points at. It moves nothing, and
+   * an export never shows it. Only a GPU-render session draws it; the
+   * canvas-2D fallback draws its own on the main thread. Null for one of those,
+   * and for a session that has gone.
+   */
+  async setEmphasizedFaces(
+    faces: readonly number[],
+    token?: SimulatorSessionToken
+  ): Promise<SimulatorRedraw | null> {
+    const active = sessionFor(token);
+    if (!active?.gpuRender) return null;
+    active.gpuRender.setEmphasisTriangles(trianglesOfFaces(active, faces));
+    return drawFrame(active.gpuRender, active.view);
   },
 
   /**
@@ -2846,6 +2863,16 @@ function followFit(
  */
 function measureAgain(active: Session): void {
   (active.view.framing ??= createFramingFollow()).measuredSettled = false;
+}
+
+/** The triangles of these crease-pattern faces; ids this model does not have find none. */
+function trianglesOfFaces(active: Session, faces: readonly number[]): number[] {
+  const wanted = new Set(faces);
+  const triangles: number[] = [];
+  for (let triangle = 0; triangle < active.faceGroups.length; triangle += 1) {
+    if (wanted.has(active.faceGroups[triangle]!)) triangles.push(triangle);
+  }
+  return triangles;
 }
 
 /**

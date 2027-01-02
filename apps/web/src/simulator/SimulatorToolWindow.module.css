@@ -15,6 +15,41 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+/*
+ * The pins, one row each. Capped at about six rows, so Clear stays in view
+ * under a box that pinned dozens of faces.
+ */
+.pins {
+  display: grid;
+  max-height: calc(6 * 28px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* Hugs its ×, so it rounds as the × does. */
+.pin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-left: 8px;
+  border-radius: var(--radius);
+}
+
+.pin:hover,
+.pin:focus-within {
+  background: var(--bg-surface);
+}
+
+.pinLabel {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A button that acts on what the tool made: Clear pins, Spring back, Pin faces. */
 .action {
   justify-self: start;

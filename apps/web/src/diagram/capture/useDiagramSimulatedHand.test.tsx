@@ -32,7 +32,6 @@ const SURFACE = { width: 400, height: 300 };
 const CLICK: SimulatorGesture = {
   kind: 'click',
   point: { x: 5, y: 5 },
-  shift: false,
   touch: false,
 };
 const pull = (phase: 'begin' | 'move' | 'end' | 'cancel'): SimulatorGesture => ({

@@ -84,6 +84,18 @@ export function trackSimulatorPinsCleared(
   });
 }
 
+export function trackSimulatorPinRemoved(
+  input: OnSurface & {
+    /** How many faces are pinned after the row's pin was removed. */
+    pinnedCount: number;
+  }
+): void {
+  track(ANALYTICS_EVENTS.simulatorPinRemoved, {
+    surface: input.surface,
+    pinned_count_bucket: pinBucket(input.pinnedCount),
+  });
+}
+
 export function trackSimulatorToolOptionChanged(
   input: OnSurface & {
     tool: SimulatorToolId;

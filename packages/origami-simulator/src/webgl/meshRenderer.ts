@@ -1191,6 +1191,18 @@ function clampRange(value: number, limit: number): number {
 export const DEFAULT_HIGHLIGHT_COLOR: readonly [number, number, number] = [0.38, 0.69, 0.94];
 /** How far a highlighted face is mixed toward its tint. */
 export const DEFAULT_HIGHLIGHT_MIX = 0.45;
+/**
+ * How far an emphasized face is mixed toward the highlight's tint: far enough
+ * to stand out from the highlighted faces around it, short of flat colour, so
+ * its shading still says which way it faces.
+ */
+export const EMPHASIS_MIX = 0.8;
+
+/** Some of the mesh's triangles, for a pass that redraws them. */
+interface TriangleSubset extends Elements {
+  /** Indices, three per triangle. */
+  count: number;
+}
 /** What the tint uniforms hold after a highlight pass: equal to no draw's tint. */
 const HIGHLIGHT_TINT_LOADED: readonly [number, number, number, number] = [NaN, NaN, NaN, NaN];
 
@@ -1254,9 +1266,10 @@ export class MeshRenderer {
   private table: PaperTable | null = null;
   /** The mesh in the order of its finished fold, or null to draw it by depth ({@link setFoldedOrder}). */
   private ordered: { paper: OrderedDraw; corners: Elements } | null = null;
-  private highlight: Elements | null = null;
-  /** Indices (three per triangle) in the highlight buffer. */
-  private highlightCount = 0;
+  /** See {@link setHighlightTriangles}. */
+  private highlight: TriangleSubset | null = null;
+  /** See {@link setEmphasisTriangles}. */
+  private emphasis: TriangleSubset | null = null;
   /**
    * The tint the face program's `u_tintColor`/`u_tintMix` hold now, or null
    * while they mix nothing — so a run of untinted draws uploads nothing, and a
@@ -1423,12 +1436,31 @@ export class MeshRenderer {
    * null or an empty list highlights nothing.
    */
   setHighlightTriangles(triangles: ArrayLike<number> | null): void {
+    this.highlight = this.replaceSubset(this.highlight, triangles);
+  }
+
+  /**
+   * The triangles a frame drawn with `highlight` redraws over every layer,
+   * mixed {@link EMPHASIS_MIX} toward the highlight's tint — a pin the user is
+   * pointing at, which may be buried under other layers. Drawn after the
+   * highlight, with no depth test and no depth write, so it shows wherever
+   * the face is and the creases still draw over it. Triangle indices into the
+   * mesh; any outside it are ignored, and null or an empty list emphasizes
+   * nothing.
+   */
+  setEmphasisTriangles(triangles: ArrayLike<number> | null): void {
+    this.emphasis = this.replaceSubset(this.emphasis, triangles);
+  }
+
+  /** `previous` released, and `triangles` in an element buffer of their own. */
+  private replaceSubset(
+    previous: TriangleSubset | null,
+    triangles: ArrayLike<number> | null
+  ): TriangleSubset | null {
     const gl = this.gl;
     // It binds VAOs, so a batch open now no longer knows which one is bound.
     if (this.drawBatch) this.drawBatch.vao = undefined;
-    if (this.highlight) deleteElements(gl, this.highlight);
-    this.highlight = null;
-    this.highlightCount = 0;
+    if (previous) deleteElements(gl, previous);
     const triangleCount = this.faceCount / 3;
     const subset: number[] = [];
     for (let i = 0; i < (triangles?.length ?? 0); i += 1) {
@@ -1440,10 +1472,38 @@ export class MeshRenderer {
         this.faceIndices[triangle * 3 + 2]!
       );
     }
-    if (subset.length === 0) return;
-    this.highlight = uploadElements(gl, Uint32Array.from(subset));
+    if (subset.length === 0) return null;
+    const elements = uploadElements(gl, Uint32Array.from(subset));
     gl.bindVertexArray(null);
-    this.highlightCount = subset.length;
+    return { ...elements, count: subset.length };
+  }
+
+  /**
+   * Redraw `subset` through the face program, mixed `mix` toward `color`, on
+   * whatever depth state the caller set. Before the creases, which draw on top.
+   */
+  private drawTintedSubset(
+    subset: TriangleSubset,
+    color: readonly [number, number, number],
+    mix: number
+  ): void {
+    const gl = this.gl;
+    const batch = this.drawBatch;
+    gl.bindVertexArray(subset.vao);
+    // A tinted subset changes the bound VAO and the tint uniforms.
+    if (batch) {
+      batch.vao = subset.vao;
+      batch.face = undefined;
+    }
+    this.setVec3(this.faceProgram, this.faceUniforms, 'u_tintColor', color);
+    this.setFloat(this.faceProgram, this.faceUniforms, 'u_tintMix', mix);
+    // Not a tint any draw asked for, so the next tinted draw always uploads.
+    this.loadedTint = HIGHLIGHT_TINT_LOADED;
+    // The tint is the whole triangle's: no clip.
+    this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', 0);
+    this.loadedClip = null;
+    batch?.state.flush();
+    gl.drawElements(gl.TRIANGLES, subset.count, gl.UNSIGNED_INT, 0);
   }
 
   render(
@@ -1598,38 +1658,28 @@ export class MeshRenderer {
         gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
       }
 
+      const highlightColor = settings.highlightColor ?? DEFAULT_HIGHLIGHT_COLOR;
       // The same triangles through the same shader, so they land at the same
       // depth and LEQUAL lets them over: a highlighted face that is hidden stays
       // hidden. Before the creases, which draw on top of the tint.
       if (options.highlight && this.highlight) {
-        gl.bindVertexArray(this.highlight.vao);
-        // Highlight changes the bound VAO and tint uniforms.
-        if (batch) {
-          batch.vao = this.highlight.vao;
-          batch.face = undefined;
-        }
-        this.setVec3(
-          this.faceProgram,
-          this.faceUniforms,
-          'u_tintColor',
-          settings.highlightColor ?? DEFAULT_HIGHLIGHT_COLOR
-        );
-        this.setFloat(
-          this.faceProgram,
-          this.faceUniforms,
-          'u_tintMix',
-          settings.highlightMix ?? DEFAULT_HIGHLIGHT_MIX
-        );
-        // Not a tint any draw asked for, so the next tinted draw always uploads.
-        this.loadedTint = HIGHLIGHT_TINT_LOADED;
-        // The highlight is the whole triangle's: no clip.
-        this.setFloat(this.faceProgram, this.faceUniforms, 'u_clipOn', 0);
-        this.loadedClip = null;
-        batch?.state.flush();
         // Paper the fold's order hides can be nearer than what was painted over it.
         if (ordered) s.depthFunc(gl.EQUAL);
-        gl.drawElements(gl.TRIANGLES, this.highlightCount, gl.UNSIGNED_INT, 0);
+        this.drawTintedSubset(
+          this.highlight,
+          highlightColor,
+          settings.highlightMix ?? DEFAULT_HIGHLIGHT_MIX
+        );
         if (ordered) s.depthFunc(gl.LEQUAL);
+      }
+      // Over every layer, however they are stacked, and leaving the depth buffer
+      // as the paper left it for the creases drawn next.
+      if (options.highlight && this.emphasis) {
+        s.depthFunc(gl.ALWAYS);
+        s.depthMask(false);
+        this.drawTintedSubset(this.emphasis, highlightColor, EMPHASIS_MIX);
+        s.depthFunc(gl.LEQUAL);
+        s.depthMask(!translucent);
       }
     }
 
@@ -1784,7 +1834,7 @@ export class MeshRenderer {
     gl.deleteVertexArray(this.edgeVao);
     if (this.masks) deleteElements(gl, this.masks);
     if (this.virtual) gl.deleteTexture(this.virtual.texture);
-    if (this.highlight) deleteElements(gl, this.highlight);
+    for (const subset of [this.highlight, this.emphasis]) if (subset) deleteElements(gl, subset);
     if (this.table) deletePaperTable(gl, this.table);
     this.dropOrder();
   }

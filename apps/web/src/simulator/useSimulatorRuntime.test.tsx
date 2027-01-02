@@ -145,6 +145,9 @@ const client = {
       camera: null,
     })
   ),
+  setEmphasizedFaces: vi.fn(
+    async (_faces: number[], _token?: number): Promise<SimulatorRedraw | null> => null
+  ),
   pickFaces: vi.fn(async (): Promise<number[] | null> => [1]),
   beginPull: vi.fn(
     async (
@@ -447,6 +450,24 @@ describe('what a frame the worker drew says about itself', () => {
 
     expect(frames.map((frame) => frame.camera)).toEqual([camera(2), camera(3), camera(4)]);
     expect(frames.map((frame) => frame.measured ?? null)).toEqual([null, null, null]);
+  });
+
+  it('hands on the camera of the frame that lights up a pin', async () => {
+    client.setEmphasizedFaces.mockImplementationOnce(async () => ({
+      bitmap: bitmap(),
+      camera: camera(5),
+    }));
+    await act(async () => root?.render(<FrameProbe paused />));
+    await settleLoads();
+
+    let drew: boolean | undefined;
+    await act(async () => {
+      drew = await live?.setEmphasizedFaces([2], live.model!);
+    });
+
+    expect(client.setEmphasizedFaces).toHaveBeenCalledWith([2], expect.anything());
+    expect(drew).toBe(true);
+    expect(frames.map((frame) => frame.camera)).toEqual([camera(5)]);
   });
 
   it('hands on nothing for a redraw drawn straight to the canvas', async () => {

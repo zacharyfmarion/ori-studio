@@ -48,16 +48,9 @@ const SURFACE = { width: 400, height: 300 };
 const BOX: SimulatorGesture = {
   kind: 'box',
   rect: { left: 0, top: 0, right: 100, bottom: 100 },
-  shift: false,
   touch: false,
 };
-const CLICK: SimulatorGesture = {
-  kind: 'click',
-  point: { x: 5, y: 5 },
-  shift: false,
-  touch: false,
-};
-const SHIFT_CLICK: SimulatorGesture = { ...CLICK, shift: true };
+const CLICK: SimulatorGesture = { kind: 'click', point: { x: 5, y: 5 }, touch: false };
 
 /** What a Diagram step would scope its pins by. */
 interface StepScope {
@@ -87,6 +80,7 @@ function fakeRuntime(extra: Partial<SimulatorToolsRuntime> = {}): SimulatorTools
       applied: 1,
       dropped: 0,
     })),
+    setEmphasizedFaces: vi.fn(async () => true),
     beginPull: vi.fn(async (): Promise<SimulatorPullStart | null> => 'pulling'),
     movePull: vi.fn(),
     endPull: vi.fn(async () => ({ movedCreases: 4 })),
@@ -302,9 +296,9 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
       .mockImplementationOnce(async () => [5]);
     render(options(state.port, { runtime: fakeRuntime({ pickFaces }) }));
 
-    // Click pins face 5 alone; Shift-click then toggles it off again.
+    // A click pins face 5; a second click unpins it again.
     act(() => tools().runGesture(CLICK, SURFACE));
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     slow.resolve([5]);
     await settle();
 
@@ -329,7 +323,7 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
 
     act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
 
     expect(setPinnedFaces).toHaveBeenNthCalledWith(2, [1, 2], expect.anything());
@@ -356,7 +350,7 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
     expect(tools().pinned).toEqual([1]);
 
     // A pick made on the picture still on screen lands in that picture's scope.
-    act(() => tools().runGesture({ ...CLICK, shift: true }, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
     expect(state.pinsOf('a')).toEqual([1, 3]);
     expect(state.pinsOf('b')).toEqual([8]);
@@ -505,7 +499,7 @@ describe('adopting what a restore put back (adoptRestored)', () => {
 
     expect(state.pinsOf('a')).toEqual([2, 6]);
     expect(tools().pinned).toEqual([2, 6]);
-    expect(tools().view).toMatchObject({ pinnedCount: 2, posed: true });
+    expect(tools().view).toMatchObject({ pinned: [2, 6], posed: true });
     // Each test face is its own triangle.
     expect(pinnedTriangles()).toEqual([2, 6]);
     expect(runtime.setPinnedFaces).not.toHaveBeenCalled();
@@ -529,7 +523,7 @@ describe('adopting what a restore put back (adoptRestored)', () => {
     act(() => tools().adoptRestored({ pins: [2, 6], posed: false }));
     await settle();
 
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
     expect(setPinnedFaces).toHaveBeenCalledTimes(1);
     expect(setPinnedFaces).toHaveBeenLastCalledWith([2, 5, 6], runtime.model);
@@ -537,7 +531,7 @@ describe('adopting what a restore put back (adoptRestored)', () => {
 
     // A fresh adoption, then an edit the worker refuses: back to what it adopted.
     act(() => tools().adoptRestored({ pins: [1], posed: false }));
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
     expect(setPinnedFaces).toHaveBeenLastCalledWith([1, 9], runtime.model);
     expect(state.pinsOf('a')).toEqual([1]);
@@ -557,7 +551,7 @@ describe('adopting what a restore put back (adoptRestored)', () => {
     await settle();
 
     expect(state.pinsOf('a')).toEqual([]);
-    expect(tools().view).toMatchObject({ pinnedCount: 0, posed: false });
+    expect(tools().view).toMatchObject({ pinned: [], posed: false });
     expect(pinnedTriangles()).toEqual([]);
     // Only the scope's own set, sent when the model bound.
     expect(runtime.setPinnedFaces).toHaveBeenCalledTimes(1);
@@ -595,11 +589,11 @@ describe('adopting what a restore put back (adoptRestored)', () => {
     expect(runtime.setPinnedFaces).not.toHaveBeenCalled();
     expect(events('simulator pins edited')).toEqual([]);
 
-    // One aimed at the paper as it is now applies as usual.
+    // One aimed at the paper as it is now applies as usual: the click adds the face it hit.
     act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
-    expect(state.pinsOf('a')).toEqual([5]);
-    expect(runtime.setPinnedFaces).toHaveBeenLastCalledWith([5], runtime.model);
+    expect(state.pinsOf('a')).toEqual([2, 5]);
+    expect(runtime.setPinnedFaces).toHaveBeenLastCalledWith([2, 5], runtime.model);
   });
 
   it('reports no fold move under an adopted set, and does again after the next edit', async () => {
@@ -615,7 +609,7 @@ describe('adopting what a restore put back (adoptRestored)', () => {
     act(() => tools().observeFrame(quietFrame({ foldPercent: 60 })));
     expect(events('simulator pinned fold moved')).toEqual([]);
 
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
     act(() => tools().observeFrame(quietFrame({ foldPercent: 60 })));
     act(() => tools().observeFrame(quietFrame({ foldPercent: 30 })));
@@ -658,12 +652,12 @@ describe('a new model’s pins (pinsOnLoad)', () => {
 
     expect(runtime.setPinnedFaces).not.toHaveBeenCalled();
     expect(state.pinsOf('a')).toEqual([1, 3]);
-    expect(tools().view).toMatchObject({ pinnedCount: 2, posed: true });
+    expect(tools().view).toMatchObject({ pinned: [1, 3], posed: true });
     expect(hand).toEqual([]);
     expect(tracked).toEqual([]);
 
     // The next edit sends the restored set with it.
-    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    act(() => tools().runGesture(CLICK, SURFACE));
     await settle();
     expect(runtime.setPinnedFaces).toHaveBeenCalledTimes(1);
     expect(runtime.setPinnedFaces).toHaveBeenCalledWith([1, 3, 5], runtime.model);
@@ -680,7 +674,7 @@ describe('a new model’s pins (pinsOnLoad)', () => {
     render(options(state.port, { runtime: mismatch, pinsOnLoad: 'restored' }));
     await settle();
     expect(state.pinsOf('a')).toEqual([]);
-    expect(tools().view).toMatchObject({ pinnedCount: 0, posed: false });
+    expect(tools().view).toMatchObject({ pinned: [], posed: false });
 
     state.seed('a', [8]);
     const none = { ...first, model: restoredModel(null) };
@@ -814,6 +808,7 @@ describe('the helpers a host composes', () => {
         'movePull',
         'pickFaces',
         'releasePose',
+        'setEmphasizedFaces',
         'setPinnedFaces',
       ].sort()
     );
