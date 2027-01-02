@@ -102,10 +102,6 @@ in the list of steps a number can follow, which are cut at their own end.
   mark in any text, HTML included and in any font (seen in 2.52.6): the vowel
   under a letter is drawn on it. The PDF is not affected.
 
-### Left to the maintainer
-
-- The site's line on the scripts the Diagram sets.
-
 ## Affected Areas
 
 - `scripts/diagram-fonts/`: `build_arabic.py`, `arabic-sources.json`,
