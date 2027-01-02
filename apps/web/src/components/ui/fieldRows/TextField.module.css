@@ -119,6 +119,8 @@
   border: 1px solid transparent;
   overflow-wrap: break-word;
   white-space: pre-wrap;
+  /* Each line the way it reads, as a field with dir="auto" sets its own. */
+  unicode-bidi: plaintext;
   visibility: hidden;
 }
 

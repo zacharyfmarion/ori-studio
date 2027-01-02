@@ -140,6 +140,7 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { scriptFonts, textCjkKey } from '../fonts/fontScripts';
+import { readsRightToLeft, rightToLeftRun } from '../pages/textDirection';
 import { diagramPaperStyle, diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
 import { STEP_DIAGRAM_LINE_WIDTH } from '../pictures/paintStepDiagram';
 import { UPLOAD_HAN_KEY, uploadTextFamily, type UploadTextRun } from '../upload/uploadText';
@@ -815,10 +816,11 @@ export const compiledAnnotation = perAnnotation(compileAnnotation);
 /**
  * A label's text in runs, each in the font its script is set in, as the
  * sanitizer gives an upload's text: Han under the key a page swaps for the
- * diagram's Han style (`UPLOAD_HAN_KEY`).
+ * diagram's Han style (`UPLOAD_HAN_KEY`). One that reads from right to left is
+ * written between the marks that say so (`rightToLeftRun`).
  */
 export function labelRuns(text: string): { key: DiagramFontKey; text: string }[] {
-  const graphemes = graphemesOf(text);
+  const graphemes = graphemesOf(readsRightToLeft(text) ? rightToLeftRun(text) : text);
   const keys = scriptFonts(graphemes, textCjkKey(text, UPLOAD_HAN_KEY));
   const runs: { key: DiagramFontKey; text: string }[] = [];
   graphemes.forEach((grapheme, index) => {

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import type { DiagramFontKey, DiagramFontWeight } from '../fonts/diagramFontFaces';
+import { arabicFixtureFonts, fixtureShaper } from '../fonts/diagramFonts.fixtures';
 import { readFontMetrics, type FontMetrics } from '../fonts/fontMetrics';
 import { assignFonts, textCjkKey, textUsesHanStyle } from '../fonts/fontScripts';
 import { fontTextSetter, type FontLookup } from './fontTextSetter';
@@ -80,6 +81,22 @@ describe('assignFonts', () => {
     const { fonts, missing } = assignFonts(graphemesOf('鶴纸𠀀'), 'jp', covers(lookup, 400));
     expect(fonts.slice(0, 2)).toEqual(['jp', 'sc']);
     expect(missing).toEqual(['𠀀']);
+  });
+
+  it('sets a text with Arabic letters in Noto Sans Arabic, its Latin letters and digits with them, and what that lacks in another', () => {
+    const arabic = (key: DiagramFontKey, grapheme: string) =>
+      key === 'arabic' ? !'½纸'.includes(grapheme) : covers(lookup, 400)(key, grapheme);
+    const fontsOf = (text: string) => assignFonts(graphemesOf(text), 'sc', arabic).fonts;
+    expect(new Set(fontsOf('4. اطوِ A وB، ثم ١٢٣؟'))).toEqual(new Set(['arabic']));
+    expect(fontsOf('طي ½ و纸')).toEqual([
+      ...Array<string>(3).fill('arabic'),
+      'latin',
+      'arabic',
+      'arabic',
+      'sc',
+    ]);
+    // A text without them stays as it was.
+    expect(new Set(fontsOf('Fold A onto B, 1–3.'))).toEqual(new Set(['latin']));
   });
 });
 
@@ -231,5 +248,113 @@ describe('fontTextSetter, its spaces kept (pre-wrap)', () => {
         .paragraph('    Fold   it.', 200, S, 99)
         .lines.map((line) => line.text)
     ).toEqual(['Fold it.']);
+  });
+});
+
+/** Against the bundled Noto Sans Arabic, its joined letters measured by HarfBuzz as the app measures them. */
+describe('fontTextSetter, from right to left', () => {
+  const S = 3.2;
+  let arabic: FontLookup;
+  beforeAll(async () => {
+    const fonts = arabicFixtureFonts(await fixtureShaper());
+    arabic = (key, weight) => fonts.font(key, weight)?.metrics ?? null;
+  });
+  const set = (text: string, widthMm = 200, maxLines = 99, spaces?: 'pre-wrap', runIn?: string) =>
+    fontTextSetter(arabic, 'sc').paragraph(text, widthMm, S, maxLines, 400, spaces, runIn);
+  /** A run's width as HarfBuzz shapes it. */
+  const shaped = (text: string, weight: DiagramFontWeight = 400) =>
+    (arabic('arabic', weight)!.joined!(text).reduce((sum, each) => sum + each, 0) * S) / 1000;
+
+  it('sets a line as one run, as wide as its letters are joined, with its digits, brackets and Latin letters', () => {
+    const text = 'اطوِ A وB معًا (4 مرّات)، ثم افتح.';
+    const [line] = set(text).lines;
+    expect(line).toMatchObject({
+      text,
+      rtl: true,
+      runs: [{ font: 'arabic-400', text, xMm: 0, rtl: true }],
+    });
+    expect(line!.widthMm).toBeCloseTo(shaped(text), 9);
+    // Each letter by itself is another shape, and another width.
+    const apart = [...text].reduce((sum, letter) => sum + shaped(letter), 0);
+    expect(line!.widthMm).toBeLessThan(apart - S);
+  });
+
+  it('breaks between words, each line measured as it stands', () => {
+    const text = 'اطوِ الزاوية اليسرى إلى الحافة اليمنى بحيث تكون حافة اللسان العلوية أفقية.';
+    const { lines } = set(text, 30);
+    expect(lines.length).toBeGreaterThan(2);
+    expect(lines.map((line) => line.text).join(' ')).toBe(text);
+    for (const line of lines) {
+      expect(line.widthMm).toBeCloseTo(shaped(line.text), 9);
+      expect(line.widthMm).toBeLessThanOrEqual(30 + 1e-9);
+    }
+  });
+
+  it('puts a step’s number at the right of the caption it is run into, and the room between them in neither', () => {
+    const [line] = set('اطوِ إلى أسفل.', 200, 99, undefined, '12:').lines;
+    // From the right: the number, its colon, a space, the caption.
+    const [number, colon, caption] = line!.runs;
+    expect(line).toMatchObject({ text: '12: اطوِ إلى أسفل.', rtl: true });
+    expect(line!.runs).toHaveLength(3);
+    expect(caption).toMatchObject({ font: 'arabic-400', text: 'اطوِ إلى أسفل.', xMm: 0, rtl: true });
+    expect(colon).toMatchObject({ font: 'latin-700', text: ':', weight: 700, rtl: true });
+    expect(colon!.xMm).toBeCloseTo(caption!.widthMm + shaped(' '), 9);
+    expect(number).toMatchObject({ font: 'latin-700', text: '12', weight: 700 });
+    expect(number!.xMm).toBeCloseTo(colon!.xMm + colon!.widthMm, 9);
+    expect(line!.widthMm).toBeCloseTo(number!.xMm + number!.widthMm, 9);
+  });
+
+  it('keeps a character from another font where it stands among the words', () => {
+    const [line] = set('طي ½ العرض').lines;
+    const [before, half, after] = line!.runs;
+    expect(line!.runs.map(({ font, text }) => [font, text])).toEqual([
+      ['arabic-400', 'طي'],
+      ['latin-400', '½'],
+      ['arabic-400', 'العرض'],
+    ]);
+    const space = shaped(' ');
+    expect(after!.xMm).toBe(0);
+    expect(half!.xMm).toBeCloseTo(after!.widthMm + space, 9);
+    expect(before!.xMm).toBeCloseTo(half!.xMm + half!.widthMm + space, 9);
+    expect(line!.widthMm).toBeCloseTo(before!.xMm + before!.widthMm, 9);
+  });
+
+  it('cuts with "…" in the line’s own run, and inside its room', () => {
+    const { lines } = set('اطوِ الزاوية اليسرى إلى الحافة اليمنى ثم افتحها من جديد.', 24, 2);
+    const last = lines.at(-1)!;
+    expect(last.ellipsis).toBe(true);
+    expect(last.runs).toHaveLength(1);
+    expect(last.runs[0]!.text.endsWith('…')).toBe(true);
+    expect(last.widthMm).toBeLessThanOrEqual(24 + 1e-9);
+  });
+
+  it('cuts to its room with the letter before "…" in the shape it ends a word in, wider than inside one', () => {
+    for (let widthMm = 8; widthMm < 40; widthMm += 0.5) {
+      const [line] = set('طيّة الجيب البسيطة ببطء', widthMm, 1).lines;
+      expect(line!.widthMm, `${widthMm}`).toBeCloseTo(shaped(line!.text), 9);
+      expect(line!.widthMm, `${widthMm}`).toBeLessThanOrEqual(widthMm + 1e-9);
+    }
+  });
+
+  it('keeps the spaces of a note as typed: an indent as room at its right, the rest as spaces no renderer collapses', () => {
+    const [line] = set('  - لا   مقص.', 200, 99, 'pre-wrap').lines;
+    const [words] = line!.runs;
+    expect(line!.runs).toHaveLength(1);
+    expect(words!.text).toBe('- لا\u00a0\u00a0\u00a0مقص.');
+    expect(words!.xMm).toBe(0);
+    expect(words!.widthMm).toBeCloseTo(shaped('- لا   مقص.'), 9);
+    expect(line!.widthMm).toBeCloseTo(words!.widthMm + 2 * shaped(' '), 9);
+  });
+
+  it('leaves a paragraph that reads from left to right at the left, Arabic words in it or not', () => {
+    const { lines } = set('Fold الزاوية up.\nUnfold.\nاقلب.');
+    expect(lines.map((line) => line.rtl)).toEqual([undefined, undefined, true]);
+    expect(lines[0]!.runs).toHaveLength(1);
+    expect(lines[0]!.runs[0]).not.toHaveProperty('rtl');
+  });
+
+  it('sets every other text as it does with no Arabic font there is', () => {
+    const text = 'Fold A onto B, 1–3. 将底角向上折 아래 ½';
+    expect(set(text, 30)).toEqual(fontTextSetter(arabic, 'sc').paragraph(text, 30, S, 99));
   });
 });

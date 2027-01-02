@@ -34,6 +34,7 @@ import { TITLE_BLOCK_ART_SIZE_DEFAULTS } from '../document/pageRanges';
 import type { SetLine, TextSetter } from './diagramPageLayout';
 import type { PageBox } from './pagePlacement';
 import { STEP_TEXT_SIZE_MM } from './stepType';
+import { goesRightToLeft } from './textDirection';
 import type { TitleBlockGeometry, TitleBlockSizes } from './titleBlockGeometry';
 
 /** A length in pt, in mm. */
@@ -172,9 +173,12 @@ export interface LayoutTitleBlock {
     sizeMm: number;
     trackingMm: number;
     baseline: number;
+    /** Its room, from the column's left. */
+    w: number;
     /**
      * From after the line to the band's end, at its capitals' middle, or short of a model on the band that reaches up
-     * into the line's row; null where that leaves it no room.
+     * into the line's row — from the band's start to a line that reads from right to left; null where that leaves it no
+     * room.
      */
     rule: { x1: number; x2: number; y: number } | null;
   } | null;
@@ -189,6 +193,8 @@ export interface LayoutTitleBlock {
     sizeMm: number;
     leadingMm: number;
     x: number;
+    /** Its room, from `x`. */
+    w: number;
     baseline: number;
   } | null;
   /**
@@ -208,6 +214,11 @@ export interface LayoutTitleBlock {
   /** The note's lines from the column's left; null with no note. `cut`: some of it is not printed, for want of room. */
   note: {
     lines: SetLine[];
+    /**
+     * Its room, from the column's left: its widest line's, so that lines that read from right to left keep as clear of
+     * the art, which stands at the column's right, as any others.
+     */
+    w: number;
     sizeMm: number;
     leadingMm: number;
     top: number;
@@ -303,11 +314,14 @@ export function setTitleBlock(
     h: Math.max(0, Math.min(T.bandMm * scale, foot - bandTop)),
   };
   const model = geometry.artAt === 'band' ? modelOnBand(geometry, band, scale) : null;
-  // A model reaching up into the subtitle's row ends the rule short of it, as the pattern ends the column's.
-  const set =
-    model && model.y < band.y
-      ? ruleEndingAt(subtitled, model.x - T.ruleGapMm * scale, scale)
-      : subtitled;
+  // A model reaching up into the subtitle's row ends the rule short of it, as the pattern ends the column's; or the
+  // room of a subtitle that reads from right to left, which starts there.
+  const clear = model && model.y < band.y ? model.x - T.ruleGapMm * scale : null;
+  let set = subtitled;
+  if (clear !== null)
+    set = subtitled?.line.rtl
+      ? setSubtitle(subtitle, { ...across, w: Math.max(0, clear - across.x) }, scale, setter)
+      : ruleEndingAt(subtitled, clear, scale);
   const title = setTitle(
     model ? { ...band, w: Math.max(0, model.x - band.x) } : band,
     titles.title.trim(),
@@ -598,10 +612,13 @@ function setSubtitle(
   const trackingMm = sizeMm * T.tracking;
   const line = trackedLine(setter, subtitle, sizeMm, 700, trackingMm, column.w);
   const above = setter.ink(line, sizeMm).above;
-  const x1 = column.x + line.widthMm + T.ruleGapMm * scale;
-  const x2 = column.x + column.w;
-  const rule = x2 - x1 >= T.ruleGapMm * scale ? { x1, x2, y: column.y + above / 2 } : null;
-  return { line, sizeMm, trackingMm, baseline: column.y + above, rule };
+  const gap = T.ruleGapMm * scale;
+  const end = column.x + column.w;
+  const [x1, x2] = line.rtl
+    ? [column.x, end - line.widthMm - gap]
+    : [column.x + line.widthMm + gap, end];
+  const rule = x2 - x1 >= gap ? { x1, x2, y: column.y + above / 2 } : null;
+  return { line, sizeMm, trackingMm, baseline: column.y + above, w: column.w, rule };
 }
 
 /** `set`'s rule ended at `x2`; none where that leaves it shorter than the room before it. */
@@ -658,6 +675,7 @@ function setTitle(
       sizeMm,
       leadingMm,
       x: band.x + inset,
+      w: room,
       baseline: band.y + half + (CAP_HEIGHT * sizeMm - (lines.length - 1) * leadingMm) / 2,
     };
   };
@@ -710,11 +728,20 @@ function setNote(
     top + (lines[0] ? setter.ink(lines[0], sizeMm).above : CAP_HEIGHT * sizeMm);
   const room = Math.floor((lastBaseline - baselineOf(all.lines)) / leadingMm + 1e-9) + 1;
   if (room < 1)
-    return { lines: [], sizeMm, leadingMm, top, firstBaseline: baselineOf(all.lines), cut: true };
+    return {
+      lines: [],
+      w: 0,
+      sizeMm,
+      leadingMm,
+      top,
+      firstBaseline: baselineOf(all.lines),
+      cut: true,
+    };
   const lines =
     all.lines.length <= room ? all.lines : noteLines(setter, note, column.w, sizeMm, room).lines;
   return {
     lines,
+    w: Math.max(0, ...lines.map((line) => line.widthMm)),
     sizeMm,
     leadingMm,
     top,
@@ -761,7 +788,9 @@ export function trackedLine(
   return line;
 }
 
+/** `line` with its room between letters; none where they join, as a page prints it (`textElement`). */
 function tracked(line: SetLine, trackingMm: number): SetLine {
+  if (goesRightToLeft(line)) return line;
   let before = 0;
   const runs = line.runs.map((run) => {
     const at = { ...run, xMm: run.xMm + before * trackingMm };

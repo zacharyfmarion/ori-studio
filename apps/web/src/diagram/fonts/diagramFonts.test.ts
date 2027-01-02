@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { fixtureShaper } from './diagramFonts.fixtures';
 import { loadDiagramFonts, readManifest, type DiagramFontSource } from './diagramFonts';
 import { readFontMetrics } from './fontMetrics';
 
@@ -66,6 +67,15 @@ function source(
     fetched,
     latin: async (weight) =>
       bytesOf(weight === 700 ? 'NotoSans-Bold.ttf' : 'NotoSans-Regular.ttf').slice().buffer,
+    arabic: async (weight) => {
+      const file = `NotoSansArabic-${weight === 700 ? 'Bold' : 'Regular'}.ttf`;
+      fetched.push(file);
+      return bytesOf(file).slice().buffer;
+    },
+    shaper: async () => {
+      fetched.push('shaper');
+      return fixtureShaper();
+    },
     manifest: async () => manifest(),
     file: async (name) => {
       fetched.push(name);
@@ -162,6 +172,33 @@ describe('loadDiagramFonts', () => {
     expect(fonts.font('sc', 700)?.tier).toBe('common');
     expect(fonts.font('kr', 400)?.family).toBe('Noto Sans KR');
     expect(fonts.unavailable).toEqual([]);
+  });
+
+  it('fetches Noto Sans Arabic and its shaper for an Arabic text, at its weight, and no CJK face', async () => {
+    const files = source();
+    const texts = [
+      { text: 'اطوِ إلى أسفل، ثم اقلب؟ ١٢٣', weight: 400 as const },
+      { text: 'Crane', weight: 700 as const },
+    ];
+    const fonts = await loadDiagramFonts(texts, 'sc', files);
+    expect(fonts.font('arabic', 400)?.family).toBe('Noto Sans Arabic');
+    expect(fonts.font('arabic', 400)?.metrics.joined?.('اطوِ')).toHaveLength(4);
+    expect(fonts.font('arabic', 700)).toBeNull();
+    expect([...files.fetched].sort()).toEqual(['NotoSansArabic-Regular.ttf', 'shaper']);
+    // Kept for the session, as every face is.
+    await loadDiagramFonts(texts, 'sc', files);
+    expect(files.fetched).toHaveLength(2);
+  });
+
+  it('says which face it lacks where the Arabic one or its shaper cannot be had', async () => {
+    const files = source({
+      shaper: async () => {
+        throw new Error('offline');
+      },
+    });
+    const fonts = await loadDiagramFonts([{ text: 'كوب', weight: 700 }], 'sc', files);
+    expect(fonts.font('arabic', 700)).toBeNull();
+    expect(fonts.unavailable).toEqual([{ key: 'arabic', weight: 700 }]);
   });
 
   it('refuses a download that is not the file the manifest names, and says which face it lacks', async () => {

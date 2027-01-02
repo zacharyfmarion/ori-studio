@@ -145,6 +145,12 @@ describe('StepsGrid', () => {
     ]);
   });
 
+  it('lets an instruction say which way it reads', () => {
+    render();
+    const [fold] = options();
+    expect(fold!.querySelector('[data-step-instruction] p')!.getAttribute('dir')).toBe('auto');
+  });
+
   it('draws a turn’s glyph on the paper, and a newer build’s as a stand-in with no glyph', () => {
     render();
     const [, over, , newer] = options();

@@ -53,6 +53,9 @@ export interface TextFieldLook {
  * its words in one colour, so the tints are drawn behind it, under the same
  * words laid out the same way and unseen: the caret, the selection and the
  * words stay the field's own.
+ *
+ * Each line of its text reads the way its letters do, from right to left for
+ * Arabic (`dir="auto"`), whichever way the app does.
  */
 export function TextFieldBox({
   id,
@@ -107,6 +110,7 @@ export function TextFieldBox({
     'aria-haspopup': list ? ('listbox' as const) : undefined,
     'aria-controls': list?.id,
     'aria-activedescendant': list?.activeId,
+    dir: 'auto',
     value,
     placeholder,
     disabled,
@@ -226,6 +230,7 @@ function MarkedArea({
         className={styles.words}
         data-lines={lines}
         data-bare={bare || undefined}
+        dir="auto"
         aria-hidden="true"
       >
         {tinted(text, marks)}

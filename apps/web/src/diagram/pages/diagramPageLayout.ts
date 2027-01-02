@@ -268,12 +268,16 @@ export interface SetRun {
   widthMm: number;
   /** Its own weight, where it is set in another than its line: a run-in's (`TextSetter.paragraph`). */
   weight?: 400 | 700;
+  /** It goes from right to left (`rightToLeftRun`); its place is its left end's either way. */
+  rtl?: true;
 }
 
 export interface SetLine {
   text: string;
   widthMm: number;
   runs: SetRun[];
+  /** It reads from right to left, and starts at the right of its room (`lineLeftMm`). */
+  rtl?: true;
   /** The line ends in "…": text was cut after it. */
   ellipsis: boolean;
 }

@@ -62,4 +62,12 @@ describe('TextFieldBox', () => {
     show('Step 3');
     expect(behind()).toBeNull();
   });
+
+  it('lets its text say which way it reads, and the same words behind it', () => {
+    show('اطوِ إلى الخطوة 3', [{ start: 16, end: 17, tone: 'accent' }]);
+    expect(field().getAttribute('dir')).toBe('auto');
+    expect(behind()!.getAttribute('dir')).toBe('auto');
+    act(() => root.render(<TextFieldBox label="Title" lines="one" value="كوب" />));
+    expect(host.querySelector('input')!.getAttribute('dir')).toBe('auto');
+  });
 });

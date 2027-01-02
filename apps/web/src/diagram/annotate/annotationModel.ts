@@ -34,6 +34,7 @@ import {
   TEXT_SIZE_PT,
   type TextStyle,
 } from './textStyle';
+import { arabicAdvances } from './arabicAdvances';
 import { cjkRunAdvance, labelAdvance } from './labelAdvances';
 import {
   DIAGRAM_DIVISIONS_INK,
@@ -1965,9 +1966,10 @@ export function labelHalfWidth(
  * How wide a line of a label's or a callout's text is set, in ems, each
  * grapheme in the font its run is set in (`labelRuns`): Latin as Noto Sans
  * sets it (`labelAdvance`); a digit, a space or a sign among CJK words as
- * the widest CJK font sets it (`cjkRunAdvance`); a whole em for a wide
- * grapheme or one its font has no width for. The one measure a label's reach
- * and a callout's box are both taken from.
+ * the widest CJK font sets it (`cjkRunAdvance`); Arabic as Noto Sans Arabic
+ * joins it (`arabicAdvances`); a whole em for a wide grapheme or one its font
+ * has no width for. The one measure a label's reach and a callout's box are
+ * both taken from.
  */
 export function textEms(text: string, bold = false): number {
   const graphemes = graphemesOf(text);
@@ -1980,9 +1982,13 @@ export function textEms(text: string, bold = false): number {
     characterEms(character, bold) ?? cjkCharacterEms(character, bold);
   const cjkRunEms = (character: string) =>
     cjkCharacterEms(character, bold) ?? characterEms(character, bold);
+  // Noto Sans Arabic sets the Latin letters, digits and signs among its own as wide as Noto Sans does.
+  const joined = fonts.includes('arabic') ? arabicAdvances(graphemes, bold) : [];
   let ems = 0;
   graphemes.forEach((grapheme, index) => {
-    ems += graphemeEms(grapheme, fonts[index] === 'latin' ? latinRunEms : cjkRunEms);
+    const own = joined[index] ?? null;
+    const latin = fonts[index] === 'latin' || fonts[index] === 'arabic';
+    ems += own !== null ? own / 1000 : graphemeEms(grapheme, latin ? latinRunEms : cjkRunEms);
   });
   return ems;
 }

@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/google/fonts",
+  "commit": "9710da1e",
+  "license": "SIL Open Font License 1.1 (ofl/notosansarabic/OFL.txt), with no Reserved Font Name. fsType 0: embedding is allowed.",
+  "fonts": {
+    "NotoSansArabic": { "path": "ofl/notosansarabic/NotoSansArabic[wdth,wght].ttf", "sha256": "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e" }
+  }
+}

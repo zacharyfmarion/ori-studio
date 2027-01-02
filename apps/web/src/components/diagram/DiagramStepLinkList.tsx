@@ -86,7 +86,7 @@ export function DiagramStepLinkList({ id, list }: { id: string; list: StepLinkLi
                 <span className={styles.number}>
                   {t('panels:diagram.card.number', 'Step {{number}}', { number })}
                 </span>
-                <span className={styles.instruction}>
+                <span className={styles.instruction} dir="auto">
                   {instruction || t('panels:diagram.card.noInstruction', 'No instruction')}
                 </span>
               </span>

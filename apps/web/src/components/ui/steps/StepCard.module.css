@@ -147,6 +147,8 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   white-space: pre-line;
+  /* Each line the way it reads, as the page sets it. */
+  unicode-bidi: plaintext;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }

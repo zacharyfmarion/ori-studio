@@ -73,7 +73,7 @@ export interface DiagramLayerDisclosure {
 /**
  * One row of a {@link DiagramLayerList}, on one line (redesign, 2026-10-18):
  * its disclosure, where its list nests one; its glyph; its name, and after
- * it, quieter, what it says of itself; and at its end what it is — placed by
+ * it, quieter, what it says of itself, read the way the name does; and at its end what it is — placed by
  * hand, past the margin — as marks, never as buttons. Pressed, it selects
  * what it names, told the keys held with it, for a list several rows are
  * selected in; `pressed` says it is selected, and `holdsSelection`
@@ -149,7 +149,7 @@ export function DiagramLayerRow({
         {...data}
       >
         {glyph}
-        <span className={styles.label}>
+        <span className={styles.label} dir="auto">
           <span className={styles.name}>{name}</span>
           {note !== null && <span className={styles.note}>{note}</span>}
         </span>

@@ -42,13 +42,18 @@ files remain the committed originals: they predate the fixed build timestamp,
 so rebuilding them changes their `head` metadata even though every other table
 is identical. Do not replace them merely to normalize that timestamp.
 
-Do not regenerate the lock to make a changed font build pass. A later font set
-needs an explicit saved font-set id (absence still means v1), its own manifest
-and URLs, and continued hosting of all v1 files. Move historical full fonts to
-immutable storage if multiple sets no longer fit the static deployment. A
-same-day desktop release does not make deletion safe: older installations keep
-using their original names. Validate the actual site bundle with
-`python3 scripts/diagram-fonts/check_fonts.py apps/web/dist/fonts/diagram`
+Noto Sans Arabic is frozen too, beside v1 and not in it. Its Regular and Bold
+are committed like the Latin files, and `scripts/diagram-fonts/arabic-lock.json`
+records both and their source pin: a saved diagram's Arabic lines break by their
+metrics. `check_fonts.py` checks this lock wherever it checks v1's.
+
+Do not regenerate either lock to make a changed font build pass. A later font
+set needs an explicit saved font-set id (absence still means v1 and this Arabic
+face), its own manifest and URLs, and continued hosting of all v1 files. Move
+historical full fonts to immutable storage if multiple sets no longer fit the
+static deployment. A same-day desktop release does not make deletion safe: older
+installations keep using their original names. Validate the actual site bundle
+with `python3 scripts/diagram-fonts/check_fonts.py apps/web/dist/fonts/diagram`
 before uploading it.
 
 ## Detector models

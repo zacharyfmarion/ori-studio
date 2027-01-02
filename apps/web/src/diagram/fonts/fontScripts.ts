@@ -6,11 +6,15 @@
  *   Korean when it has Hangul, otherwise the diagram's Han style, since the
  *   same Han code point is drawn differently in Chinese, Japanese and Korean.
  * - Latin, Cyrillic and Greek letters are set in Noto Sans.
+ * - A text with Arabic letters is set in Noto Sans Arabic, its Latin letters
+ *   too, which that font draws alike: a line of it is one run, which a
+ *   renderer puts in order by itself (`textDirection.ts`).
  * - Everything else — spaces, digits, punctuation, the middle dot — joins the
  *   run before it, or the first run after it at a text's start.
  * - A character the chosen font lacks falls back through the CJK fonts, then
- *   Noto Sans; one none of them has is reported missing and set in Noto Sans,
- *   measured as its missing-glyph box.
+ *   Noto Sans — from Noto Sans Arabic, to Noto Sans first; one none of them has
+ *   is reported missing and set in Noto Sans, measured as its missing-glyph
+ *   box.
  *
  * Pure.
  */
@@ -23,13 +27,22 @@ const HANGUL = /\p{Script=Hangul}/u;
 const CJK =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u;
 const LATIN = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]/u;
+const ARABIC = /\p{Script=Arabic}/u;
+/** The Arabic block: its comma, its digits and its marks too, whose script Unicode calls common or inherited. */
+const ARABIC_BLOCK = /[\u0600-\u06ff]/;
 
-type ScriptKind = 'cjk' | 'latin' | 'common';
+type ScriptKind = 'cjk' | 'latin' | 'arabic' | 'common';
 
 function kindOf(grapheme: string): ScriptKind {
   if (CJK.test(grapheme) || isWideCjkPunctuation(grapheme.codePointAt(0) ?? 0)) return 'cjk';
+  if (isArabicText(grapheme)) return 'arabic';
   if (LATIN.test(grapheme)) return 'latin';
   return 'common';
+}
+
+/** Whether a text has an Arabic letter, sign or digit. */
+export function isArabicText(text: string): boolean {
+  return ARABIC.test(text) || ARABIC_BLOCK.test(text);
 }
 
 /** The CJK font a text's CJK characters are set in. */
@@ -85,14 +98,24 @@ export function assignFonts(
 
 /**
  * Each grapheme's font by its script alone: a CJK character in `cjkKey`, a
- * Latin, Cyrillic or Greek one in Noto Sans, and anything else in the font of
- * the run it follows.
+ * Latin, Cyrillic or Greek one in Noto Sans, or among Arabic letters in Noto
+ * Sans Arabic with them, and anything else in the font of the run it follows.
+ * Where `arabic` is false an Arabic letter is anything else: no font of the run
+ * has it, and it is reported missing.
  */
-export function scriptFonts(graphemes: readonly string[], cjkKey: CjkFontKey): DiagramFontKey[] {
-  const strong: (DiagramFontKey | null)[] = graphemes.map((grapheme) => {
+export function scriptFonts(
+  graphemes: readonly string[],
+  cjkKey: CjkFontKey,
+  { arabic = true }: { arabic?: boolean } = {}
+): DiagramFontKey[] {
+  const kinds = graphemes.map((grapheme) => {
     const kind = kindOf(grapheme);
-    return kind === 'cjk' ? cjkKey : kind === 'latin' ? 'latin' : null;
+    return kind === 'arabic' && !arabic ? 'common' : kind;
   });
+  const letters: DiagramFontKey = kinds.includes('arabic') ? 'arabic' : 'latin';
+  const strong: (DiagramFontKey | null)[] = kinds.map((kind) =>
+    kind === 'cjk' ? cjkKey : kind === 'common' ? null : letters
+  );
   const first = strong.find((font): font is DiagramFontKey => font !== null) ?? 'latin';
   const fonts: DiagramFontKey[] = [];
   let previous: DiagramFontKey | null = null;
@@ -131,7 +154,8 @@ export function coverFonts(
   return { fonts, missing };
 }
 
-/** Where a character the font lacks is looked for: the other CJK fonts, then Noto Sans. */
+/** Where a character the font lacks is looked for: the other CJK fonts, then Noto Sans; one of an Arabic text's, in Noto Sans first. */
 function fallbacks(font: DiagramFontKey): DiagramFontKey[] {
+  if (font === 'arabic') return ['latin', ...CJK_FONT_KEYS];
   return [...CJK_FONT_KEYS, 'latin' as const].filter((key) => key !== font);
 }

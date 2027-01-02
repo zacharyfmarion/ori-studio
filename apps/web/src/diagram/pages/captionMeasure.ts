@@ -17,6 +17,7 @@ import { captionCentreWidth } from './flowPacking';
 import { partBox, type PageBox } from './pagePlacement';
 import type { PrintPaper } from './printPaper';
 import { STEP_TEXT_LEADING_MM, STEP_TEXT_SIZE_MM, TEXT_DESCENT_MM } from './stepType';
+import { linesAcrossMm } from './textDirection';
 
 /** The narrowest a caption is ever set, mm: a short word's room. */
 export const CAPTION_FLOOR_MM = 10;
@@ -283,7 +284,8 @@ export function resizedCaption(
   let x = startAt(pin);
   let dx = 0;
   if (grip === 'left') {
-    const kept = start.box.x + start.box.w - Math.max(0, ...lines.map((line) => line.widthMm));
+    const across = linesAcrossMm(lines, 0, width);
+    const kept = start.box.x + start.box.w - (across.x + across.w);
     dx = kept - x;
     x = kept;
   }

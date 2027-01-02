@@ -18,11 +18,15 @@
  * - A run-in (a step's number before its caption, `stepNumberDisplay.ts`) is
  *   set in its own faces before the first paragraph's text, a space between,
  *   and broken with it as one paragraph: its runs carry its weight.
+ * - A paragraph with letters that read from right to left is broken like any
+ *   other, and its runs then put in the order they stand in
+ *   (`textDirection.ts`): {@link directedLineOf}.
  *
  * Pure.
  */
 import { graphemesOf, isBreakSpace, wrapGraphemes } from '../../lib/paper/textWrap';
 import type { SetLine, SetRun, SetText } from './diagramPageLayout';
+import { embeddingLevels, hasRightToLeft, readsRightToLeft, visualOrder } from './textDirection';
 
 export const ELLIPSIS = '…';
 
@@ -59,17 +63,22 @@ interface Paragraph {
   prefix: number[];
   /** How many graphemes at its start are a run-in, and their weight: none on every paragraph but a text's first. */
   runIn: { count: number; weight: 400 | 700 } | null;
+  /** Only of one with letters that read from right to left: whether the whole of it does, and the faces it is set in. */
+  directed: { rtl: boolean; faces: TextFaces } | null;
 }
 
-/** A paragraph of `graphemes`, set as `set` says, the first `runIn.count` of them a run-in. */
+/** A paragraph of `graphemes`, set in `faces` as `set` says, the first `runIn.count` of them a run-in. */
 function paragraphOf(
   graphemes: string[],
+  faces: TextFaces,
   { fonts, advances }: SetGraphemes,
   runIn: Paragraph['runIn'] = null
 ): Paragraph {
   const prefix = [0];
   for (const advance of advances) prefix.push(prefix.at(-1)! + advance);
-  return { graphemes, fonts, prefix, runIn };
+  const text = graphemes.join('');
+  const directed = hasRightToLeft(text) ? { rtl: readsRightToLeft(text), faces } : null;
+  return { graphemes, fonts, prefix, runIn, directed };
 }
 
 /**
@@ -92,6 +101,7 @@ export function setTextLines(
     const own = runIn!.faces.set(lead);
     return paragraphOf(
       [...lead, ...graphemes],
+      faces,
       { fonts: [...own.fonts, ...set.fonts], advances: [...own.advances, ...set.advances] },
       { count: lead.length, weight: runIn!.weight }
     );
@@ -102,7 +112,7 @@ export function setTextLines(
       // The space after a run-in is the text's, set in its faces as a space before its first word would be.
       const graphemes = graphemesOf(led ? ` ${source}` : source);
       const set = faces.set(graphemes);
-      return led ? ledBy(graphemes, set) : paragraphOf(graphemes, set);
+      return led ? ledBy(graphemes, set) : paragraphOf(graphemes, faces, set);
     }
   );
   if (lead.length > 0 && paragraphs.length === 0)
@@ -147,11 +157,16 @@ export function setTextLines(
   while (end > start && measure(start, trimEnd(end)) + ellipsisAfter(trimEnd(end)) > widthMm + 1e-9)
     end -= 1;
   end = trimEnd(end);
+  let cut = lineOf(paragraph, start, end, faces, keepSpaces);
+  // A letter that joined the next one ends the line in another shape, a wider one: measured as it stands.
+  while (paragraph.directed && end > start && cut.widthMm > widthMm + 1e-9) {
+    end = trimEnd(end - 1);
+    cut = lineOf(paragraph, start, end, faces, keepSpaces);
+  }
   const lines = kept
     .slice(0, -1)
     .map((line) => lineOf(line.paragraph, line.start, line.end, null, keepSpaces));
-  lines.push(lineOf(paragraph, start, end, faces, keepSpaces));
-  return { lines, linesNeeded };
+  return { lines: [...lines, cut], linesNeeded };
 }
 
 /**
@@ -166,6 +181,7 @@ function lineOf(
   ellipsis: TextFaces | null,
   keepSpaces = false
 ): SetLine {
+  if (paragraph.directed) return directedLineOf(paragraph, start, end, ellipsis, keepSpaces);
   const { graphemes, runIn } = paragraph;
   const runs: SetRun[] = [];
   let x = 0;
@@ -190,6 +206,105 @@ function lineOf(
   }
   const text = graphemes.slice(start, end).join('') + (ellipsis ? ELLIPSIS : '');
   return { text, widthMm: x, runs, ellipsis: ellipsis !== null };
+}
+
+const NO_BREAK_SPACE = '\u00a0';
+
+/**
+ * One set line of a paragraph with letters that read from right to left, whose
+ * graphemes stand in another order than they are written in.
+ *
+ * - A line in one face is one run, and its renderer puts it in order: Arabic
+ *   words with their digits, brackets and Latin letters (`fontScripts.ts`).
+ * - A line in more — a step's number in bold, a character from another font —
+ *   is cut where the face changes and where the direction does, and each run
+ *   placed where the Unicode rules put it. The runs stay in the text's order.
+ *   A space between two of them is room, and part of neither: written, a
+ *   renderer would put it at the end of the line it takes the run for.
+ * - A space kept as typed is room too at a run's end, as an indent is, and
+ *   inside one a no-break space, which no renderer collapses.
+ */
+function directedLineOf(
+  paragraph: Paragraph,
+  start: number,
+  end: number,
+  ellipsis: TextFaces | null,
+  keepSpaces: boolean
+): SetLine {
+  const { runIn } = paragraph;
+  const { rtl, faces } = paragraph.directed!;
+  const graphemes = paragraph.graphemes
+    .slice(start, end)
+    .map((grapheme, at) =>
+      keepSpaces && isKeptSpace(paragraph.graphemes, start, start + at) ? NO_BREAK_SPACE : grapheme
+    );
+  const lead = Math.min(graphemes.length, Math.max(0, (runIn?.count ?? 0) - start));
+  // Measured as the line stands: a word cut to fit it ends in another shape than it had whole.
+  const own = faces.set(graphemes.slice(lead));
+  const pieces = graphemes.map((text, at) => ({
+    text,
+    font: at < lead ? paragraph.fonts[start + at]! : own.fonts[at - lead]!,
+    advance:
+      at < lead
+        ? paragraph.prefix[start + at + 1]! - paragraph.prefix[start + at]!
+        : own.advances[at - lead]!,
+    weight: at < lead ? runIn!.weight : undefined,
+  }));
+  if (ellipsis) {
+    const mark = ellipsis.ellipsis(pieces.at(-1)?.font ?? paragraph.fonts[start] ?? '');
+    pieces.push({ text: ELLIPSIS, ...mark, weight: undefined });
+  }
+  const text = pieces.map((piece) => piece.text).join('');
+  const alone = pieces.every(
+    ({ font, weight }) => font === pieces[0]!.font && weight === pieces[0]!.weight
+  );
+  const levels = alone ? null : embeddingLevels(text, rtl);
+
+  const cut: { pieces: typeof pieces; level: number }[] = [];
+  let unit = 0;
+  for (const piece of pieces) {
+    const level = levels ? levels[unit]! : Number(rtl);
+    unit += piece.text.length;
+    const last = cut.at(-1);
+    const { font, weight } = last?.pieces[0] ?? {};
+    if (last && font === piece.font && weight === piece.weight && last.level === level)
+      last.pieces.push(piece);
+    else cut.push({ pieces: [piece], level });
+  }
+  const runs: (SetRun | null)[] = cut.map(() => null);
+  let x = 0;
+  for (const at of visualOrder(cut.map(({ level }) => level))) {
+    const { pieces, level } = cut[at]!;
+    const goesLeft = level % 2 === 1;
+    let [first, end] = [0, pieces.length];
+    while (first < end && isBreakSpace(pieces[first]!.text)) first += 1;
+    while (end > first && isBreakSpace(pieces[end - 1]!.text)) end -= 1;
+    const words = pieces.slice(first, end);
+    if (words.length > 0) {
+      const { font, weight } = words[0]!;
+      runs[at] = {
+        font,
+        text: words.map((piece) => piece.text).join(''),
+        xMm: x + widthOf(goesLeft ? pieces.slice(end) : pieces.slice(0, first)),
+        widthMm: widthOf(words),
+        ...(weight ? { weight } : {}),
+        ...(goesLeft ? { rtl: true as const } : {}),
+      };
+    }
+    x += widthOf(pieces);
+  }
+  return {
+    text,
+    widthMm: x,
+    runs: runs.filter((run) => run !== null),
+    ellipsis: ellipsis !== null,
+    ...(rtl ? { rtl: true as const } : {}),
+  };
+}
+
+/** What graphemes take of a line together, mm. */
+function widthOf(pieces: readonly { advance: number }[]): number {
+  return pieces.reduce((sum, { advance }) => sum + advance, 0);
 }
 
 /** Whether the space at `index` is kept as room: one of its line's leading spaces, or of a run of two or more. */

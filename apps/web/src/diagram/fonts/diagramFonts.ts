@@ -8,6 +8,9 @@
  * cut from the full one, so a text measures the same in either. Every download
  * is checked against the manifest's size and sha256 before it is read.
  *
+ * Noto Sans Arabic is bundled as Noto Sans is, and fetched for a text with
+ * Arabic letters, with the shaper that measures them (`fontShaper.ts`).
+ *
  * Loaded faces are kept for the session, as promises, so a page and the next
  * layout share one download; a failure is forgotten, so the next ask tries
  * again. A face that cannot be had is reported, and its characters are set in
@@ -24,12 +27,17 @@ import {
   type DiagramFontWeight,
 } from './diagramFontFaces';
 import { readFontMetrics, type FontMetrics } from './fontMetrics';
-import { needsNoGlyph, textCjkKey } from './fontScripts';
+import { isArabicText, needsNoGlyph, textCjkKey } from './fontScripts';
+import type { FontShaper } from './fontShaper';
 
 /** Where font bytes come from: the app's bundle and origin, or a test's files. */
 export interface DiagramFontSource {
   /** Noto Sans at a weight. */
   latin: (weight: DiagramFontWeight) => Promise<ArrayBuffer>;
+  /** Noto Sans Arabic at a weight. */
+  arabic: (weight: DiagramFontWeight) => Promise<ArrayBuffer>;
+  /** What measures its letters, joined. */
+  shaper: () => Promise<FontShaper>;
   /** The CJK files' manifest (`scripts/diagram-fonts/build_fonts.py`). */
   manifest: () => Promise<unknown>;
   /** A CJK file, by its manifest name. */
@@ -59,6 +67,11 @@ export interface DiagramFontText {
   cjk?: CjkFontKey;
 }
 
+/** A run set in `face` as a text the fonts are loaded for: its CJK face said, any other's read from its letters. */
+export function runFontText(text: string, { key, weight }: DiagramFontFace): DiagramFontText {
+  return key === 'latin' || key === 'arabic' ? { text, weight } : { text, weight, cjk: key };
+}
+
 export class DiagramFontError extends Error {
   constructor(message: string) {
     super(message);
@@ -82,9 +95,10 @@ interface Manifest {
 }
 
 /**
- * The fonts `texts` need: Noto Sans at both weights, and the CJK face of each
- * text with a character Noto Sans lacks — kana and Han, and also the arrows,
- * circled numbers and unit squares only the CJK files carry.
+ * The fonts `texts` need: Noto Sans at both weights, Noto Sans Arabic at an
+ * Arabic text's, and the CJK face of each text with another character Noto
+ * Sans lacks — kana and Han, and also the arrows, circled numbers and unit
+ * squares only the CJK files carry.
  *
  * A face is its common file unless the text has a character the common file
  * lacks and the full file has (the manifest says which it has, so a character
@@ -107,7 +121,9 @@ export async function loadDiagramFonts(
     string,
     { face: DiagramFontFace & { key: CjkFontKey }; codePoints: Set<number> }
   >();
+  const arabic = new Set<DiagramFontWeight>();
   for (const { text, weight, cjk } of texts) {
+    if (isArabicText(text)) arabic.add(weight);
     const lacking = codePointsLacking(text, latinAt(weight));
     if (lacking.length === 0) continue;
     const face = { key: cjk ?? textCjkKey(text, hanStyle), weight };
@@ -118,8 +134,16 @@ export async function loadDiagramFonts(
   }
 
   const unavailable: DiagramFontFace[] = [];
-  await Promise.all(
-    [...needs.values()].map(async ({ face, codePoints }) => {
+  await Promise.all([
+    ...[...arabic].map(async (weight) => {
+      const face: DiagramFontFace = { key: 'arabic', weight };
+      try {
+        loaded.set(fontFaceId(face), await loader.arabic(weight));
+      } catch {
+        unavailable.push(face);
+      }
+    }),
+    ...[...needs.values()].map(async ({ face, codePoints }) => {
       let common: LoadedDiagramFont;
       try {
         common = await loader.cjk(face.key, face.weight, 'common');
@@ -136,22 +160,31 @@ export async function loadDiagramFonts(
       } catch {
         unavailable.push(face);
       }
-    })
-  );
+    }),
+  ]);
   return {
     font: (key, weight) => loaded.get(fontFaceId({ key, weight })) ?? null,
     unavailable,
   };
 }
 
-/** The code points of `text` that Noto Sans lacks, leaving out what needs no glyph. */
+/** The code points of `text` that Noto Sans lacks, leaving out what needs no glyph and what Noto Sans Arabic is for. */
 function codePointsLacking(text: string, latin: FontMetrics): number[] {
   const lacking: number[] = [];
   for (const character of text) {
     const codePoint = character.codePointAt(0)!;
-    if (!latin.has(codePoint) && !needsNoGlyph(character)) lacking.push(codePoint);
+    if (latin.has(codePoint) || needsNoGlyph(character) || isArabicText(character)) continue;
+    lacking.push(codePoint);
   }
   return lacking;
+}
+
+/** The metrics of a font whose letters join, its runs measured by `shaper`, which holds it under `fontId`. */
+export function joinedMetrics(shaper: FontShaper, fontId: string, bytes: Uint8Array): FontMetrics {
+  return {
+    ...readFontMetrics(bytes),
+    joined: (text) => shaper.advances(fontId, bytes, text),
+  };
 }
 
 /** Whether sorted `[first, last]` runs cover a code point. */
@@ -236,6 +269,19 @@ function createLoader(source: DiagramFontSource) {
           tier: 'bundled',
           bytes,
           metrics: readFontMetrics(bytes),
+        };
+      }),
+    arabic: (weight: DiagramFontWeight) =>
+      once(`arabic-${weight}-bundled`, async () => {
+        const [file, shaper] = await Promise.all([source.arabic(weight), source.shaper()]);
+        const bytes = new Uint8Array(file);
+        return {
+          key: 'arabic',
+          weight,
+          family: DIAGRAM_FONT_FAMILY.arabic,
+          tier: 'bundled',
+          bytes,
+          metrics: joinedMetrics(shaper, `arabic-${weight}`, bytes),
         };
       }),
     cjk: (key: CjkFontKey, weight: DiagramFontWeight, tier: 'common' | 'full') =>

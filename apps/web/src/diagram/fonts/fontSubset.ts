@@ -1,6 +1,6 @@
 /**
  * Cut a font down to the characters a page uses, with every layout feature
- * dropped: what a page SVG embeds (implementation-plans/diagram-workspace.md,
+ * dropped but those that join letters: what a page SVG embeds (implementation-plans/diagram-workspace.md,
  * Decision 2). HarfBuzz's subsetter (harfbuzzjs's `harfbuzz-subset.wasm`,
  * MIT), called through its C API.
  *
@@ -62,9 +62,11 @@ export class FontSubsetError extends Error {
 export interface FontSubsetter {
   /**
    * The font held under `fontId` (loading `bytes` the first time), cut to the
-   * code points of `text`, with no layout features.
+   * code points of `text`, with no layout features — or, for a font whose
+   * letters join (`joinsLetters`), with those it has, which say how, and every
+   * shape they give these letters.
    */
-  subset: (fontId: string, bytes: Uint8Array, text: string) => Uint8Array;
+  subset: (fontId: string, bytes: Uint8Array, text: string, joined?: boolean) => Uint8Array;
 }
 
 /** A subsetter over the wasm's bytes. */
@@ -91,13 +93,15 @@ export async function createFontSubsetter(wasm: ArrayBuffer | Uint8Array): Promi
   };
 
   return {
-    subset(fontId, bytes, text) {
+    subset(fontId, bytes, text, joined = false) {
       const face = faceOf(fontId, bytes);
       const input = hb.hb_subset_input_create_or_fail();
       if (!input) throw new FontSubsetError('The subsetter could not start');
       try {
-        // No layout features: no renderer may kern, ligate or substitute.
-        hb.hb_set_clear(hb.hb_subset_input_set(input, HB_SUBSET_SETS_LAYOUT_FEATURE_TAG));
+        // No layout features: no renderer may kern, ligate or substitute. Joined, HarfBuzz's own
+        // choice: it has every feature the Arabic face was built with, and that has no others.
+        if (!joined)
+          hb.hb_set_clear(hb.hb_subset_input_set(input, HB_SUBSET_SETS_LAYOUT_FEATURE_TAG));
         hb.hb_subset_input_set_flags(input, HB_SUBSET_FLAGS_NOTDEF_OUTLINE);
         const unicodes = hb.hb_subset_input_unicode_set(input);
         for (const character of text) hb.hb_set_add(unicodes, character.codePointAt(0)!);

@@ -55,6 +55,7 @@
     "@tauri-apps/plugin-process": "^2.3.1",
     "@tauri-apps/plugin-updater": "^2.10.1",
     "@treemaker/origami-simulator": "0.1.0",
+    "bidi-js": "1.0.3",
     "class-variance-authority": "^0.7.1",
     "comlink": "^4.4.2",
     "dockview": "^4.13.1",

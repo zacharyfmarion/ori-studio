@@ -21,6 +21,7 @@ import {
 import type { DiagramFontFace } from '../fonts/diagramFontFaces';
 import {
   loadDiagramFonts,
+  runFontText,
   type DiagramFontSource,
   type DiagramFontText,
   type DiagramFonts,
@@ -541,9 +542,7 @@ export function diagramFontTexts(document: DiagramDocument): DiagramFontText[] {
     ...(hasTitleBlock(document.page) ? titleBlockFontTexts(titleBlockLook(document)) : []),
     ...stepsOf(document).map((step) => ({ text: step.text, weight: 400 as const })),
     ...[...diagramUploadTexts(document), ...diagramLabelTexts(document)].map(({ face, text }) =>
-      face.key === 'latin'
-        ? { text, weight: face.weight }
-        : { text, weight: face.weight, cjk: face.key }
+      runFontText(text, face)
     ),
   ];
 }

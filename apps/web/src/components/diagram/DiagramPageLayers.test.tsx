@@ -157,6 +157,8 @@ describe('DiagramLayersPanel › in the Pages view', () => {
       ['4Step 4', []],
     ]);
     expect(host!.querySelector('[data-layer-step="turn-a"]')).toBeNull();
+    // Each name reads the way its letters do, and is cut at its own end.
+    expect(rows().every((each) => each.querySelector('[dir="auto"]') !== null)).toBe(true);
     // Nothing selected: no row pressed, no parts and no placement — and no separator, the list taking the pane.
     expect(rows().some((each) => each.getAttribute('aria-pressed') === 'true')).toBe(false);
     expect(parts()).toHaveLength(0);

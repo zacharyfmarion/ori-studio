@@ -401,8 +401,9 @@ describe('the list of steps', () => {
     click(button());
     expect(document.activeElement).toBe(field());
     expect(foot()).toBe('Click a step');
-    // Every step but the callout's own.
+    // Every step but the callout's own, its instruction read the way its letters do.
     expect(options()).toHaveLength(11);
+    expect(options().every((each) => each.querySelector('[dir="auto"]') !== null)).toBe(true);
     click(option(6));
     expect(mark().text).toBe('Repeat 6 behind');
     expect(foot()).toBe('Click the last step of a range');
