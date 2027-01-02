@@ -751,8 +751,11 @@ describe('crease pattern export line width and point size', () => {
 describe('crease pattern PNG size', () => {
   const square = { width: 1024, height: 1024 };
 
-  it('saves at the page’s own size unless a larger one is picked', () => {
-    expect(DEFAULT_CREASE_EXPORT_OPTIONS.pngScale).toBe(1);
+  it('saves at twice the page’s size unless another size is picked', () => {
+    expect(
+      creaseExportPngSize(square, DESKTOP_PNG_CANVAS_LIMIT, DEFAULT_CREASE_EXPORT_OPTIONS.pngScale)
+    ).toEqual({ width: 2048, height: 2048, scale: 2 });
+    // The page's own size, the image the export used to make, is still offered.
     expect(creaseExportPngSize(square, DESKTOP_PNG_CANVAS_LIMIT, 1)).toEqual({
       width: 1024,
       height: 1024,
