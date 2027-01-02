@@ -13,6 +13,15 @@ export function isCreaseStep(kind: CpStepSnap | undefined): boolean {
 }
 
 /**
+ * Point steps that only accept a pick that locked onto a grid point or vertex.
+ * An unsnapped pick is ignored and the step stays put, as Oriedita's restricted
+ * circle draw does with a press or release away from any snap target.
+ */
+export function requiresSnappedPoint(kind: CpStepSnap | undefined): boolean {
+  return kind === 'point-required';
+}
+
+/**
  * Steps that only accept a pick with a crease inside the kernel's selection
  * distance. Anything else is ignored — the kernel would reject it, and Oriedita's
  * destination steps stay put rather than reporting an error.
