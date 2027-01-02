@@ -276,6 +276,7 @@ describe('PaperExportModal', () => {
     const VIEW: PaperObjSpreadView = {
       kind: 'connected',
       view: { scene: { faces: [] }, prepared: {} } as unknown as ConnectedSpreadView,
+      version: 3,
     };
     function spreading(overrides: Partial<PaperObjSpreadSource> = {}) {
       const build = vi.fn(
@@ -348,6 +349,7 @@ describe('PaperExportModal', () => {
           kind: 'spatial',
           model,
           camera: null,
+          version: 2,
         })),
       });
       await open(opened, null, 'obj');

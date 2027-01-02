@@ -23,7 +23,7 @@ import { folded3dHasLayerOrder, foldedFigureHasLayerOrder } from './foldedFigure
 
 export interface SpatialSpread {
   readonly kind: 'spatial';
-  readonly version: 1;
+  readonly version: 1 | 2;
   readonly amount: number;
 }
 export type FoldedFigureSpread =
