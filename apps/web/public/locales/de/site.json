@@ -63,7 +63,7 @@
         "title": "Drucken"
       },
       "script": {
-        "body": "Lateinisch, Kyrillisch und Griechisch sind eingebaut. Chinesische, japanische und koreanische Schriften werden bei Bedarf geladen.",
+        "body": "Lateinisch, Kyrillisch, Griechisch und Arabisch sind eingebaut. Chinesische, japanische und koreanische Schriften werden bei Bedarf geladen.",
         "title": "Beschriftungen in deiner Schrift"
       },
       "svg": "Alle Seiten auf einem Bogen, und der Text bleibt Text.",

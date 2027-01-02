@@ -36,6 +36,9 @@ export type TextSpaces = 'collapse' | 'pre-wrap';
 /** A tab, in a text whose spaces are kept. */
 const TAB = '    ';
 
+/** A grapheme of joiners, or of marks with no letter under them: a line is as wide without it. */
+const JOINERS_AND_MARKS = /^[\p{Default_Ignorable_Code_Point}\p{M}]+$/u;
+
 /** How a paragraph's graphemes are set: each one's font, and its advance in mm. */
 export interface SetGraphemes {
   fonts: readonly string[];
@@ -158,8 +161,12 @@ export function setTextLines(
     end -= 1;
   end = trimEnd(end);
   let cut = lineOf(paragraph, start, end, faces, keepSpaces);
+  const widthless = (index: number) =>
+    measure(index, index + 1) === 0 && JOINERS_AND_MARKS.test(paragraph.graphemes[index]!);
   // A letter that joined the next one ends the line in another shape, a wider one: measured as it stands.
   while (paragraph.directed && end > start && cut.widthMm > widthMm + 1e-9) {
+    // As wide without the joiners it ends in, which can be thousands: not measured again for each.
+    while (end - 1 > start && widthless(end - 1)) end -= 1;
     end = trimEnd(end - 1);
     cut = lineOf(paragraph, start, end, faces, keepSpaces);
   }

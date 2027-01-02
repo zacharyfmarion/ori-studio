@@ -34,6 +34,7 @@ import { adoptPageArrangements } from '../../diagram/pages/pageArrangements';
 import { usePageInView, type PagesInView } from '../../diagram/pages/pageInView';
 import { partBox } from '../../diagram/pages/pagePlacement';
 import { currentDiagramPage } from '../../diagram/pages/useCurrentDiagramPage';
+import { composedPageUrl } from '../../diagram/pages/useDiagramPages';
 import { PAGES_PX_PER_MM as PX_PER_MM } from '../../diagram/pages/usePagesView';
 import { clearPathColorPick, publishPathColorPick } from '../../diagram/pages/pathColorPick';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -49,6 +50,12 @@ vi.mock('./DiagramPagePreview', () => ({
     <img src={src} className={className} alt="" />
   ),
 }));
+
+// Every picture of a page composed is counted, each as it was.
+vi.mock('../../diagram/pages/useDiagramPages', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../diagram/pages/useDiagramPages')>();
+  return { ...actual, composedPageUrl: vi.fn(actual.composedPageUrl) };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -868,8 +875,17 @@ it('lets a press on the paper go of a resized picture, so the next drag on its s
   expect(place()).not.toMatchObject({ place: { picture: expect.anything() } });
 });
 
-it('resizes a selected caption by its grips, its lines rewrapping as the grip moves, and commits once on release', () => {
-  const doc = diagram();
+/**
+ * The view with `step-long`'s caption selected, its words `text`, on a page a
+ * pixel a millimetre: what presses, moves and lets go of its right grip, `dx`
+ * mm across from where the grip stood.
+ */
+function selectedCaptionGrip(text = LONG) {
+  const shown = diagram();
+  const doc = {
+    ...shown,
+    steps: shown.steps.map((step) => (step.id === 'step-long' ? { ...step, text } : step)),
+  };
   useWorkspaceStore.getState().installDiagram({ document: doc, readOnly: false, raw: {} });
   useWorkspaceStore.getState().setDiagramView('pages');
   useWorkspaceStore.getState().selectDiagramStep('step-long');
@@ -908,21 +924,35 @@ it('resizes a selected caption by its grips, its lines rewrapping as the grip mo
   const paper = preparedPages(doc, FONTS, subsetter).layout.paper;
   page.getBoundingClientRect = () =>
     ({ left: 0, top: 0, width: paper.widthMm, height: paper.heightMm }) as DOMRect;
-  const pointer = (element: Element, type: string, x: number, y: number) =>
+  const right = host.querySelector<HTMLElement>('[data-place-caption="right"]')!;
+  const [x, y] = [
+    parseFloat(right.style.left) / PX_PER_MM,
+    parseFloat(right.style.top) / PX_PER_MM,
+  ];
+  return (type: 'pointerdown' | 'pointermove' | 'pointerup', dx = 0) =>
     act(() => {
-      element.dispatchEvent(
+      right.dispatchEvent(
         new PointerEvent(type, {
           bubbles: true,
           cancelable: true,
           button: 0,
           pointerId: 1,
           pointerType: 'mouse',
-          clientX: x,
+          clientX: x + dx,
           clientY: y,
           altKey: true,
         })
       );
     });
+}
+
+/** How many pictures of a lifted caption have been composed. */
+const captionsComposed = () =>
+  vi.mocked(composedPageUrl).mock.calls.filter(([, , options]) => options?.only?.part === 'text')
+    .length;
+
+it('resizes a selected caption by its grips, its lines rewrapping as the grip moves, and commits once on release', () => {
+  const grip = selectedCaptionGrip();
   // Its sides set its width, its foot its lines; the picture's size grips are not there.
   expect(
     [...host.querySelectorAll<HTMLElement>('[data-place-caption]')].map(
@@ -930,14 +960,9 @@ it('resizes a selected caption by its grips, its lines rewrapping as the grip mo
     )
   ).toEqual(['left', 'right', 'bottom']);
   expect(host.querySelector('[data-place-scale]')).toBeNull();
-  const right = host.querySelector<HTMLElement>('[data-place-caption="right"]')!;
-  const [x, y] = [
-    parseFloat(right.style.left) / PX_PER_MM,
-    parseFloat(right.style.top) / PX_PER_MM,
-  ];
   const before = useWorkspaceStore.getState().diagram;
-  pointer(right, 'pointerdown', x, y);
-  pointer(right, 'pointermove', x + 40, y);
+  grip('pointerdown');
+  grip('pointermove', 40);
   // Live: the caption lifted, set at the wider measure, the width and Auto said; nothing committed.
   expect(useWorkspaceStore.getState().diagram).toBe(before);
   expect(host.textContent).toMatch(/\d+\.\d mm · auto \d+\.\d mm/);
@@ -945,7 +970,7 @@ it('resizes a selected caption by its grips, its lines rewrapping as the grip mo
     .map(svgOf)
     .filter((svg) => svg.includes('Fold the corner'));
   expect(lifted.length).toBeGreaterThan(0);
-  pointer(right, 'pointerup', x + 40, y);
+  grip('pointerup', 40);
   const step = useWorkspaceStore.getState().diagram!.steps[2]!;
   expect(step).toMatchObject({ place: { textWidth: expect.any(Number) } });
   expect(useWorkspaceStore.getState().diagramHistory.past).toHaveLength(1);
@@ -953,6 +978,29 @@ it('resizes a selected caption by its grips, its lines rewrapping as the grip mo
     diagramSelectedStepId: 'step-long',
     diagramPagesPart: 'text',
   });
+});
+
+it('composes a caption’s picture again as its grip moves only where its lines or their place change', () => {
+  const grip = selectedCaptionGrip();
+  grip('pointerdown');
+  grip('pointermove', 40);
+  const before = captionsComposed();
+  // A hair wider: the same lines, from the same left.
+  grip('pointermove', 40.2);
+  expect(captionsComposed()).toBe(before);
+  grip('pointermove', 20);
+  expect(captionsComposed()).toBe(before + 1);
+  grip('pointerup', 20);
+});
+
+it('composes a caption that reads from right to left again at every width: its lines stand at the right', () => {
+  const grip = selectedCaptionGrip('اطوِ الزاوية إلى أعلى ثم اضغط الطيّة جيدًا. '.repeat(12));
+  grip('pointerdown');
+  grip('pointermove', 40);
+  const before = captionsComposed();
+  grip('pointermove', 40.2);
+  expect(captionsComposed()).toBe(before + 1);
+  grip('pointerup', 40.2);
 });
 
 describe('an enlarged step’s grip on a held flow page (Zach, 2026-10-12)', () => {

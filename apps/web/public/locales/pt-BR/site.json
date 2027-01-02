@@ -63,7 +63,7 @@
         "title": "Imprimir"
       },
       "script": {
-        "body": "Latino, cirílico e grego já vêm incluídos. As fontes de chinês, japonês e coreano são carregadas quando necessário.",
+        "body": "Latino, cirílico, grego e árabe já vêm incluídos. As fontes de chinês, japonês e coreano são carregadas quando necessário.",
         "title": "Legendas no seu sistema de escrita"
       },
       "svg": "Todas as páginas em uma só folha, com o texto ainda como texto.",

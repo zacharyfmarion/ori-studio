@@ -16,7 +16,12 @@ import { DEFAULT_DIAGRAM_EXPORT_SETTINGS } from '../../diagram/export/diagramExp
 import type { PdfWriter } from '../../diagram/export/diagramPdf';
 import * as stepFiles from '../../diagram/export/stepFiles';
 import type { DiagramExportDependencies } from '../../diagram/export/useDiagramExport';
-import { FIXTURE_FONTS, fixtureSubsetter } from '../../diagram/fonts/diagramFonts.fixtures';
+import {
+  arabicFixtureFonts,
+  FIXTURE_FONTS,
+  fixtureShaper,
+  fixtureSubsetter,
+} from '../../diagram/fonts/diagramFonts.fixtures';
 import type { FontSubsetter } from '../../diagram/fonts/fontSubset';
 import * as diagramPages from '../../diagram/pages/diagramPages';
 import { overflowingDiagram } from '../../diagram/pages/pageOverflow.fixtures';
@@ -283,6 +288,7 @@ describe('DiagramExportDialog', () => {
     expect(toastSuccess).toHaveBeenCalledWith('Exported Crane.pdf');
     expect(track).toHaveBeenCalledWith('diagram exported', {
       format: 'pdf',
+      arabic_text: 'no',
       preset: 'home',
       title_block: 'hidden',
       file_count_bucket: '<=1',
@@ -304,6 +310,17 @@ describe('DiagramExportDialog', () => {
     expect(track).toHaveBeenCalledWith(
       'diagram exported',
       expect.objectContaining({ format: 'pdf', title_block: 'shown' })
+    );
+  });
+
+  it('says a diagram with text in the Arabic script has some', async () => {
+    const fonts = arabicFixtureFonts(await fixtureShaper());
+    dependencies = { ...dependencies, load: async () => ({ fonts, subsetter }) };
+    await open({ ...diagram(), title: 'كركي' });
+    await click(exportButton());
+    expect(track).toHaveBeenCalledWith(
+      'diagram exported',
+      expect.objectContaining({ format: 'pdf', arabic_text: 'yes' })
     );
   });
 
@@ -475,6 +492,7 @@ describe('DiagramExportDialog', () => {
     expect(toastSuccess).toHaveBeenCalledWith('Exported Crane.svg');
     expect(track).toHaveBeenCalledWith('diagram exported', {
       format: 'svg',
+      arabic_text: 'no',
       title_block: 'hidden',
       file_count_bucket: '<=2',
       step_count_bucket: '<=20',

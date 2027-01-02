@@ -143,7 +143,7 @@ function DiagramDetails() {
       title: t('site:diagrams.details.script.title', 'Captions in your script'),
       body: t(
         'site:diagrams.details.script.body',
-        'Latin, Cyrillic and Greek are built in. Chinese, Japanese and Korean fonts load when needed.'
+        'Latin, Cyrillic, Greek and Arabic are built in. Chinese, Japanese and Korean fonts load when needed.'
       ),
     },
   ];

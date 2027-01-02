@@ -1746,8 +1746,9 @@ on its next save.
   whole (D9). Saved values take precedence over the name, including a name
   from a future build. Unread fields are carried verbatim. Legacy id-only
   `default` and `diagram` use their frozen v1 values and gain a snapshot on save.
-- Fonts without a font-set id mean the frozen v1 Noto set. Its files, metrics
-  and coverage cannot be replaced; `scripts/diagram-fonts/v1-lock.json` is
+- Fonts without a font-set id mean the frozen v1 Noto set, and the Noto Sans
+  Arabic frozen beside it. Their files, metrics and coverage cannot be
+  replaced; `scripts/diagram-fonts/v1-lock.json` and `arabic-lock.json` are
   checked on every font build and in the production deployment bundle.
 - `page`: every setting, always, whatever its value (since 2026-10-12,
   `diagram-document-evolution.md`, part 3); one a file does not say was

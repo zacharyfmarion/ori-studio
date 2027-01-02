@@ -63,7 +63,7 @@
         "title": "Imprimir"
       },
       "script": {
-        "body": "El latino, el cirílico y el griego vienen incluidos. Las fuentes de chino, japonés y coreano se cargan cuando hacen falta.",
+        "body": "El latino, el cirílico, el griego y el árabe vienen incluidos. Las fuentes de chino, japonés y coreano se cargan cuando hacen falta.",
         "title": "Textos en tu sistema de escritura"
       },
       "svg": "Todas las páginas en una sola hoja, y el texto sigue siendo texto.",

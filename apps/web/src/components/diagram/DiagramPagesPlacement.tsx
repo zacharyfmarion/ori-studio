@@ -284,7 +284,9 @@ function liftedCaptionUrl(
 ): string {
   const { widthMm, heightMm } = pages.layout.paper;
   const runs = text.lines.map((line) => line.runs.map(({ font, text, xMm }) => [font, text, xMm]));
-  const key = JSON.stringify([widthMm, heightMm, text.x, text.firstBaseline, text.widthMm, runs]);
+  // Only a line that reads from right to left is placed by its room's width (`lineLeftMm`).
+  const room = text.lines.some((line) => line.rtl) ? text.widthMm : null;
+  const key = JSON.stringify([widthMm, heightMm, text.x, text.firstBaseline, room, runs]);
   let url = liftedCaptions.get(key);
   if (url === undefined) {
     url = composedPageUrl(pages, page, { band: false, only: { stepId, part: 'text' } });
