@@ -99,6 +99,7 @@ export class GlCore {
   private disposed = false;
   private lost = false;
   private readonly lostHandlers = new Set<() => void>();
+  private stopListening = (): void => {};
 
   private constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
@@ -154,8 +155,11 @@ export class GlCore {
       core.markLost();
     };
     const target = canvas as unknown as EventTarget;
-    target.addEventListener('webglcontextlost', onLost);
-    target.addEventListener('contextlost', onLost);
+    const names = ['webglcontextlost', 'contextlost'];
+    for (const name of names) target.addEventListener(name, onLost);
+    core.stopListening = () => {
+      for (const name of names) target.removeEventListener(name, onLost);
+    };
     return core;
   }
 
@@ -362,6 +366,7 @@ export class GlCore {
 
   dispose(): void {
     if (this.disposed) return;
+    this.stopListening();
     const gl = this.gl;
     for (const record of this.programs.values()) gl.deleteProgram(record.program);
     for (const name of [...this.textures.keys()]) this.deleteTexture(name);

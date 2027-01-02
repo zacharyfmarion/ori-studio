@@ -1,0 +1,78 @@
+/* As large as a finger needs, in a row that is not. */
+.reset {
+  height: 44px;
+  margin: -4px -10px -4px 0;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .reset:hover {
+    background: var(--hover);
+  }
+}
+
+.reset:disabled {
+  visibility: hidden;
+}
+
+/* They are `inert` too, which Safari 15.4 and Firefox 110 do not know. */
+.body[data-closed],
+.pointed > [data-closed] {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.name {
+  margin: 0 0 6px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.amount {
+  margin-top: 6px;
+}
+
+.held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 4px 0;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.keeps {
+  flex: 1 0 max-content;
+}
+
+.pointed {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.says {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.35;
+  text-wrap: pretty;
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+
+.credit {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.credit a {
+  color: var(--soft);
+}

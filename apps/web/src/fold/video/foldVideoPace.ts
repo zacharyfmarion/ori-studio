@@ -13,45 +13,45 @@ import type { FoldVideoStep, FoldVideoStepRead } from './foldVideo';
 import { FOLD_VIDEO_BETWEEN_MS, FOLD_VIDEO_UNMOVED_MS } from './foldVideoPlan';
 
 const LENGTHS: Record<Exclude<FoldOpKind, 'precrease' | 'repeat'>, number> = {
-  valley: 1050,
-  mountain: 1050,
-  unfold: 1050,
-  refold: 1050,
-  pleat: 1500,
-  crimp: 1500,
-  tuck: 1500,
-  swivel: 1500,
-  squash: 1900,
-  petal: 1900,
-  'rabbit-ear': 1900,
-  'inside-reverse': 2600,
-  'outside-reverse': 2600,
-  'open-sink': 1600,
-  'closed-sink': 1600,
-  unsink: 1600,
-  collapse: 1900,
-  'unfold-to': 1600,
-  turn: 1400,
-  rotate: 1400,
-  'rotate-3d': 1400,
-  'cp-jump': 1900,
-  'adjust-order': 1050,
+  valley: 840,
+  mountain: 840,
+  unfold: 840,
+  refold: 840,
+  pleat: 1200,
+  crimp: 1200,
+  tuck: 1200,
+  swivel: 1200,
+  squash: 1520,
+  petal: 1520,
+  'rabbit-ear': 1520,
+  'inside-reverse': 2080,
+  'outside-reverse': 2080,
+  'open-sink': 1280,
+  'closed-sink': 1280,
+  unsink: 1280,
+  collapse: 1520,
+  'unfold-to': 1280,
+  turn: 1120,
+  rotate: 1120,
+  'rotate-3d': 1120,
+  'cp-jump': 1520,
+  'adjust-order': 840,
 };
 
 /** There, and back; quicker where only part of the line is creased, which leaves less to see. */
-const PRECREASE = [950, 950];
-const PARTIAL_PRECREASE = [750, 750];
+const PRECREASE = [760, 760];
+const PARTIAL_PRECREASE = [600, 600];
 
 /** The least a fold that cuts to its result plays: with no motion to show what changed, it takes a while to find. */
-const CUT_MS = 2200;
+const CUT_MS = 1760;
 /** The same for the folds of a precrease, which are seen there and back. */
-const PRECREASE_CUT_MS = 1500;
+const PRECREASE_CUT_MS = 1200;
 
 /** The longest a Repeat's folds play, with the gaps between them, and those of several steps played as one. */
-const REPEAT_MS = 4000;
-const RUN_MS = 8000;
-/** The least of its own length a fold is quickened to: less is a flicker, so a Repeat of more than a dozen folds plays longer. */
-const QUICKEST = 0.15;
+const REPEAT_MS = 3200;
+const RUN_MS = 6400;
+/** The least of its own length a fold is quickened to: less is a flicker, so a Repeat of a dozen folds or more plays longer. */
+const QUICKEST = 0.19;
 
 /** How long a plain fold plays, and a step that only turns the model. */
 export const FOLD_VIDEO_FOLD_MS = LENGTHS.valley;

@@ -34,6 +34,8 @@ export type WorkerName =
   | 'layer-order'
   /** One diagram PDF, spawned per export and terminated after it; see diagram/export/browserPdfWriter.ts. */
   | 'diagram-pdf'
+  /** One web page of a diagram, as one PDF is; see diagram/webPage/writeWebPage.ts. */
+  | 'diagram-web-page'
   | 'cp-task'
   | 'defox-import';
 

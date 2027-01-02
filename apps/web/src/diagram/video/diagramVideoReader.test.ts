@@ -36,6 +36,7 @@ import type {
   FoldVideoStudio,
 } from '../../fold/video/foldVideo';
 import { FOLD_VIDEO_NO_MOTION } from '../../fold/video/foldVideoPace';
+import { FOLD_VIDEO_BETWEEN_MS } from '../../fold/video/foldVideoPlan';
 import {
   BACK,
   legOf,
@@ -425,9 +426,9 @@ describe('reading a diagram for a video', () => {
       {
         script: {
           steps: [
-            { number: 2, folds: [1050] },
-            { number: null, folds: [1400] },
-            { number: 3, folds: [1050] },
+            { number: 2, folds: [840] },
+            { number: null, folds: [1120] },
+            { number: 3, folds: [840] },
           ],
         },
         style: { preset: 'default', style },
@@ -451,11 +452,11 @@ describe('reading a diagram for a video', () => {
     expect(reading.openings()).toEqual(['sheet', '—', null, 'b', '—']);
     expect(reading.played()).toEqual([['a'], ['b'], ['still'], ['c'], ['d', 'd']]);
     expect(reading.found).toEqual([
-      { folds: [1050], cut: null },
-      { folds: [1050], cut: null, recognised: false },
+      { folds: [840], cut: null },
+      { folds: [840], cut: null, recognised: false },
       { folds: [], cut: null, apart: true, recognised: false },
-      { folds: [1050], cut: null, apart: true },
-      { folds: [950, 950], cut: null },
+      { folds: [840], cut: null, apart: true },
+      { folds: [760, 760], cut: null },
     ]);
   });
 
@@ -467,9 +468,9 @@ describe('reading a diagram for a video', () => {
     expect(reading.played()).toEqual([['a'], ['still'], ['c']]);
     expect(reading.asked).not.toContain('motion b');
     expect(reading.readings[0]!.script.steps).toEqual([
-      { number: 1, folds: [1050] },
+      { number: 1, folds: [840] },
       { number: 2, folds: [], outdated: true },
-      { number: 3, folds: [1050] },
+      { number: 3, folds: [840] },
     ]);
   });
 
@@ -484,7 +485,7 @@ describe('reading a diagram for a video', () => {
     expect(reading.openings()).toEqual(['sheet', '—']);
     // The fold with no motion to follow stays longer.
     expect(reading.found).toEqual([
-      { folds: [1050, 1050, 2200, 950, 950], cut: 'strain' },
+      { folds: [840, 840, 1760, 760, 760], cut: 'strain' },
       { folds: [], cut: null },
     ]);
   });
@@ -498,7 +499,9 @@ describe('reading a diagram for a video', () => {
     await reading.read();
     const { folds } = reading.found[0]!;
     // Eight seconds, the four gaps between them included.
-    expect(folds.reduce((sum, length) => sum + length, 4 * 170)).toBeCloseTo(8000);
+    expect(folds.reduce((sum, length) => sum + length, 4 * FOLD_VIDEO_BETWEEN_MS)).toBeCloseTo(
+      6400
+    );
   });
 
   it('stands still where no paper moves in the end', async () => {
@@ -508,7 +511,7 @@ describe('reading a diagram for a video', () => {
     });
     await reading.read();
     expect(reading.played()).toEqual([['still'], ['still'], ['d', 'd']]);
-    expect(reading.found.map(({ folds }) => folds)).toEqual([[], [], [950, 950]]);
+    expect(reading.found.map(({ folds }) => folds)).toEqual([[], [], [760, 760]]);
     expect(reading.openings()).toEqual(['sheet', '—', '—']);
   });
 
@@ -539,7 +542,7 @@ describe('reading a diagram for a video', () => {
       ['valley'],
       ['valley'],
       ['mountain', 'diagram-mountain'],
-      ['mountain', 'diagram-mountain'],
+      ['mountain'],
     ]);
   });
 
@@ -601,8 +604,8 @@ describe('pictures of crease patterns', () => {
     expect(reading.openings()).toEqual(['one', '—', '—']);
     expect(reading.played()).toEqual([['two'], ['three'], ['still']]);
     expect(reading.found).toEqual([
-      { folds: [1050], cut: null, recognised: true },
-      { folds: [1050], cut: null, recognised: true },
+      { folds: [840], cut: null, recognised: true },
+      { folds: [840], cut: null, recognised: true },
       { folds: [], cut: null },
     ]);
   });
@@ -612,14 +615,14 @@ describe('pictures of crease patterns', () => {
     await reading.read();
     expect(reading.asked).toContain('motion from a to one');
     expect(reading.played()).toEqual([['a', 'one'], ['two'], ['still']]);
-    expect(reading.found[0]!.folds).toEqual([1050, 1000 / 30]);
+    expect(reading.found[0]!.folds).toEqual([840, 1000 / 30]);
 
     // They are folded and unfolded where nothing else is done.
     const alone = readerOf({ entries: [before('t'), one], done: { one: 'creased' } });
     await alone.read();
     expect(alone.asked).toContain('motion one');
     expect(alone.played()).toEqual([['one', 'one'], ['still']]);
-    expect(alone.found[0]!.folds).toEqual([950, 950]);
+    expect(alone.found[0]!.folds).toEqual([760, 760]);
   });
 
   it('go on from the paper a sequence has come to, and it from theirs', async () => {
@@ -629,13 +632,14 @@ describe('pictures of crease patterns', () => {
     expect(reading.played()).toEqual([['a', 'one'], ['b'], ['two'], ['still'], ['still']]);
     expect(reading.asked).toContain('recognise one from a');
     expect(reading.asked).toContain('motion from one to b');
-    // Only of the folds that the sequence tells are its creases shown.
+    // Of a step linked to Fold only the folds that the sequence tells are its own; a picture's are
+    // whatever takes the paper on.
     expect(reading.pens()).toEqual([
       ['diagram-valley'],
-      ['mountain', 'diagram-mountain'],
+      ['valley', 'diagram-valley'],
       ['valley'],
-      ['valley'],
-      ['mountain', 'diagram-mountain'],
+      ['mountain'],
+      ['aux', 'aux'],
     ]);
   });
 
@@ -643,7 +647,7 @@ describe('pictures of crease patterns', () => {
     const reading = readerOf({ entries: [one, over(), two, clockwise()], sequence: null });
     await reading.read();
     expect(reading.openings()).toEqual(['one', '—', '—', '—']);
-    expect(reading.found.map(({ folds }) => folds)).toEqual([[1050], [1400], [], [1400]]);
+    expect(reading.found.map(({ folds }) => folds)).toEqual([[840], [1120], [], [1120]]);
   });
 
   it('are read as the step before them and the turns since have the paper lying', async () => {
@@ -831,7 +835,7 @@ describe('a turn between two steps', () => {
     expect(seen(to(flipped!), [1, 0, 0])).toEqual([-1, 0, 0]);
     expect(seen(round!, [1, 0, 0])).toEqual([-1, 0, 0]);
     expect(seen(to(round!), [1, 0, 0])).toEqual([0, 1, 0]);
-    expect(reading.found.map(({ folds }) => folds)).toEqual([[1050], [1400], [1400], [], [1050]]);
+    expect(reading.found.map(({ folds }) => folds)).toEqual([[840], [1120], [1120], [], [840]]);
   });
 
   it('shows all of a model that was zoomed in on, in the light it was in', async () => {

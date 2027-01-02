@@ -12,7 +12,13 @@ import type {
 import type { FoldVideoFrame } from './foldVideoFilm';
 import { flapOver } from './foldMovingPaper.testSupport';
 import { legOf, lookOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
-import { foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
+import {
+  FOLD_VIDEO_END_MS,
+  FOLD_VIDEO_LEAD_MS,
+  FOLD_VIDEO_REST_MS,
+  foldVideoMomentAt,
+  planFoldVideo,
+} from './foldVideoPlan';
 import { createFoldVideoStudio, type FoldVideoCanvas } from './foldVideoStudio';
 
 const LOOK = lookOf();
@@ -321,8 +327,9 @@ describe('a recording', () => {
     look: LOOK,
     size: { width: 64, height: 48 },
   };
-  /** Each step 420 + 1000 + 320 ms, and 1600 at the end. */
-  const LENGTH_MS = 2 * 1740 + 1600;
+  /** Each step has one fold of 1000 ms. */
+  const STEP_MS = FOLD_VIDEO_LEAD_MS + 1000 + FOLD_VIDEO_REST_MS;
+  const LENGTH_MS = 2 * STEP_MS + FOLD_VIDEO_END_MS;
 
   it('has thirty pictures a second, drawing only those that differ', async () => {
     const file = stubFile();
@@ -358,7 +365,7 @@ describe('a recording', () => {
     expect(await pictures(at(1.7))).toBe(Math.round((LENGTH_MS * 30) / 1700));
     expect(await pictures(at(0.6))).toBe(Math.round((LENGTH_MS * 30) / 600));
     expect(await pictures({ range: { first: 1, last: 1 } })).toBe(
-      Math.round(((1740 + 1600) * 30) / 1000)
+      Math.round(((STEP_MS + FOLD_VIDEO_END_MS) * 30) / 1000)
     );
   });
 

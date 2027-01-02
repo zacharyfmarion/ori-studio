@@ -32,6 +32,7 @@ export type WorkspaceCapabilityId =
   | 'file.exportPng'
   | 'file.exportDiagram'
   | 'file.exportDiagramVideo'
+  | 'file.exportDiagramWebPage'
   | 'file.printDiagram'
   | 'file.exportFoldedFold'
   | 'file.exportObj'
@@ -670,7 +671,7 @@ export function getWorkspaceCapabilities(
       input.diagramStepCount > 0
         ? t(
             'common:capability.exportDiagramHint',
-            'Export the diagram as a PDF, as one SVG, as a file for each step or as a video'
+            'Export the diagram as a PDF, as one SVG, as a file for each step, as a video or as a web page'
           )
         : t('common:capability.noDiagramToExport', 'Add a step to the diagram to export it')
     ),
@@ -681,6 +682,16 @@ export function getWorkspaceCapabilities(
         ? t(
             'common:capability.exportDiagramVideoHint',
             'Export the diagram as an MP4 video, one step after another'
+          )
+        : t('common:capability.noDiagramToExport', 'Add a step to the diagram to export it')
+    ),
+    'file.exportDiagramWebPage': capability(
+      input.diagramStepCount > 0,
+      t('common:capability.exportDiagramWebPage', 'Export Diagram Web Page...'),
+      input.diagramStepCount > 0
+        ? t(
+            'common:capability.exportDiagramWebPageHint',
+            'Export the diagram as a web page to fold from, one step at a time'
           )
         : t('common:capability.noDiagramToExport', 'Add a step to the diagram to export it')
     ),

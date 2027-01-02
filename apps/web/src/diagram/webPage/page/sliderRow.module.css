@@ -1,0 +1,43 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+/* All as wide as each other, for the sliders under one another to be in line. */
+.name {
+  flex: none;
+  width: 86px;
+}
+
+.slider {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.value {
+  flex: none;
+  width: 42px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The drawer of a phone is too narrow for all three in a line: a slider that short cannot be set with a finger. */
+@media (max-width: 480px) {
+  .row[data-named] {
+    flex-wrap: wrap;
+    row-gap: 0;
+    margin-top: 10px;
+  }
+
+  .row[data-named] .name {
+    flex: 1 1 0;
+  }
+
+  .row[data-named] .slider {
+    flex-basis: 100%;
+    order: 1;
+  }
+}

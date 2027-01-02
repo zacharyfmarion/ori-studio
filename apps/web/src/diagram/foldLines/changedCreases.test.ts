@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changedCreases, isLaterStep, type ChangedCrease } from './changedCreases';
+import type { Ends } from '../../fold/sequence/creaseStretches';
+import { changedCreases, isLaterStep, laterStep, type ChangedCrease } from './changedCreases';
 import type { CreaseRole, SheetCrease, StepPattern } from './stepPattern';
 
 type Crease = [role: CreaseRole, x1: number, y1: number, x2: number, y2: number];
@@ -167,5 +168,27 @@ describe('a next pattern drawn turned round', () => {
     const [wide, tall] = [{ height: 0.6 }, { width: 0.6 }];
     expect(isLaterStep(pattern([], wide), pattern([], tall))).toBe(true);
     expect(isLaterStep(pattern([], wide), pattern([], { width: 0.7 }))).toBe(false);
+  });
+
+  it('is laid as the paper is: as it is drawn, unless only a turned copy has its creases', () => {
+    const near = (ends: Ends) =>
+      [ends.from.x, ends.from.y, ends.to.x, ends.to.y].map((at) => +at.toFixed(6) + 0);
+    const folded = (now: Crease[], next: Crease[]) =>
+      laterStep(pattern(now), pattern(next))!.change.folds.map(near);
+    for (const quarters of [0, 1, 2, 3]) {
+      const copy = pattern(turned([...DESIGN, ACROSS], quarters));
+      const later = laterStep(pattern(DESIGN), copy)!;
+      expect(later.change.folds.map(near), `${quarters} quarters`).toEqual([ACROSS.slice(1)]);
+      expect(near(later.pattern.creases.at(-1)!)).toEqual(ACROSS.slice(1));
+      // It says where a crease is in the copy, too.
+      expect(near(later.asDrawn(later.change.folds[0]!))).toEqual(near(copy.creases.at(-1)!));
+    }
+    // A few folds can have been opened again, and made the other way.
+    const few = [upright(-0.4), upright(0.1)];
+    expect(folded(few, turned(few, 2))).toEqual(turned(few, 2).map((crease) => crease.slice(1)));
+    // As it is drawn, where it has all the creases that way, though turned it would have them too.
+    const both = [-0.4, -0.2, 0.2, 0.4].map(upright);
+    expect(folded(both, [...both, upright(-0.3)])).toEqual([upright(-0.3).slice(1)]);
+    expect(laterStep(pattern(DESIGN), pattern([-0.35, -0.1, 0.2, 0.45].map(upright)))).toBeNull();
   });
 });

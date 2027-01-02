@@ -29,7 +29,7 @@ vi.mock('../../workspaces/foldGateway', async (original) => {
 import { byRole } from '../../test/roleQueries';
 import { resetFoldForTest } from '../../workspaces/foldGateway';
 import { PreviewDialogFrame } from '../ui/PreviewDialog';
-import { DiagramVideoPage } from './DiagramVideoPage';
+import { DiagramFoldPage } from './DiagramFoldPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,7 +54,13 @@ const render = () =>
   act(() =>
     root.render(
       <PreviewDialogFrame title="Export diagram" icon={null} returnFocus={null}>
-        <DiagramVideoPage active close={close} />
+        <DiagramFoldPage
+          page="DiagramVideoExportPage"
+          active
+          close={close}
+          confirm="Export video"
+          loadFailed="The video export couldn’t be loaded."
+        />
       </PreviewDialogFrame>
     )
   );
@@ -64,8 +70,8 @@ const settle = () =>
   });
 const button = (name: string) => byRole(host, 'button', name) as HTMLButtonElement;
 
-describe('the Diagram’s Video tab', () => {
-  it('is there before what makes a video has come, and can be closed', async () => {
+describe('a tab of the Diagram’s export window that needs Fold’s code', () => {
+  it('is there before that has come, and can be closed', async () => {
     render();
     expect(button('Export video').getAttribute('aria-disabled')).toBe('true');
     expect(host.querySelector('[role="alert"]')).toBeNull();
@@ -81,7 +87,7 @@ describe('the Diagram’s Video tab', () => {
     await settle();
     expect(gateway.loadFold).toHaveBeenCalledExactlyOnceWith({ reload: false });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-      'The video export couldn’t be loaded. Check your connection, then reload Ori Studio.'
+      'The video export couldn’t be loaded.'
     );
     expect(button('Reload')).not.toBeNull();
     expect(button('Cancel').disabled).toBe(false);

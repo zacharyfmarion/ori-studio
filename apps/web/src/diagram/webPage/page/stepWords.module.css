@@ -1,0 +1,79 @@
+.words {
+  display: grid;
+  align-items: center;
+  max-width: 74ch;
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+/* More than four lines are scrolled. */
+.line {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: first baseline;
+  gap: 0 16px;
+  max-height: calc(4 * 1.3em);
+  margin: 0;
+  overflow: hidden;
+}
+
+.now {
+  overflow-y: auto;
+}
+
+.room {
+  visibility: hidden;
+}
+
+.number {
+  min-width: 1.3em;
+  color: var(--deep);
+  font-weight: 700;
+}
+
+.number:empty {
+  display: none;
+}
+
+.number:empty + .sentence {
+  grid-column: 1 / -1;
+}
+
+.number img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: -6px 0;
+  object-fit: contain;
+  transform: translateY(8px);
+}
+
+.sentence {
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+
+@media (max-width: 700px) {
+  .words {
+    font-size: 19px;
+  }
+
+  .line {
+    gap: 0 10px;
+  }
+}
+
+@media (max-width: 700px) and (max-height: 600px) {
+  .words {
+    font-size: 17px;
+  }
+}
+
+/* A phone on its side. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .words {
+    font-size: 18px;
+  }
+}

@@ -57,11 +57,16 @@ export function paintTurnGlyph(
   };
 }
 
-/** The glyph on its frame as one SVG document, in CSS px, for an `<img>`. Null when it draws nothing. */
-export function turnGlyphSvg(turn: DiagramTurnKind, style: DiagramStyle): string | null {
+/**
+ * The glyph on its frame as one SVG document, in CSS px, for an `<img>`. Null
+ * when it draws nothing. `kept` is how much of the frame is, about the glyph at
+ * its middle.
+ */
+export function turnGlyphSvg(turn: DiagramTurnKind, style: DiagramStyle, kept = 1): string | null {
   const size = mmToCssPx(TURN_FRAME_MM);
   const glyph = paintTurnGlyph(turn, { x: 0, y: 0, width: size, height: size }, style);
   if (!glyph) return null;
-  const side = Math.round(size * 1000) / 1000;
-  return `<svg xmlns="${SVG_NS}" width="${side}" height="${side}" viewBox="0 0 ${side} ${side}">${glyph.markup}</svg>`;
+  const rounded = (value: number) => Math.round(value * 1000) / 1000;
+  const [from, side] = [rounded((size * (1 - kept)) / 2), rounded(size * kept)];
+  return `<svg xmlns="${SVG_NS}" width="${side}" height="${side}" viewBox="${from} ${from} ${side} ${side}">${glyph.markup}</svg>`;
 }

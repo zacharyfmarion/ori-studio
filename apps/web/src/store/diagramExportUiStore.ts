@@ -1,7 +1,7 @@
 /**
- * The Diagram's export window (`file.exportDiagram`, `file.exportDiagramVideo`;
- * `components/diagram/DiagramExportModal.tsx`): it opens on the kind of file
- * exported last.
+ * The Diagram's export window (`file.exportDiagram`, `file.exportDiagramVideo`,
+ * `file.exportDiagramWebPage`; `components/diagram/DiagramExportModal.tsx`): it
+ * opens on the kind of file exported last.
  */
 import type { DiagramExportTab } from '../diagram/export/diagramExportSettings';
 import { createExportWindowStore, type ExportRequest } from './exportWindowStore';

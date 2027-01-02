@@ -56,8 +56,8 @@ describe('foldVideoPace', () => {
   });
 
   it('plays a crease along part of a line there and back too, quicker than a whole one', () => {
-    for (const partial of [pinch, segment]) expect(foldVideoPace(partial)).toEqual([750, 750]);
-    expect(foldVideoPace(precreaseAt(0.5))).toEqual([950, 950]);
+    for (const partial of [pinch, segment]) expect(foldVideoPace(partial)).toEqual([600, 600]);
+    expect(foldVideoPace(precreaseAt(0.5))).toEqual([760, 760]);
   });
 
   it('gives a reverse fold longer than a plain one', () => {
@@ -77,12 +77,12 @@ describe('foldVideoPace', () => {
     expect(foldVideoPace(repeatOf(valleyAt(0.4), repeatOf(pinch)))).toEqual([...fold, ...crease]);
   });
 
-  it('quickens the folds of a long Repeat alike, to play within four seconds', () => {
+  it('quickens the folds of a long Repeat alike, to play within its time', () => {
     const nested = repeatOf(reverse, repeatOf(reverse, precreaseAt(0.5)), valleyAt(0.5));
     const lengths = foldVideoPace(nested);
     const own = [reverse, reverse, precreaseAt(0.5), valleyAt(0.5)].flatMap(foldVideoPace);
     expect(lengths).toHaveLength(own.length);
-    expect(played(lengths)).toBeCloseTo(4000, 6);
+    expect(played(lengths)).toBeCloseTo(3200, 6);
     lengths.forEach((length, k) => expect(length / own[k]!).toBeCloseTo(lengths[0]! / own[0]!, 12));
   });
 
@@ -110,36 +110,36 @@ describe('foldVideoFolds', () => {
       legs: [moves],
       folds: foldVideoPace(valleyAt(0.5)),
     });
-    expect(foldVideoFolds(precreaseAt(0.5), [moves, moves]).folds).toEqual([950, 950]);
+    expect(foldVideoFolds(precreaseAt(0.5), [moves, moves]).folds).toEqual([760, 760]);
   });
 
   it('gives a fold that cuts to its result longer, and one that is long already no less', () => {
-    expect(foldVideoFolds(valleyAt(0.5), [cuts]).folds).toEqual([2200]);
+    expect(foldVideoFolds(valleyAt(0.5), [cuts]).folds).toEqual([1760]);
     expect(foldVideoFolds(reverse, [cuts]).folds).toEqual(foldVideoPace(reverse));
-    expect(foldVideoFolds(precreaseAt(0.5), [cuts, moves]).folds).toEqual([1500, 950]);
+    expect(foldVideoFolds(precreaseAt(0.5), [cuts, moves]).folds).toEqual([1200, 760]);
   });
 
   it('gives a change nobody has a fold for as long as an imported pattern', () => {
-    expect(foldVideoFolds(null, [moves])).toEqual({ legs: [moves], folds: [1900] });
-    expect(foldVideoFolds(null, [cuts]).folds).toEqual([2200]);
+    expect(foldVideoFolds(null, [moves])).toEqual({ legs: [moves], folds: [1520] });
+    expect(foldVideoFolds(null, [cuts]).folds).toEqual([1760]);
   });
 
   it('gives what changes without the paper moving a single picture', () => {
     expect(foldVideoUnmoved(moves)).toEqual({ legs: [moves], folds: [1000 / 30] });
   });
 
-  it('quickens the folds of a long Repeat, those that cut among them, to its four seconds', () => {
+  it('quickens the folds of a long Repeat, those that cut among them, to its time', () => {
     const op = repeatOf(valleyAt(0.5), valleyAt(0.5), valleyAt(0.5), valleyAt(0.5));
     const { folds } = foldVideoFolds(op, [cuts, moves, cuts, moves]);
-    expect(played(folds)).toBeCloseTo(4000, 6);
-    expect(folds[0]! / folds[1]!).toBeCloseTo(2200 / 1050, 9);
+    expect(played(folds)).toBeCloseTo(3200, 6);
+    expect(folds[0]! / folds[1]!).toBeCloseTo(1760 / 840, 9);
   });
 
   it('makes a fold that also turns the model first, and turns it after', () => {
     const both = legOf({ paper, start_view: FRONT, goal_view: BACK });
     const { legs, folds } = foldVideoFolds(valleyAt(0.5), [both]);
     const [fold, turn] = legs as [FoldMotionLeg, FoldMotionLeg];
-    expect(folds).toEqual([1050, 1400]);
+    expect(folds).toEqual([840, 1120]);
     expect(fold).toMatchObject({ paper, start_view: FRONT });
     expect(isSameFoldRotation(foldHomeRotation(fold.goal_view), foldHomeRotation(FRONT))).toBe(
       true
@@ -159,14 +159,14 @@ describe('foldVideoFolds', () => {
       t: [1, 0, 0],
     };
     const leg = legOf({ paper, landing, start_view: FRONT, goal_view: BACK });
-    expect(foldVideoFolds(valleyAt(0.5), [leg])).toEqual({ legs: [leg], folds: [1050] });
+    expect(foldVideoFolds(valleyAt(0.5), [leg])).toEqual({ legs: [leg], folds: [840] });
   });
 
   it('leaves a step that only turns the model as it is', () => {
     const turn = legOf({ start_view: FRONT, goal_view: BACK });
     expect(foldVideoFolds({ kind: 'turn', axis: 'vertical' }, [turn])).toEqual({
       legs: [turn],
-      folds: [1400],
+      folds: [1120],
     });
   });
 

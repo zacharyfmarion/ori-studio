@@ -1,0 +1,35 @@
+.choice {
+  --pad: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pad);
+  padding: var(--pad);
+  border-radius: calc(var(--radius) + var(--pad));
+  background: var(--track);
+}
+
+.option {
+  flex: 1 0 0;
+  min-width: max-content;
+  height: 40px;
+  padding: 0 6px;
+  border-radius: var(--radius);
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.option[aria-pressed='true'] {
+  background: #fff;
+  box-shadow: 0 1px 3px #231f2030;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Of four, a phone has room for three in a row: two and two, so that none is left by itself. */
+@media (max-width: 480px) {
+  .option:first-child:nth-last-child(4),
+  .option:first-child:nth-last-child(4) ~ .option {
+    flex-basis: 34%;
+  }
+}

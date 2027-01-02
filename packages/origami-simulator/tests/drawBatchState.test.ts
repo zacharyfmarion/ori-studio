@@ -411,6 +411,7 @@ describe('a draw batch’s state copy', () => {
     const canvas = {
       getContext: () => machine.gl,
       addEventListener: () => undefined,
+      removeEventListener: () => undefined,
     } as unknown as OffscreenCanvas;
     const core = GlCore.create(canvas);
     if (!core) throw new Error('GlCore refused the state machine');

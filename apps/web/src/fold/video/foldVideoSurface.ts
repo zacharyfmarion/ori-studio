@@ -61,7 +61,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
     // Setting either, even to what it was, makes the browser start the canvas over.
     if (canvas.width !== size.width) canvas.width = size.width;
     if (canvas.height !== size.height) canvas.height = size.height;
-    this.drawing.keep(drawings);
+    this.drawing.keep([...drawings.values()].flatMap(({ paper, marks }) => [paper, marks]));
     layers.forEach((layer, k) => {
       if (k > 0) crossfade.keep(size);
       this.drawLayer(layer, frame, drawings);

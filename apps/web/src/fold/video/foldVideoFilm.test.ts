@@ -21,7 +21,12 @@ import {
   windowOf,
 } from './foldVideoPaper.fixtures';
 import { foldVideoLayout } from './foldVideoLayout';
-import { FOLD_VIDEO_LEAD_MS, foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
+import {
+  FOLD_VIDEO_FADE_MS,
+  FOLD_VIDEO_LEAD_MS,
+  foldVideoMomentAt,
+  planFoldVideo,
+} from './foldVideoPlan';
 
 const SHEET: Vec3[] = [
   [0, 0, 0],
@@ -295,7 +300,7 @@ describe('the steps of a diagram', () => {
     const { layersAt } = filmed();
     expect(layersAt(standing(0))).toEqual([{ share: 1, paper: null, drawn: all(0), window: null }]);
     // As they fade, the paper that is about to move comes up under them.
-    const [under, over] = layersAt(plan.steps[0]!.stands.end + 150);
+    const [under, over] = layersAt(plan.steps[0]!.stands.end + FOLD_VIDEO_FADE_MS / 2);
     expect(under).toEqual({ share: 1, paper: fold.paper, drawn: null, window: null });
     expect(over!.share).toBeCloseTo(0.5, 9);
     expect(over!.drawn).toEqual(all(0));

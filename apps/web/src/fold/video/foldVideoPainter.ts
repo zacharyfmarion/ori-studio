@@ -60,6 +60,8 @@ export interface FoldVideoInk {
   style: PaperStyle;
   /** The color behind the paper, as `#rrggbb`. */
   background: string;
+  /** How many times as wide its lines are as in a picture of the whole: they grow with a model that is brought closer. */
+  closer?: number;
 }
 
 /** A paper in one of its orders, with the context's own copy of it. */
@@ -87,7 +89,8 @@ export class FoldVideoPainter {
     depthRange: 1,
     camDist: 1,
   };
-  private pens: (FoldVideoInk & { pixelRatio: number; settings: RenderSettings }) | null = null;
+  private pens:
+    (Omit<FoldVideoInk, 'closer'> & { pixelRatio: number; settings: RenderSettings }) | null = null;
 
   private constructor(
     private readonly canvas: OffscreenCanvas | HTMLCanvasElement,
@@ -182,8 +185,8 @@ export class FoldVideoPainter {
     return camera;
   }
 
-  private settings({ style, background }: FoldVideoInk): RenderSettings {
-    const pixelRatio = foldVideoPixelRatio(this.canvas);
+  private settings({ style, background, closer = 1 }: FoldVideoInk): RenderSettings {
+    const pixelRatio = closer * foldVideoPixelRatio(this.canvas);
     if (
       this.pens?.style !== style ||
       this.pens.background !== background ||

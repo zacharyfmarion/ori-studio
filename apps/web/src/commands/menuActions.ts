@@ -92,6 +92,7 @@ export const MENU_ACTION_IDS = [
   'file.exportPng',
   'file.exportDiagram',
   'file.exportDiagramVideo',
+  'file.exportDiagramWebPage',
   'file.printDiagram',
   'edit.undo',
   'edit.redo',
@@ -729,6 +730,9 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         return true;
       case 'file.exportDiagramVideo':
         openDiagramExport('video');
+        return true;
+      case 'file.exportDiagramWebPage':
+        openDiagramExport('web-page');
         return true;
       case 'file.printDiagram':
         // Its pages, as the PDF prints them, through the runtime's print dialog.

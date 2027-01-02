@@ -28,13 +28,13 @@ describe('drawing what the Diagram draws of a step', () => {
     const [here, there] = [placed(), placed()];
     const [paper, marks, next] = [picture(), picture(), picture()];
     for (let frame = 0; frame < 3; frame += 1) {
-      drawing.keep(new Map([[here.drawing, { paper, marks }]]));
+      drawing.keep([paper, marks]);
       drawing.drawPaper(here, paper, size);
       drawing.drawMarks(here, marks, size, false);
     }
     expect(copied()).toBe(2);
     const made = textures();
-    drawing.keep(new Map([[there.drawing, { paper: null, marks: next }]]));
+    drawing.keep([null, next]);
     drawing.drawMarks(there, next, size, false);
     expect(copied()).toBe(3);
     expect(textures()).toBe(made);

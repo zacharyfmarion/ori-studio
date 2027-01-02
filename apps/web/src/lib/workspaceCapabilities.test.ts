@@ -647,7 +647,7 @@ describe('workspace capabilities', () => {
     ).toBe(false);
   });
 
-  it.each(['file.exportDiagram', 'file.exportDiagramVideo'] as const)(
+  it.each(['file.exportDiagram', 'file.exportDiagramVideo', 'file.exportDiagramWebPage'] as const)(
     'offers %s for a diagram with a step from any workspace, while an engine works too',
     (id) => {
       expect(capabilities({ hasProjectDocument: true, diagramStepCount: 0 })[id]).toMatchObject({

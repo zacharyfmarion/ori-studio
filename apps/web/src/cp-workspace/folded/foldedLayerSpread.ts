@@ -64,6 +64,7 @@ import type {
 } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import type { ScenePoint } from '../../lib/paper/paperScene';
+import { affineOpening, fitAffine } from './affineOpening';
 import {
   displayLayerOutlines,
   foldedDisplayLayers,
@@ -237,14 +238,7 @@ const NO_MOVE: Point = { x: 0, y: 0 };
 const HELD: AffineSpread = { anchor: null, offset: () => NO_MOVE };
 
 /**
- * DEFOX's distortion (`distortionfolder/distortion.js`, Morisue's *Affine
- * Distortions*): `VD = (I + A)⁻¹ (Vf + A·C)` with `p = τ / (1 − τ)` and
- * `A = p((1 − q) I + q R(2θ))`, `R(φ) = [[cos φ, sin φ], [sin φ, −cos φ]]`
- * the reflection about the line at θ. `Vf` is where a point is folded, `C`
- * where it lies on the sheet laid under the face held still, both in that
- * face's frame — so `A`, given in the sheet's frame, is carried into the
- * scene's by the face's own map from the sheet: `A_s = M A M⁻¹`, `M` that
- * map's linear part, which turns and mirrors the axis with the paper.
+ * DEFOX's distortion of a picture, by the formula in `affineOpening.ts`.
  *
  * The paper held still is the display layer on top, or at the bottom, over
  * the most of the picture, as the front sees it: a back pass reads its stacks
@@ -266,36 +260,19 @@ export function affineSpread(
   const anchor = anchorFace(kernel, keep, onSheet, foldedDisplayLayers(kernel));
   if (anchor === null) return HELD;
   const still = kernel.faces[anchor]!;
-  const toScene = fitAffine(
+  const lies = fitAffine(
     still.points.map((vertex) => kernel.sheet_points[vertex]!),
     still.outline
   );
-  const unmap = toScene && invert(toScene.linear);
-  if (!toScene || !unmap) return HELD;
-
-  const p = amount / (1 - amount);
-  const phi = (2 * axisDeg * Math.PI) / 180;
-  const [r1, r2] = [p * (1 - skew), p * skew];
-  const onTheSheet: Mat2 = [
-    r1 + r2 * Math.cos(phi),
-    r2 * Math.sin(phi),
-    r2 * Math.sin(phi),
-    r1 - r2 * Math.cos(phi),
-  ];
-  const inTheScene = multiply(multiply(toScene.linear, onTheSheet), unmap);
-  // I + A has eigenvalues 1 + p and 1 + p(1 − 2q), never 0 for τ < ½.
-  const settle = invert([1 + inTheScene[0], inTheScene[1], inTheScene[2], 1 + inTheScene[3]]);
-  if (!settle) return HELD;
+  const openedAt = lies && affineOpening(lies, { amount, skew, axisDeg });
+  if (!openedAt) return HELD;
 
   const moves = new Map<number, Point>();
   kernel.faces.forEach(({ points, outline }, face) => {
     if (!onSheet[face]) return;
     points.forEach((vertex, corner) => {
       if (moves.has(vertex)) return;
-      const folded = outline[corner]!;
-      const pull = transform(inTheScene, place(toScene, kernel.sheet_points[vertex]!));
-      const settled = transform(settle, { x: folded.x + pull.x, y: folded.y + pull.y });
-      moves.set(vertex, { x: settled.x - folded.x, y: settled.y - folded.y });
+      moves.set(vertex, openedAt(outline[corner]!, kernel.sheet_points[vertex]!));
     });
   });
 
@@ -335,8 +312,38 @@ function anchorFace(
   kernel: OristudioCpFoldedPaperScene,
   keep: SpreadKeep,
   onSheet: readonly boolean[],
-  { layerOf, layers }: FoldedDisplayLayers
+  display: FoldedDisplayLayers
 ): number | null {
+  const { area, layerArea } = areasOnTop(kernel, keep, onSheet, display);
+  const layer = mostCovering(layerArea, layerArea.keys());
+  return layer === null ? null : mostCovering(area, display.layers[layer]!);
+}
+
+/** Of layers that cover the same area, one can come out larger than the other by this much, as a share of it. */
+const SAME_AREA = 1e-6;
+
+/**
+ * The faces an affine spread of this fold may have held still: the one it
+ * would now, and those of the layers that cover as much as its own. Which of
+ * them is the larger by a hair is not the same every time a fold is worked out.
+ */
+export function facesToHold(kernel: OristudioCpFoldedPaperScene, keep: SpreadKeep): number[] {
+  const display = foldedDisplayLayers(kernel);
+  const { area, layerArea } = areasOnTop(kernel, keep, sheetNamedFaces(kernel), display);
+  const most = Math.max(0, ...layerArea);
+  return display.layers.flatMap((faces, layer) => {
+    const isLargest = most > 0 && layerArea[layer]! >= most * (1 - SAME_AREA);
+    return isLargest ? (mostCovering(area, faces) ?? []) : [];
+  });
+}
+
+/** How much of the picture each face, and each display layer, is on top of: or at the bottom of, as the front sees it. */
+function areasOnTop(
+  kernel: OristudioCpFoldedPaperScene,
+  keep: SpreadKeep,
+  onSheet: readonly boolean[],
+  { layerOf, layers }: FoldedDisplayLayers
+): { area: Float64Array; layerArea: Float64Array } {
   // A back pass reads its stacks bottom-up: its top is the front's bottom.
   const top = (keep === 'top') !== kernel.flipped;
   const area = new Float64Array(kernel.faces.length);
@@ -349,79 +356,17 @@ function anchorFace(
   area.forEach((covered, face) => {
     layerArea[layerOf[face]!] += covered;
   });
-  // Symmetric layers cover the same area to the last few bits: the lower index, every time.
-  const most = (covered: ArrayLike<number>, among: Iterable<number>): number | null => {
-    let best: number | null = null;
-    for (const at of among) {
-      if (covered[at]! > 0 && (best === null || covered[at]! > covered[best]! * (1 + 1e-9)))
-        best = at;
-    }
-    return best;
-  };
-  const layer = most(layerArea, layers.keys());
-  return layer === null ? null : most(area, layers[layer]!);
+  return { area, layerArea };
 }
 
-/** A 2 × 2 matrix, row by row. */
-type Mat2 = [number, number, number, number];
-
-interface Affine {
-  linear: Mat2;
-  offset: Point;
-}
-
-function multiply([a, b, c, d]: Mat2, [e, f, g, h]: Mat2): Mat2 {
-  return [a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h];
-}
-
-function invert([a, b, c, d]: Mat2): Mat2 | null {
-  const det = a * d - b * c;
-  const size = Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d));
-  if (!Number.isFinite(det) || Math.abs(det) <= 1e-12 * size * size) return null;
-  return [d / det, -b / det, -c / det, a / det];
-}
-
-function transform([a, b, c, d]: Mat2, { x, y }: Point): Point {
-  return { x: a * x + b * y, y: c * x + d * y };
-}
-
-function place({ linear, offset }: Affine, point: Point): Point {
-  const { x, y } = transform(linear, point);
-  return { x: x + offset.x, y: y + offset.y };
-}
-
-/**
- * The affine map taking `from` onto `to`, fitted by least squares over every
- * pair; null for fewer than three points or ones with no area.
- */
-function fitAffine(from: readonly Point[], to: readonly Point[]): Affine | null {
-  const n = from.length;
-  if (n < 3 || to.length !== n) return null;
-  const mean = (points: readonly Point[]): Point => ({
-    x: points.reduce((sum, { x }) => sum + x, 0) / n,
-    y: points.reduce((sum, { y }) => sum + y, 0) / n,
-  });
-  const [f, t] = [mean(from), mean(to)];
-  // M = Σ (tᵢ − t̄)(fᵢ − f̄)ᵀ · (Σ (fᵢ − f̄)(fᵢ − f̄)ᵀ)⁻¹
-  const spread: Mat2 = [0, 0, 0, 0];
-  const cross: Mat2 = [0, 0, 0, 0];
-  for (let i = 0; i < n; i += 1) {
-    const [fx, fy] = [from[i]!.x - f.x, from[i]!.y - f.y];
-    const [tx, ty] = [to[i]!.x - t.x, to[i]!.y - t.y];
-    spread[0] += fx * fx;
-    spread[1] += fx * fy;
-    spread[3] += fy * fy;
-    cross[0] += tx * fx;
-    cross[1] += tx * fy;
-    cross[2] += ty * fx;
-    cross[3] += ty * fy;
+/** Symmetric layers cover the same area to the last few bits: the lower index, every time. */
+function mostCovering(covered: ArrayLike<number>, among: Iterable<number>): number | null {
+  let best: number | null = null;
+  for (const at of among) {
+    if (covered[at]! > 0 && (best === null || covered[at]! > covered[best]! * (1 + 1e-9)))
+      best = at;
   }
-  spread[2] = spread[1];
-  const unspread = invert(spread);
-  if (!unspread) return null;
-  const linear = multiply(cross, unspread);
-  const moved = transform(linear, f);
-  return { linear, offset: { x: t.x - moved.x, y: t.y - moved.y } };
+  return best;
 }
 
 /**

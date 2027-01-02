@@ -7,6 +7,7 @@
  * goes, and what the step folds is bright over the pale folds before it.
  */
 import { drawPaperScene, type PaperCanvasContext } from '../../lib/paper/paperCanvas';
+import type { PaperScene } from '../../lib/paper/paperScene';
 import {
   DEFAULT_MOUNTAIN_COLOR,
   DEFAULT_PAPER_STYLE,
@@ -58,7 +59,8 @@ export class FoldVideoPatternOverPaper {
   draw(shown: FoldVideoShownPattern, background: string, size: FoldVideoSize): void {
     const { gl, print } = this;
     if (!isPrintOf(this.printed, { shown, background })) {
-      const { box, draw } = placeFoldVideoPattern(shown, size);
+      const unitsPerPt = ptToDevicePx(1, foldVideoPixelRatio(size));
+      const { box, draw } = placeFoldVideoPattern(shown.pattern, shown.box, unitsPerPt);
       print.set(box, background, draw);
       this.printed = { shown, background };
     }
@@ -75,12 +77,16 @@ const isPrintOf = (print: Printed | null, { shown, background }: Printed) =>
   print.shown.box.width === shown.box.width &&
   print.shown.box.height === shown.box.height;
 
-/** A crease pattern as large as its box holds, in the middle of it: what of the box it takes up, pens and all, and how it is drawn there. */
-function placeFoldVideoPattern(
-  { pattern, box }: Pick<FoldVideoShownPattern, 'pattern' | 'box'>,
-  size: FoldVideoSize
+/**
+ * A crease pattern as large as its box holds, in the middle of it: what of the
+ * box it takes up, pens and all, and how it is drawn there. `unitsPerPt` is how
+ * many pixels a pen of one point is wide.
+ */
+export function placeFoldVideoPattern(
+  pattern: PaperScene,
+  box: FoldVideoBox,
+  unitsPerPt: number
 ): { box: FoldVideoBox; draw: (pen: PaperCanvasContext) => void } {
-  const unitsPerPt = ptToDevicePx(1, foldVideoPixelRatio(size));
   const pens = widestPenPt(PATTERN_STYLE) * unitsPerPt;
   const { minX, minY, maxX, maxY } = pattern.bounds;
   const scale = Math.min((box.width - pens) / (maxX - minX), (box.height - pens) / (maxY - minY));

@@ -1,0 +1,189 @@
+.slider {
+  --thumb: 22px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 60px;
+}
+
+.play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+}
+
+.play svg {
+  grid-area: 1 / 1;
+  width: 28px;
+  height: 28px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.play[data-playing] svg:first-child,
+.play:not([data-playing]) svg:last-child {
+  display: none;
+}
+
+.again {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .again:hover {
+    color: var(--ink);
+  }
+}
+
+.again[aria-pressed='true'] {
+  background: var(--field);
+  color: var(--deep);
+}
+
+.track {
+  position: relative;
+  flex: 1;
+  padding-bottom: 22px;
+}
+
+/* Where one fold of a step ends and the next begins. */
+.ticks i {
+  --at: 0;
+  position: absolute;
+  top: 15px;
+  left: calc(var(--at) * (100% - var(--thumb)) + var(--thumb) / 2);
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  background: var(--ink);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.ends {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  justify-content: space-between;
+}
+
+.ends button {
+  position: relative;
+  padding: 2px 4px;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* A finger needs more room than the words take. */
+.ends button::after {
+  position: absolute;
+  inset: -7px -12px -12px;
+  content: '';
+}
+
+.ends button[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.quiet {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center start;
+  margin: 0;
+  color: var(--soft);
+  font-size: 15px;
+  visibility: hidden;
+}
+
+/* A step with nothing between before and after has the two to choose from. */
+.slider[data-motion='jumps'] input,
+.slider[data-motion='jumps'] .ticks,
+.slider[data-motion='jumps'] .play {
+  display: none;
+}
+
+.slider[data-motion='jumps'] .track {
+  flex: 0 1 380px;
+  padding: 0;
+}
+
+.slider[data-motion='jumps'] .ends {
+  --pad: 4px;
+  position: static;
+  gap: var(--pad);
+  padding: var(--pad);
+  border-radius: calc(var(--radius) + var(--pad));
+  background: var(--track);
+}
+
+.slider[data-motion='jumps'] .ends button {
+  flex: 1;
+  height: 44px;
+  border-radius: var(--radius);
+  font-size: 17px;
+}
+
+.slider[data-motion='jumps'] .ends button::after {
+  content: none;
+}
+
+.slider[data-motion='jumps'] .ends button[aria-pressed='true'] {
+  background: #fff;
+  box-shadow: 0 1px 3px #231f2030;
+}
+
+/* A step with nothing to fold keeps its place. */
+.slider:is([data-motion='still'], [data-motion='picture']) > :not(.quiet) {
+  visibility: hidden;
+}
+
+.slider[data-motion='picture'] .quiet {
+  visibility: visible;
+}
+
+@media (max-width: 1200px) {
+  .again span {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .slider {
+    gap: 10px;
+  }
+
+  .play {
+    width: 48px;
+    height: 48px;
+  }
+
+  .again {
+    padding: 0 8px;
+  }
+
+  .slider[data-motion='jumps'] .track {
+    flex: 1;
+  }
+}

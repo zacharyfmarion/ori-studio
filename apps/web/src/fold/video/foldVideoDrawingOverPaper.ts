@@ -4,8 +4,7 @@
  * by it, and the paper itself where the video has no other. It is seen from
  * the front alone, as the Diagram draws it.
  */
-import type { FoldVideoDrawingPlace, FoldVideoShot, FoldVideoSize } from './foldVideo';
-import type { FoldVideoShownDrawing } from './foldVideoFilm';
+import type { FoldVideoShot, FoldVideoSides, FoldVideoSize } from './foldVideo';
 import { FOLD_VIDEO_LIGHT_INK } from './foldVideoInk';
 import {
   BEHIND_PAPER,
@@ -13,7 +12,6 @@ import {
   foldVideoPlacePixel,
   foldVideoProgram,
 } from './foldVideoProgram';
-import type { FoldVideoOpenDrawings } from './foldVideoStudio';
 
 const VERTEX = `#version 300 es
 uniform vec4 corners[4];
@@ -46,8 +44,11 @@ void main() {
   gl_FragDepth = color.a < 0.5 ? 1.0 : 0.0;
 }`;
 
-/** Where a drawing lies in its plane, and where that is seen from. */
-type Placed = Pick<FoldVideoShownDrawing, 'drawing' | 'shot'>;
+/** Where a picture lies in its plane, and where that is seen from. */
+interface Placed {
+  drawing: FoldVideoSides;
+  shot: FoldVideoShot;
+}
 
 export class FoldVideoDrawingOverPaper {
   private readonly marks: WebGLProgram;
@@ -64,9 +65,9 @@ export class FoldVideoDrawingOverPaper {
     this.sharpen = gl.getExtension('EXT_texture_filter_anisotropic');
   }
 
-  /** Let go of every picture but those of `drawings`. */
-  keep(drawings: FoldVideoOpenDrawings): void {
-    const open = new Set([...drawings.values()].flatMap(({ paper, marks }) => [paper, marks]));
+  /** Let go of every picture but these. */
+  keep(pictures: Iterable<ImageBitmap | null>): void {
+    const open = new Set(pictures);
     for (const [picture, texture] of this.prints) {
       if (open.has(picture)) continue;
       this.prints.delete(picture);
@@ -146,7 +147,7 @@ export class FoldVideoDrawingOverPaper {
 
 /** The corners as a program takes them: bottom left, bottom right, top left, top right. */
 function cornersIn(
-  { left, right, bottom, top }: FoldVideoDrawingPlace,
+  { left, right, bottom, top }: FoldVideoSides,
   shot: FoldVideoShot,
   { width, height }: FoldVideoSize
 ): Float32Array {

@@ -153,8 +153,9 @@ export interface PlacedAnnotations {
 /**
  * {@link paintAnnotations}' marks compiled on `box`, a label's halo filled
  * by `paper`, an x-ray's window drawn by `xRays` (Revision 3), and measured,
- * their markup left to make when it is asked for. Null when they draw
- * nothing.
+ * their markup left to make when it is asked for. `only` the one of them with
+ * that id is drawn, where it says one ({@link annotationDrawing}); a close-up
+ * shows the others inside it all the same. Null when they draw nothing.
  */
 export function placeAnnotations(
   annotations: readonly DiagramAnnotation[],
@@ -162,11 +163,15 @@ export function placeAnnotations(
   framePx: number,
   style: DiagramStyle,
   layers: PictureLayers | null = null,
-  { paper = null, xRays = null }: Pick<AnnotationPaint, 'paper' | 'xRays'> = {}
+  {
+    paper = null,
+    xRays = null,
+    only = null,
+  }: Pick<AnnotationPaint, 'paper' | 'xRays'> & { only?: string | null } = {}
 ): PlacedAnnotations | null {
   const frame = frameOf(box.width, box.height);
   if (!frame || !(framePx > 0)) return null;
-  const drawing = annotationDrawing(annotations, frame, framePx, style, layers, paper);
+  const drawing = annotationDrawing(annotations, frame, framePx, style, layers, paper, only);
   const scene = annotationScene(drawing);
   // An x-ray's window, where this surface draws it: under every other mark.
   const windows = xRays && drawing.xRays.length > 0 ? xRays : null;

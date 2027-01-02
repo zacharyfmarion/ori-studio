@@ -1,0 +1,46 @@
+.pad {
+  --half: 52px;
+  --dot: 24px;
+  --reach: calc(var(--half) - var(--dot) / 2);
+  --hair: linear-gradient(#231f2026, #231f2026);
+  --x: 0;
+  --y: 0;
+  --long: 0;
+  --turn: 0rad;
+  position: relative;
+  width: calc(2 * var(--half));
+  height: calc(2 * var(--half));
+  border-radius: 50%;
+  background:
+    var(--hair) 50% 50% / 1px 100% no-repeat,
+    var(--hair) 50% 50% / 100% 1px no-repeat,
+    var(--field);
+  box-shadow: inset 0 0 0 1px #231f2026;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--dot);
+  height: var(--dot);
+  margin: calc(var(--dot) / -2);
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(calc(var(--x) * var(--reach)), calc(var(--y) * var(--reach)));
+}
+
+.line {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--long) * var(--reach));
+  height: 2px;
+  margin-top: -1px;
+  background: var(--deep);
+  transform: rotate(var(--turn));
+  transform-origin: 0 50%;
+}

@@ -47,6 +47,8 @@ export interface CreaseChange {
 export const SPECK = 0.004;
 
 export const lengthOf = ({ from, to }: Ends) => Math.hypot(to.x - from.x, to.y - from.y);
+export const lengthOfAll = (creases: readonly Ends[]) =>
+  creases.reduce((sum, crease) => sum + lengthOf(crease), 0);
 
 /** Whether creases that change are more than specks. */
 export const saysSomething = (creases: readonly ChangedCrease[]) =>
@@ -112,18 +114,20 @@ function isDesign(folds: readonly SheetCrease[], tolerance: number): boolean {
   return false;
 }
 
+/** The stretches of `creases` that `later` has no crease along. */
+const missingIn = (later: PatternLookup, creases: readonly SheetCrease[]): SheetCrease[] =>
+  creases.flatMap((crease) =>
+    later
+      .uncovered(crease, CREASE_ROLES)
+      .map((stretch) => ({ ...cutOf(crease, stretch), role: crease.role }))
+  );
+
 /** Whether `next` has too little of the folds of `now` to be a later step of the same design. */
 function isAnotherDesign(now: StepPattern, next: StepPattern, tolerance: number): boolean {
   const folds = now.creases.filter(({ role }) => role === 'mountain' || role === 'valley');
   if (!isDesign(folds, tolerance)) return false;
-  const later = patternLookup(next, tolerance);
-  let [all, gone] = [0, 0];
-  for (const fold of folds) {
-    const length = lengthOf(fold);
-    all += length;
-    for (const [start, end] of later.uncovered(fold, CREASE_ROLES)) gone += (end - start) * length;
-  }
-  return gone > (1 - SAME_DESIGN) * all;
+  const gone = missingIn(patternLookup(next, tolerance), folds);
+  return lengthOfAll(gone) > (1 - SAME_DESIGN) * lengthOfAll(folds);
 }
 
 /**
@@ -163,30 +167,73 @@ export function changedCreases(now: StepPattern, next: StepPattern): CreaseChang
   return { folds, turned, creases };
 }
 
+const quarterTurn = ({ x, y }: Point): Point => ({ x: -y, y: x });
+const turnedCrease = <Crease extends Ends>(crease: Crease): Crease => ({
+  ...crease,
+  from: quarterTurn(crease.from),
+  to: quarterTurn(crease.to),
+});
+
 /** A pattern as it is drawn on the same sheet a quarter turned. */
-const quarterTurned = (pattern: StepPattern): StepPattern => {
-  const turn = ({ x, y }: Point): Point => ({ x: -y, y: x });
-  return {
-    ...pattern,
-    creases: pattern.creases.map(({ from, to, role }) => ({
-      from: turn(from),
-      to: turn(to),
-      role,
-    })),
-    width: pattern.height,
-    height: pattern.width,
-  };
-};
+const quarterTurned = (pattern: StepPattern): StepPattern => ({
+  ...pattern,
+  creases: pattern.creases.map(turnedCrease),
+  width: pattern.height,
+  height: pattern.width,
+});
+
+/** `next` as it is drawn, and turned round by each quarter: some authors go on with a turned copy. */
+function* eachWayRound(next: StepPattern) {
+  let pattern = next;
+  for (let quarters = 0; quarters < 4; quarters += 1) {
+    yield { pattern, quarters };
+    pattern = quarterTurned(pattern);
+  }
+}
+
+/** Whether `next` can be a later step of the same paper as `now`, whichever way round it is drawn. */
+export function isLaterStep(now: StepPattern, next: StepPattern): boolean {
+  for (const { pattern } of eachWayRound(next)) if (changedCreases(now, pattern)) return true;
+  return false;
+}
+
+/** A later step of the same paper, seen from an earlier one. */
+export interface LaterStep {
+  /** Its pattern, laid the way the earlier one's is. */
+  pattern: StepPattern;
+  change: CreaseChange;
+  /** A crease laid so, where it is in the pattern as its author has that. */
+  asDrawn: <Crease extends Ends>(crease: Crease) => Crease;
+}
+
+/** How much of the creases missing from a pattern as it is drawn may be when it is turned. */
+const MOST_STILL_MISSING = 0.25;
 
 /**
- * Whether `next` can be a later step of the same paper as `now`, drawn as it
- * is or turned round: some authors go on with a turned copy.
+ * `next` as a later step of the same paper as `now`; null where it is none. It
+ * is laid as the Fold engine lays the paper itself (`recognise/laid.rs`): as it
+ * is drawn, unless it is without many of the creases that `now` has and has
+ * them when it is turned.
  */
-export function isLaterStep(now: StepPattern, next: StepPattern): boolean {
-  let drawn = next;
-  for (let quarters = 0; quarters < 4; quarters += 1) {
-    if (changedCreases(now, drawn)) return true;
-    drawn = quarterTurned(drawn);
+export function laterStep(now: StepPattern, next: StepPattern): LaterStep | null {
+  const creases = now.creases.filter(({ role }) => role !== 'edge');
+  const tolerance = toleranceOf(now, next);
+  let found: LaterStep | null = null;
+  let most = Infinity;
+  for (const { pattern, quarters } of eachWayRound(next)) {
+    const change = changedCreases(now, pattern);
+    if (!change) continue;
+    const missing = missingIn(patternLookup(pattern, tolerance), creases);
+    const length = lengthOfAll(missing);
+    if (length >= most) continue;
+    const asDrawn = <Crease extends Ends>(crease: Crease): Crease => {
+      let drawn = crease;
+      for (let left = quarters; left % 4 !== 0; left += 1) drawn = turnedCrease(drawn);
+      return drawn;
+    };
+    found = { pattern, change, asDrawn };
+    if (quarters === 0 && !isDesign(missing, tolerance)) break;
+    most = quarters === 0 ? MOST_STILL_MISSING * length : length;
   }
-  return false;
+  return found;
 }

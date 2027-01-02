@@ -82,6 +82,8 @@ export const STORAGE_KEYS = {
   diagramVideoExport: 'diagram-video-export',
   /** Whether the Video tab of the Diagram's export window has been opened, which ends its New badge. Absent, not yet. */
   diagramVideoSeen: 'diagram-video-seen',
+  /** The same of its Web page tab. */
+  diagramWebPageSeen: 'diagram-web-page-seen',
   /**
    * Whether Annotate snaps a circle, a right angle, a callout's point and a
    * line's ends to the picture's points (an arrow never snaps): the Step

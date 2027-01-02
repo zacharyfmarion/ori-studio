@@ -1332,7 +1332,7 @@ export type PaperOverrideSurface = 'inline-simulation' | 'folded-3d' | 'folded-f
  * pane and Fold's Paper pane, for the document, and the video's window, for
  * the video alone.
  */
-export type PaperStyleSurface = 'diagram' | 'fold' | 'video';
+export type PaperStyleSurface = 'diagram' | 'fold' | 'video' | 'web-page';
 
 /** The surfaces that export a paper picture through the shared painter. */
 export type PaperExportSurface =
@@ -2486,6 +2486,26 @@ export const ANALYTICS_EVENTS = {
    */
   foldVideoExportFailed: 'fold video export failed',
   /**
+   * A diagram was saved as a web page to fold from, from its export window: of
+   * all its steps or some of them (`scope`), whether its author left the crease
+   * patterns in it or there were none (`pattern`), its paper style as `fold video
+   * exported` has it, and, bucketed, how many steps it has and how large the
+   * file is. Whether the page is wanted beside the PDF and the video, whether
+   * authors keep their crease patterns to themselves, and whether files stay
+   * small enough to send. The file service's `file exported` fires for the same
+   * save. Nothing is ever sent from the page itself. Never a title, a step's
+   * words or numbers, or a style's name.
+   */
+  diagramWebPageExported: 'diagram web page exported',
+  /** The window was closed from its Web page tab without a file, as `fold video export dismissed` is of a video. */
+  diagramWebPageExportDismissed: 'diagram web page export dismissed',
+  /**
+   * Something in the Web page tab failed, by `stage`: loading the page's code,
+   * reading how the paper moves, drawing the steps, writing the page, or saving
+   * it. The error itself goes to Sentry. Never the message.
+   */
+  diagramWebPageExportFailed: 'diagram web page export failed',
+  /**
    * Fold steps became Diagram steps (fold-workspace plan D17): sent from
    * Fold — the step on screen, or the active path up to it — or pulled by the
    * Diagram's Fold browser, one or many. Whether the Diagram is where a Fold
@@ -2762,6 +2782,9 @@ export const PAPER_EXPORT_PAGE_COUNT_BUCKETS = [5, 10, 25] as const;
 
 /** An uploaded picture's size, in KB: an icon, a drawing, a heavy export, a photo. */
 export const DIAGRAM_UPLOAD_KB_BUCKETS = [50, 200, 1000, 5000] as const;
+
+/** An exported web page's size, in KB: one to send in a message, by mail, and one too large for that. */
+export const DIAGRAM_WEB_PAGE_KB_BUCKETS = [500, 1000, 2500, 5000, 10000, 25000] as const;
 
 /** How many files one upload carried: one, a handful, a whole sequence. */
 export const DIAGRAM_UPLOAD_COUNT_BUCKETS = [1, 5, 20, 50] as const;

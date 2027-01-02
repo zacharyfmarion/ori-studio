@@ -145,6 +145,29 @@ const noEditorHostImports = [
 ];
 
 /*
+ * A diagram exported as a web page is one file with the player and the page
+ * round it in it, and nothing else of the app
+ * (implementation-plans/diagram-web-page-export.md). They are drawn by the
+ * app's own drawing code, and a path that climbs straight to one of these
+ * folders would bring the app along with it. `vite/diagramPage.test.ts`
+ * looks at what was built. The stylesheet rule is repeated as above.
+ */
+const noAppInDiagramPageImports = [
+  'error',
+  {
+    patterns: [
+      ...noGlobalStylesheets[1].patterns,
+      {
+        regex:
+          '^(react|react-dom|react-i18next|i18next|zustand)(/|$)|^(\\.\\./)+(analytics|commands|components|engine|generated|hooks|i18n|keyboard|monitoring|platform|store|workers|workspaces)(/|$)',
+        message:
+          'The player and the page of an exported diagram run without the app: no React, store, engine, translations or analytics. Have the export record what they need (diagram/webPage/), or hand it to them.',
+      },
+    ],
+  },
+];
+
+/*
  * Panels are composition sites, not where behavior accumulates.
  *
  * `max-lines` has no custom-message option, so if it is what sent you here: this
@@ -607,6 +630,11 @@ export default tseslint.config(
     // A test may look at the store, to see that it was left alone.
     ignores: ['**/*.{test,testSupport}.{ts,tsx}'],
     rules: { 'no-restricted-imports': noEditorHostImports },
+  },
+  {
+    files: ['src/diagram/player/**/*.ts', 'src/diagram/webPage/page/**/*.ts'],
+    ignores: ['**/*.{test,testSupport}.ts'],
+    rules: { 'no-restricted-imports': noAppInDiagramPageImports },
   },
   {
     // The storage layer itself is the single sanctioned localStorage caller.

@@ -1,8 +1,8 @@
 /**
  * What the diagram's export remembers (D11): the file it last wrote — one PDF
- * of the pages, the pages as one SVG, the steps as files, or a video — and how. The dialog opens
- * on it, and a save remembers what the dialog wrote. How a video is made is kept apart
- * (`foldVideoSettings.ts`), with Fold's.
+ * of the pages, the pages as one SVG, the steps as files, a video or a web page — and how. The
+ * dialog opens on it, and a save remembers what the dialog wrote. How a video is made is kept
+ * apart (`foldVideoSettings.ts`), with Fold's.
  *
  * Pure data and its normaliser; the settings store reads and writes this
  * shape and nothing else reads the stored JSON.
@@ -21,8 +21,8 @@ import { stepFileNumber } from './stepFileNumber';
 /** One PDF of the pages, one SVG of them laid out in spreads (`diagramSheet.ts`), or a ZIP with a file for each step. */
 export type DiagramExportKind = 'pdf' | 'svg' | 'steps';
 
-/** The export window's tabs: those files, and the steps as a video. */
-export type DiagramExportTab = DiagramExportKind | 'video';
+/** The export window's tabs: those files, and the steps as a video or as a page to fold from. */
+export type DiagramExportTab = DiagramExportKind | 'video' | 'web-page';
 
 export type StepFileFormat = 'svg' | 'png';
 
@@ -37,6 +37,8 @@ export interface DiagramExportSettings extends StepFileOptions {
   /** The step files'. */
   format: StepFileFormat;
   dpi: StepFileDpi;
+  /** The web page's: whether its readers can have the crease patterns. */
+  creasePatterns: boolean;
 }
 
 export const DEFAULT_DIAGRAM_EXPORT_SETTINGS: DiagramExportSettings = {
@@ -44,6 +46,7 @@ export const DEFAULT_DIAGRAM_EXPORT_SETTINGS: DiagramExportSettings = {
   pdf: 'home',
   format: 'svg',
   dpi: 300,
+  creasePatterns: true,
   number: null,
   text: true,
   sameSize: true,
@@ -76,10 +79,11 @@ export function normalizeDiagramExportSettings(
   const text = flag(raw.text, fallback.text);
   const printed = page ? stepFileNumber({ number, text }, page) : (number ?? 'hidden');
   return {
-    kind: oneOf(raw.kind, ['pdf', 'svg', 'steps', 'video'] as const, fallback.kind),
+    kind: oneOf(raw.kind, ['pdf', 'svg', 'steps', 'video', 'web-page'] as const, fallback.kind),
     pdf: oneOf(raw.pdf, ['home', 'print-shop'] as const, fallback.pdf),
     format: oneOf(raw.format, ['svg', 'png'] as const, fallback.format),
     dpi: oneOf(raw.dpi, STEP_FILE_DPIS, fallback.dpi),
+    creasePatterns: flag(raw.creasePatterns, fallback.creasePatterns),
     number,
     text,
     sameSize: flag(raw.sameSize, fallback.sameSize),

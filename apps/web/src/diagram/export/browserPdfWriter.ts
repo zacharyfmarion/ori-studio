@@ -4,8 +4,7 @@
  * (the pages, the fonts, the document) goes with it. Stopping an export ends
  * the worker where it stands.
  */
-import { wrap } from 'comlink';
-import { attachWorkerDiagnostics } from '../../lib/workerDiagnostics';
+import { inWorker, WorkerCrash } from '../../lib/inWorker';
 import type { DiagramPdfWorkerApi } from '../../workers/diagramPdfWorker';
 import type { PdfWriter } from './diagramPdf';
 
@@ -20,44 +19,19 @@ export class DiagramPdfError extends Error {
   }
 }
 
-export const browserPdfWriter: PdfWriter = (pages, fonts, options, signal) =>
-  new Promise<Uint8Array>((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException('The export was stopped.', 'AbortError'));
-      return;
-    }
-    const worker = new Worker(new URL('../../workers/diagramPdfWorker.ts', import.meta.url), {
-      type: 'module',
-    });
-    const onAbort = () => {
-      finish();
-      reject(new DOMException('The export was stopped.', 'AbortError'));
-    };
-    const finish = () => {
-      signal?.removeEventListener('abort', onAbort);
-      detach();
-      worker.terminate();
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-    const detach = attachWorkerDiagnostics(worker, 'diagram-pdf', (failure) => {
-      finish();
-      reject(new DiagramPdfError('crashed', failure.message));
-    });
-    wrap<DiagramPdfWorkerApi>(worker)
-      .pagesToPdf(pages, fonts, options)
-      .then(
-        (bytes) => {
-          finish();
-          resolve(bytes);
-        },
-        (error: unknown) => {
-          finish();
-          const envelope = error as { code?: unknown; message?: unknown } | null;
-          reject(
-            typeof envelope?.code === 'string'
-              ? new DiagramPdfError(envelope.code, String(envelope.message ?? ''))
-              : error
-          );
-        }
-      );
-  });
+export const browserPdfWriter: PdfWriter = async (pages, fonts, options, signal) => {
+  const start = () =>
+    new Worker(new URL('../../workers/diagramPdfWorker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await inWorker<DiagramPdfWorkerApi, Uint8Array>(
+      { name: 'diagram-pdf', start, signal },
+      (writer) => writer.pagesToPdf(pages, fonts, options)
+    );
+  } catch (error) {
+    if (error instanceof WorkerCrash) throw new DiagramPdfError('crashed', error.message);
+    const envelope = error as { code?: unknown; message?: unknown } | null;
+    throw typeof envelope?.code === 'string'
+      ? new DiagramPdfError(envelope.code, String(envelope.message ?? ''))
+      : error;
+  }
+};

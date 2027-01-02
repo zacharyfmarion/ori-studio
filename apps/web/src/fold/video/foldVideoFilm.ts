@@ -281,7 +281,7 @@ export class FoldVideoFilm {
 }
 
 /** Takes the frame of a paper that `shot` is of to that of the flat picture `picture` is the same shot of. */
-function liesIn(picture: FoldVideoShot, shot: FoldVideoShot): FoldFrameMotion {
+export function liesIn(picture: FoldVideoShot, shot: FoldVideoShot): FoldFrameMotion {
   const r = multiplyMat3(transposeMat3(picture.rotation), shot.rotation);
   const [x, y, z] = applyMat3(r, shot.centre);
   const [a, b, c] = picture.centre;

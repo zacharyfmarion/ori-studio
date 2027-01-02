@@ -29,6 +29,7 @@ import {
 } from './foldedPrecrease.fixtures';
 import {
   affineSpread,
+  facesToHold,
   foldedModelSize,
   layerLevels,
   layerSpread,
@@ -636,6 +637,9 @@ describe('affine opening', () => {
     // Made as wide as each other, the left square wins.
     kernel.subfaces[1]!.polygon = [point(1, 0), point(2, 0), point(2, 1), point(1, 1)];
     expect(affineSpread(kernel, OPEN, EPSILON).anchor).toBe(LEFT_SQUARE);
+    // Worked out again, the right one may have come out the larger: it could have been either.
+    expect(facesToHold(kernel, 'bottom')).toEqual([LEFT_SQUARE, RIGHT_WIDE]);
+    expect(facesToHold(kernel, 'top')).toEqual([STRIP]);
   });
 
   it('leaves a face the kernel could not name where it is, and holds none still without the sheet', () => {

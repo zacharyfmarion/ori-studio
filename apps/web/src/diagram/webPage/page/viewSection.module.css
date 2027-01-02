@@ -1,0 +1,23 @@
+.section {
+  padding: 10px 0 14px;
+  border-top: 1px solid var(--line);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 36px;
+}
+
+@media (max-width: 700px) and (max-height: 600px) {
+  .section {
+    padding: 8px 0 12px;
+  }
+}

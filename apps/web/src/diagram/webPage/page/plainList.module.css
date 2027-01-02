@@ -1,0 +1,65 @@
+/*
+ * The steps as an ordinary page, for where no script runs, such as an iPhone's
+ * preview of a file. Its markup is written into the file as it is exported
+ * (`webPageFile.ts`), so its styles go by attributes and not by classes. The one
+ * class is for the script, without whose use of it the file would have none of this.
+ */
+.scripted article[data-plain] {
+  display: none;
+}
+
+article[data-plain] {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px 20px 60px;
+  color: #231f20;
+  font:
+    16px/1.4 'Avenir Next',
+    Avenir,
+    'Segoe UI Variable Text',
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+
+article[data-plain] h1 {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1.1;
+}
+
+article[data-plain] > p {
+  max-width: 60ch;
+  margin: 8px 0 0;
+  white-space: pre-line;
+}
+
+article[data-plain] ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 44%), 1fr));
+  gap: 30px 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+article[data-plain] li p {
+  margin: 10px 0 0;
+  white-space: pre-line;
+}
+
+article[data-plain] img {
+  display: block;
+  width: 100%;
+  height: 170px;
+  object-fit: contain;
+}
+
+article[data-plain] li[data-turn] img {
+  height: 60px;
+  margin-top: 55px;
+}
+
+article[data-plain] b {
+  margin-right: 6px;
+}

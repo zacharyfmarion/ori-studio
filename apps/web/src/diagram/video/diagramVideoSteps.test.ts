@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { foldNodeDigest } from '../../fold/document/foldDigest';
 import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import { precreaseAt, sequenceOf, step, valleyAt } from '../../fold/document/foldSequence.fixtures';
+import { FOLD_VIDEO_BETWEEN_MS } from '../../fold/video/foldVideoPlan';
 import {
   createDiagram,
   createStep,
@@ -383,9 +384,9 @@ describe('the script', () => {
     expect(scriptOf([...entries, before('gone')], sequence)).toEqual({
       steps: [
         { number: null, folds: [] },
-        { number: 1, folds: [1050] },
-        { number: null, folds: [1400] },
-        { number: 2, folds: [950, 950] },
+        { number: 1, folds: [840] },
+        { number: null, folds: [1120] },
+        { number: 2, folds: [760, 760] },
         { number: 3, folds: [] },
         { number: 4, folds: [] },
         { number: 5, folds: [], outdated: true },
@@ -396,20 +397,22 @@ describe('the script', () => {
   it('takes what the engine has yet to make out for one plain fold', () => {
     const entries = [before('a'), drawn('current one'), drawn('current two')];
     const lengths = scriptOf(entries, sequenceOf([step('a', null, precreaseAt(0.25))]));
-    expect(lengths.steps.map(({ folds }) => folds)).toEqual([[950, 950, 1050], [1050], []]);
+    expect(lengths.steps.map(({ folds }) => folds)).toEqual([[760, 760, 840], [840], []]);
   });
 
   it('keeps the numbers of a diagram whose page hides them, and says not to write them', () => {
     const script = scriptOf([before('a')], chain('a'), { stepNumberDisplay: 'hidden' });
-    expect(script).toEqual({ steps: [{ number: 1, folds: [1050] }], hidesNumbers: true });
+    expect(script).toEqual({ steps: [{ number: 1, folds: [840] }], hidesNumbers: true });
   });
 
-  it('quickens the folds of a long step to eight seconds, the gaps between them included', () => {
+  it('quickens the folds of a long step to the longest it may play, the gaps between them included', () => {
     const ids = Array.from({ length: 12 }, (_, k) => `s${k}`);
     const [long] = scriptOf([before('s0', 's11')], chain(...ids)).steps;
     const { folds } = long!;
     expect(folds).toHaveLength(12);
-    expect(folds.reduce((sum, length) => sum + length, 11 * 170)).toBeCloseTo(8000);
+    expect(folds.reduce((sum, length) => sum + length, 11 * FOLD_VIDEO_BETWEEN_MS)).toBeCloseTo(
+      6400
+    );
   });
 });
 

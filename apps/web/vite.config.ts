@@ -9,6 +9,7 @@ import react from '@vitejs/plugin-react';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import type { ServiceWorkerManifest } from './src/pwa/swRoutes';
 import { generateScopedName } from './scripts/cssModuleNames.mjs';
+import { diagramPage } from './vite/diagramPage';
 import { exploriMock, exploriMockEnabled } from './vite/exploriMock';
 
 const DIST_PLACEHOLDER = 'apps/web/dist/.gitkeep';
@@ -149,6 +150,9 @@ const UNCACHEABLE_PATTERNS: readonly RegExp[] = [
  *   writer alone is 130 KB, 37 KB gzipped), fetched when the window that exports
  *   one opens (`fold/video/foldVideoStudioClient.ts`). Few visitors will ever
  *   make a video.
+ * - The code of the page a diagram is exported as (240 KB, 86 KB gzipped), which
+ *   goes into each file, fetched when the tab that exports one opens
+ *   (`diagram/webPage/webPageServices.ts`).
  */
 const UNWARMED_PATTERNS: readonly RegExp[] = [
   /^assets\/diagramPdfWorker-[^/]+\.js$/,
@@ -158,6 +162,7 @@ const UNWARMED_PATTERNS: readonly RegExp[] = [
   /^assets\/oristudio_fold_wasm_bg-[^/]+\.wasm$/,
   /^assets\/layerOrderWorker-[^/]+\.js$/,
   /^assets\/foldVideoWorker-[^/]+\.js$/,
+  /^assets\/_virtual_diagram-page-[^/]+\.js$/,
 ];
 
 /** Where {@link simPerfLogSink} appends. Gitignored (`artifacts/`). */
@@ -287,6 +292,7 @@ function serviceWorkerManifest(
       )
     ),
   ]
+    .filter(warmable)
     .map((name) => `/${name}`)
     .filter((path) => !uncacheable.includes(path))
     .sort();
@@ -450,6 +456,7 @@ export default defineConfig({
     react(),
     keepTauriFrontendDistPath(),
     oriServiceWorker(),
+    diagramPage(resolve(__dirname, 'src/diagram/webPage/page/pageEntry.ts')),
     simPerfLogSink(),
     ...(exploriMockEnabled() ? [exploriMock(resolve(__dirname, '../../'))] : []),
     ...(uploadSourcemaps
