@@ -8,6 +8,7 @@
  *
  * Pure: each returns the very text it was given where nothing changes.
  */
+import { digitNear, writeNumber } from './stepDigits';
 import { numbersIn, stepReferences } from './stepReferences';
 
 /** The steps a linked number names: one, the same twice, or the ends of a range. */
@@ -70,13 +71,18 @@ const sameLink = (a: StepLink, b: StepLink): boolean =>
   a.steps?.from === b.steps?.from &&
   a.steps?.to === b.steps?.to;
 
-/** What a linked number reads, in the steps' `order` now. */
-function linkWords(link: Pick<StepLink, 'steps' | 'between'>, order: readonly string[]): string {
+/** What a linked number reads, in the steps' `order` now and in the digits of `like`. */
+function linkWords(
+  link: Pick<StepLink, 'steps' | 'between'>,
+  order: readonly string[],
+  like: string
+): string {
   if (!link.steps) return LINK_GONE;
   const ends = [order.indexOf(link.steps.from) + 1, order.indexOf(link.steps.to) + 1];
   const [first, last] = [Math.min(...ends), Math.max(...ends)];
   if (first === 0) return LINK_GONE;
-  return first === last ? String(first) : `${first}${link.between || RANGE_DASH}${last}`;
+  const [from, to] = [writeNumber(first, like), writeNumber(last, like)];
+  return first === last ? from : `${from}${link.between || RANGE_DASH}${to}`;
 }
 
 /** `linked` with every linked number written as its steps are numbered now. */
@@ -86,7 +92,7 @@ export function renumbered(linked: LinkedText, order: readonly string[]): Linked
   const links = linked.links.map((link) => {
     text += linked.text.slice(at, link.start);
     const start = text.length;
-    text += linkWords(link, order);
+    text += linkWords(link, order, linked.text.slice(link.start, link.end));
     at = link.end;
     return { ...link, start, end: text.length };
   });
@@ -263,7 +269,10 @@ export function followed(linked: LinkedText, text: string): LinkedText {
   return { text, links: [...next.links, ...kept].sort((a, b) => a.start - b.start) };
 }
 
-/** `linked` with the stretch `at` of its text a number that follows `steps`. */
+/**
+ * `linked` with the stretch `at` of its text a number that follows `steps`, in
+ * the digits that were there, or those of the number nearest it.
+ */
 export function withLink(
   linked: LinkedText,
   at: TextSpan,
@@ -271,7 +280,7 @@ export function withLink(
   order: readonly string[],
   between = linkAt(linked, at)?.between ?? ''
 ): LinkedText {
-  const put = linkWords({ steps, between }, order);
+  const put = linkWords({ steps, between }, order, digitNear(linked.text, at.end));
   const next = changed(linked, { ...at, put });
   const link: StepLink = { start: at.start, end: at.start + put.length, steps, between };
   return { ...next, links: [...next.links, link].sort((a, b) => a.start - b.start) };

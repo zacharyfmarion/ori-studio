@@ -138,6 +138,27 @@ describe('typing a step number', () => {
     expect(field().type('6-9').leave().marked).toBe('6-9');
   });
 
+  it('links one in Arabic, in the digits it is typed in', () => {
+    const typing = field().type('كرر الخطوات ٦-٩');
+    expect(typing.marked).toBe('كرر الخطوات ٦-٩');
+    expect(typing.type(' في الخلف').marked).toBe('كرر الخطوات [٦-٩] في الخلف');
+    expect(typing.linked.links[0]).toMatchObject({ steps: { from: 's6', to: 's9' } });
+    expect(field().type('كرر الخطوات من 6 إلى 9 في الخلف').marked).toBe(
+      'كرر الخطوات من [6 إلى 9] في الخلف'
+    );
+    expect(field().type('كرر الخطوتين 6 و7.').marked).toBe('كرر الخطوتين [6] و[7].');
+    expect(field().type('كرر ##٦-#٩ ').marked).toBe('كرر [٦-٩] ');
+    expect(field(IN_CALLOUT).type('٦-٩').leave().marked).toBe('[٦-٩]');
+    expect(field().type('الخطوات ٦ـ').leave().marked).toBe('الخطوات [٦]ـ');
+    expect(field().type('الخطوات ٦ـ٩ ').marked).toBe('الخطوات [٦ـ٩] ');
+    const times = field().type('كرر الخطوة ٣ ');
+    expect(times.marked).toBe('كرر الخطوة [٣] ');
+    expect(times.type('مرات').marked).toBe('كرر الخطوة ٣ مرات');
+    // Two kinds of digits in one number, or a nought before it: no link writes those.
+    for (const text of ['الخطوات 6-٩ ', 'الخطوة ٠٣ ', 'الخطوة 1٢ ', 'الخطوة ١٣ '])
+      expect(field().type(text).leave().marked).toBe(text);
+  });
+
   it('leaves the numbers that were there', () => {
     const old = new Field(plainText('Repeat steps 6-9 behind'));
     expect(old.type(', as in step 2 ').leave().marked).toBe(

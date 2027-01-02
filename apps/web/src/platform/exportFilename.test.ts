@@ -64,7 +64,7 @@ describe('the name of a file from a title', () => {
         expect(bytesIn(name), letter).toBeLessThanOrEqual(200);
         expect(bytesIn(name), letter).toBeGreaterThan(190);
         // No half of a letter, and no vowel mark left without one.
-        expect(name.isWellFormed(), letter).toBe(true);
+        expect(name, letter).not.toMatch(/\p{Cs}/u);
         expect(name, letter).not.toMatch(/(?:^|-)\p{M}|--/u);
       }
     }

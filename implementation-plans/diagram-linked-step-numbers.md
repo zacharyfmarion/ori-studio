@@ -15,7 +15,8 @@ they type today**, "steps 6-9", and the number links itself.
 ### What the author sees
 
 - **Typing links.** A number after "step" or "steps" (in any of the app's nine
-  languages), typed after `#`, or alone in a callout, is linked as it is typed.
+  languages, or in Arabic), typed after `#`, or alone in a callout, is linked as
+  it is typed.
   Two make a range with a dash, an arrow, "..." or a word such as "to" between
   them. "Fold 2 flaps", "In this step 2 flaps", "Repeat the step 3 times" and a
   step that does not exist stay plain. So does every number already in a file.
@@ -37,6 +38,27 @@ they type today**, "steps 6-9", and the number links itself.
 - **When every step it named is deleted** the number reads "?": tinted as a
   warning, with a line under the field, a chip on the step's card and a line in
   the export window.
+
+### Arabic
+
+A diagram can be written in Arabic (`diagram-arabic-text.md`), though the app is
+not. Its words are read as the other languages' are, with what is its own:
+
+- **The digits stay the ones typed.** 6 and ٦ are both in use, and Persian has
+  ۶. A number that moves is written in the digits it was in, and one picked from
+  the list in those of the number nearest it. They are read from the text, so
+  the file says nothing of them. A number that mixes two kinds is not linked.
+- **A word is typed in several ways**: with its vowel marks or without, and often
+  without the hamza of an alef or the dots of its last letter. Each counts.
+- **Small words are written against the next one**: "to the step" is one word,
+  and "6 and 7" is "6 و7". A number picked after that "and" gets no space.
+- **Brackets round a number** are common, "(6-9)", and "(6) و(7)".
+- **What says which step stands after the word.** "The previous steps 6-9" is
+  read; after "the previous step" a number is another, as it is in the other
+  languages.
+
+The forms were taken from how Arabic Wikipedia and Wikibooks name steps, and are
+the cases of `stepReferences.test.ts`. No one who reads Arabic has checked them.
 
 ### The rules when steps change
 
@@ -101,7 +123,8 @@ fewest that leave all the others in order (`movedBetween`).
 - `diagram/stepLinks/stepLinkText.ts` — a text and its links: renumbering,
   refitting a range, following an edit.
 - `diagram/stepLinks/stepReferences.ts` — finding a step number in words, by
-  language.
+  language; `arabicStepWords.ts` has the Arabic ones, and `stepDigits.ts` the
+  digits.
 - `diagram/stepLinks/stepLinkTyping.ts` — what typing does to them.
 - `diagram/stepLinks/stepLinks.ts` — a document's links: read, set, copied and
   settled.
@@ -147,3 +170,4 @@ could arrive linked, as a change of its own.
       reordered, links in a newer build's steps and marks, typing that goes on
       after a pause, a selection replaced from the list, and the list in a short
       window
+- [x] Arabic, in both its digits, typed in Chromium and WebKit

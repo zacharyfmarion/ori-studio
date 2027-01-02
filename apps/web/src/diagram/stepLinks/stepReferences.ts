@@ -4,11 +4,13 @@
  * "第6-9步", "#6". A number is one because of the words round it, so "Fold 2
  * flaps" names no step.
  *
- * The words of all the app's languages are read whichever it is shown in: an
- * author writes their diagram in the language of its readers.
+ * The words of all the app's languages, and of Arabic, are read whichever it is
+ * shown in: an author writes their diagram in the language of its readers.
  *
  * Pure.
  */
+import * as ARABIC from './arabicStepWords';
+import { DIGIT, readNumber } from './stepDigits';
 
 /** A number in a text, or two with a dash or a word between them. */
 export interface NumberInText {
@@ -40,8 +42,8 @@ const STEPS_WORDS = 'steps|schritten?|pasos|[eé]tapes|passos|etapas|шаг(?:и
 /** "step" in Chinese and Japanese, written with no space before the number. */
 const STEP_WORDS_CJK = '步骤|步驟|ステップ|手順|工程';
 
-/** A dash or an arrow, by itself or typed twice; Japanese has its long vowel mark for one. */
-export const DASH = '[-‐‑‒–—−－ー~～〜→]{1,2}';
+/** A dash or an arrow, by itself or typed twice; Japanese has its long vowel mark for one, and Arabic the line that draws a word out. */
+export const DASH = '[-‐‑‒–—−－ーـ~～〜→]{1,2}';
 /** "6...9", as Russian writes a range: close on both sides, or the words only trail off. */
 const DOTS = '\\.{2,3}|…';
 /** "to" between two numbers. */
@@ -61,9 +63,10 @@ const BETWEEN = [
   DOTS,
   `\\s+(?:${TO})\\s+(?:(?:${STEP_WORDS})\\s+)?`,
   `\\s*${TO_CJK}\\s*(?:(?:${STEP_WORDS_CJK})\\s*)?`,
+  ARABIC.TO,
 ].join('|');
 
-const NUMBERS = new RegExp(`(#*)(\\d+)(?:(${BETWEEN})(#*)(\\d+))?`, 'giu');
+const NUMBERS = new RegExp(`(#*)(${DIGIT}+)(?:(${BETWEEN})(#*)(${DIGIT}+))?`, 'giu');
 
 /**
  * One step pointed at, "this step", "the last step": that names it, so a number
@@ -108,26 +111,35 @@ const AND =
 const COMMA = /^\s*[,;、，；]\s*(?:(?:and|or|und|u\.|oder|y|o|et|ou|e|и|или)\s+)?第?$/iu;
 
 /** A number runs on into letters, "6th" and "6a" but not "6x3", or a fraction, "6.5". Chinese, Japanese and Korean write on after one. */
-const RUNS_ON = /^(?:\.\d|(?!x\d)[\p{Script=Latin}\p{Script=Cyrillic}])/iu;
+const RUNS_ON = new RegExp(
+  `^(?:[.٫]${DIGIT}|(?!x${DIGIT})[\\p{Script=Latin}\\p{Script=Cyrillic}])`,
+  'iu'
+);
 
 /** Times counted: "Repeat the step 3 times", "3 or 4 times", "3 more times", "3-mal", "3次"; "steps 6-9 x3" counts by its 3. */
-const TIMES =
-  /^(?:\s+(?:or|oder|o|ou|или)\s+\d+)?\s*-?(?:(?:more|weitere)\s+)?(?:(?:times|male?|veces|fois|reprises|vezes|раза?|[x×](?!\s*\d))(?!\p{L})|[回次遍])/iu;
+const TIMES = new RegExp(
+  '^(?:\\s+(?:or|oder|o|ou|или)\\s+\\d+)?\\s*-?(?:(?:more|weitere)\\s+)?' +
+    `(?:(?:times|male?|veces|fois|reprises|vezes|раза?|[x×](?!\\s*${DIGIT}))(?!\\p{L})|[回次遍])`,
+  'iu'
+);
 /** Things counted, where the language has a word for that: the 2 of "手順6、2枚" and "步骤6，2个角". */
 const THINGS = /^\s*(?:[个個张張枚本条條层層片角度つ겹장개]|[かカヶケ箇]所)/u;
 
 /** Whether the number of `text` that ends at `end` counts times, whatever stands before it. */
-export const countsTimes = (text: string, end: number): boolean => TIMES.test(text.slice(end));
+export function countsTimes(text: string, end: number): boolean {
+  const after = text.slice(end);
+  return TIMES.test(after) || ARABIC.TIMES.test(after);
+}
 
 /** Every number in `text`, whatever it counts, a range as one. */
 export function numbersIn(text: string): NumberInText[] {
   return [...text.matchAll(NUMBERS)].map((match) => {
-    const first = Number(match[2]);
+    const first = readNumber(match[2]!);
     return {
       start: match.index,
       end: match.index + match[0].length,
       first,
-      last: match[5] === undefined ? first : Number(match[5]),
+      last: match[5] === undefined ? first : readNumber(match[5]),
       between: match[3] ?? '',
       hash: match[1] !== '' || (match[4] ?? '') !== '',
     };
@@ -136,9 +148,11 @@ export function numbersIn(text: string): NumberInText[] {
 
 /** Whether "step" stands before the number, on its own and not of a step pointed at. */
 function followsWord(before: string, isRange: boolean): boolean {
-  const word = WORD_BEFORE.exec(before);
-  if (word) return !POINTED_AT.test(before.slice(0, word.index + word[1]!.length));
-  return isRange && WORD_FROM_BEFORE.test(before);
+  const word = WORD_BEFORE.exec(before) ?? ARABIC.WORD_BEFORE.exec(before);
+  if (!word)
+    return isRange && (WORD_FROM_BEFORE.test(before) || ARABIC.WORD_FROM_BEFORE.test(before));
+  const upTo = before.slice(0, word.index + word[1]!.length);
+  return !POINTED_AT.test(upTo) && !ARABIC.POINTED_AT.test(upTo);
 }
 
 /**
@@ -147,7 +161,8 @@ function followsWord(before: string, isRange: boolean): boolean {
  */
 function goesOn(text: string, number: NumberInText, next: NumberInText): boolean {
   const gap = text.slice(number.end, next.start);
-  return AND.test(gap) || (COMMA.test(gap) && next.first > number.last);
+  if (AND.test(gap) || ARABIC.AND.test(gap)) return true;
+  return (COMMA.test(gap) || ARABIC.COMMA.test(gap)) && next.first > number.last;
 }
 
 /** The `numbers` of `text`, those of each list together. */
@@ -185,7 +200,7 @@ export function stepReferences(text: string, alone = false): NumberInText[] {
     const says = saysSteps(text, list);
     return list.filter(({ end, hash }, index) => {
       const after = text.slice(end);
-      if (RUNS_ON.test(after)) return false;
+      if (RUNS_ON.test(after) || ARABIC.RUNS_ON.test(after)) return false;
       if (hash) return true;
       return says && !countsTimes(text, end) && !(index > 0 && THINGS.test(after));
     });

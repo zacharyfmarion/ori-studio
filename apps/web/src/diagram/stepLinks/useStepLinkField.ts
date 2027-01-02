@@ -5,6 +5,7 @@ import type { TextFieldMark } from '../../components/ui/fieldRows';
 import { usePendingText } from '../../components/ui/fieldRows';
 import { isCoarsePointerSurface } from '../../platform/pointerSurface';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { DIGIT } from './stepDigits';
 import {
   changeBetween,
   followed,
@@ -82,15 +83,25 @@ export interface StepLinkList {
 
 const NO_STEPS: readonly string[] = [];
 
-/** What a number needs a space from: a word, or the end of one. Chinese, Japanese and Korean write on. */
-const WORD_BEFORE = /[\d\p{Script=Latin}\p{Script=Cyrillic}.,;:!?)\]]$/u;
-const WORD_AFTER = /^[\d\p{Script=Latin}\p{Script=Cyrillic}(]/u;
+/**
+ * What a number needs a space from: a word, or the end of one. Chinese,
+ * Japanese and Korean write on, and so does Arabic's "and", a letter by itself.
+ */
+const WORD_BEFORE = new RegExp(
+  `(?:${DIGIT}|[\\p{Script=Latin}\\p{Script=Cyrillic}.,;:!?)\\]،؛؟]|(?:\\p{Script=Arabic}\\p{M}*){2})$`,
+  'u'
+);
+const WORD_AFTER = new RegExp(
+  `^(?:${DIGIT}|[\\p{Script=Latin}\\p{Script=Cyrillic}\\p{Script=Arabic}(])`,
+  'u'
+);
+const IS_NUMBER = new RegExp(`^#*${DIGIT}`);
 
 /** `at` with a space of its own either side where a number goes in against a word, and not in place of another. */
 function roomFor(linked: LinkedText, at: TextSpan): { linked: LinkedText; at: TextSpan } {
   const { text } = linked;
   const here = text.slice(at.start, at.end);
-  if (here === LINK_GONE || /^#*\d/.test(here)) return { linked, at };
+  if (here === LINK_GONE || IS_NUMBER.test(here)) return { linked, at };
   const before = WORD_BEFORE.test(text.slice(0, at.start)) ? ' ' : '';
   const after = WORD_AFTER.test(text.slice(at.end)) ? ' ' : '';
   if (before === '' && after === '') return { linked, at };
