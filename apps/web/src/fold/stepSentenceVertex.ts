@@ -371,7 +371,7 @@ export function vertexRows(
         ? [
             {
               label: t('panels:fold.step.swivelValley', 'Valley on'),
-              value: t('panels:fold.words.swivelValleyBehind', 'Layer behind'),
+              value: t('panels:fold.words.swivelValleyBehind', 'Behind'),
               help: t(
                 'panels:fold.step.swivelValleyBehindHelp',
                 'The valley is the crease on the layer behind the flap, as a diagram draws it past the front layer’s edge. The crease on the layer you see follows from it and the mountain.'

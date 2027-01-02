@@ -1247,8 +1247,8 @@ describe('a swivel by its valley and mountain', () => {
     expect(valley?.label).toBe('Valley on');
     expect(valley?.value).toBe('behind');
     expect(valley?.options.map((option) => [option.value, option.short, option.disabled])).toEqual([
-      ['front', 'Front layer', false],
-      ['behind', 'Layer behind', false],
+      ['front', 'Front', false],
+      ['behind', 'Behind', false],
     ]);
     expect(valley?.options.map((option) => option.label)).toEqual([
       'The valley creases the layer you see; the crease on the layer behind follows',
