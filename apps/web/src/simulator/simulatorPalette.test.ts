@@ -146,6 +146,18 @@ describe('resolving simulator colours', () => {
     expect(settings.creaseWidthShrinkExponent).toBe(0.5);
   });
 
+  it('draws a fold as one only past the angle a surface asks for, and every fold otherwise', () => {
+    // A live view standing in for a diagram's picture asks; a viewport does not.
+    expect(
+      resolveRenderSettings(themed(), DEFAULT_SIMULATOR_SETTINGS, DEFAULT_PAPER_STYLE).foldEdgeAngle
+    ).toBeUndefined();
+    expect(
+      resolveRenderSettings(themed(), DEFAULT_SIMULATOR_SETTINGS, DEFAULT_PAPER_STYLE, {
+        foldEdgeAngle: 90,
+      }).foldEdgeAngle
+    ).toBe(90);
+  });
+
   it('lights from the style, in the direction every renderer shared before', () => {
     // Re-pinned: `PAPER_LIGHT_DIRECTION` is gone — the canvas-2D path reads
     // `lightDir` off the settings like the other two — so the pin is against

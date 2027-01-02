@@ -480,6 +480,81 @@ describe('drawFrame edges', () => {
     expect(strokes()).toHaveLength(4);
   });
 
+  it('draws a fold short of the angle it is given in the aux pen, and one folded to it as itself', () => {
+    // The kinds sheet's mountain splits it in two. Flat, it is folded 0°; with
+    // vertex 0 reflected across it, 180°. The valley is on the outline, one
+    // face only, so it is a fold at any angle.
+    const foldedFlat = frameOf([0.6, 0, -0.2, 1, 0, -1, -1, 0, 1, 0, 0, -1]);
+    const pens = (frame: SimulatorFrameView, render: Partial<RenderSettings>) => {
+      recorded = recordingContext(720, 720);
+      vi.spyOn(canvas, 'getContext').mockImplementation(
+        () => recorded.ctx as unknown as ReturnType<HTMLCanvasElement['getContext']>
+      );
+      const drawn: { width: number; color: string }[] = [];
+      recorded.ctx.stroke = vi.fn(() => {
+        drawn.push({ width: recorded.ctx.lineWidth, color: String(recorded.ctx.strokeStyle) });
+      });
+      drawFrame(
+        canvas,
+        KINDS_MODEL,
+        frame,
+        VIEW,
+        paintWith({
+          showFaces: false,
+          showEdges: true,
+          mountainWidthPx: 1,
+          valleyWidthPx: 3,
+          auxWidthPx: 4,
+          auxColor,
+          ...render,
+        }),
+        EMPTY_HIGHLIGHTS
+      );
+      return drawn;
+    };
+    const mountain = { width: expect.closeTo(1 * 0.7, 9), color: 'rgb(255 0 0)' };
+    const aux = { width: expect.closeTo(4 * 0.7, 9), color: 'rgb(0 255 0)' };
+    const valley = { width: expect.closeTo(3 * 0.7, 9), color: 'rgb(0 0 255)' };
+
+    // Without an angle, a fold is one at any angle.
+    expect(pens(SPLIT_SHEET, {})[4]).toEqual(mountain);
+    // Short of it, the fold is an aux crease: hidden with them, or in their pen.
+    expect(pens(SPLIT_SHEET, { foldEdgeAngle: 90 })).toHaveLength(4);
+    const flat = pens(SPLIT_SHEET, { foldEdgeAngle: 90, showAux: true });
+    expect(flat[2]).toEqual(valley);
+    expect(flat[4]).toEqual(aux);
+    // Folded to it, the fold is itself again.
+    expect(pens(foldedFlat, { foldEdgeAngle: 90 })[4]).toEqual(mountain);
+  });
+
+  it('measures a fold short of the angle by the fold it is a piece of, as the GPU pass does', () => {
+    const strokesOf = (mountain: CreaseRun) => {
+      recorded = recordingContext(720, 720);
+      vi.spyOn(canvas, 'getContext').mockImplementation(
+        () => recorded.ctx as unknown as ReturnType<HTMLCanvasElement['getContext']>
+      );
+      // The mountain, √5 long, is 0.56% of this sheet's side: too short to
+      // draw as an aux crease of its own.
+      drawFrame(
+        canvas,
+        {
+          ...KINDS_MODEL,
+          sheet: 400,
+          creaseRuns: packCreaseRuns([null, null, null, null, mountain])!,
+        },
+        SPLIT_SHEET,
+        VIEW,
+        paintWith({ showFaces: false, showEdges: true, showAux: true, foldEdgeAngle: 90 }),
+        EMPTY_HIGHLIGHTS
+      );
+      return strokes().length;
+    };
+    // Flat, it is short of the angle, in the aux pen: the four other lines…
+    expect(strokesOf({ before: 0, after: 0, onBoundary: [false, false] })).toBe(4);
+    // …and it too, as a piece of a fold twice its length.
+    expect(strokesOf({ before: 0.5, after: 0.5, onBoundary: [false, false] })).toBe(5);
+  });
+
   it('pulls in the same end whichever way a triangle walks the edge', () => {
     // Paper seen through draws each triangle's sides as it goes, so the aux
     // line is stroked twice: from the base by one triangle, to it by the other.

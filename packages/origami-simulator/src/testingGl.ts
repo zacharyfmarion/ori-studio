@@ -253,7 +253,8 @@ export const GL_ENUMS = {
   TEXTURE7: 0x84c7,
 } as const;
 
-const TEXTURE_UNITS = 8;
+/** As many as a WebGL2 context has at least: the fold tables are on the ninth. */
+const TEXTURE_UNITS = 16;
 /** The capabilities the renderers use, off as GL starts them. Any other throws. */
 const CAPABILITIES = new Map<number, boolean>([
   [GL_ENUMS.DEPTH_TEST, false],

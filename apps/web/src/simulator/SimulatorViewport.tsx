@@ -114,6 +114,7 @@ function withSurfaceFraming(
     creaseWidthReferenceEdge: surface.creaseWidthReferenceEdge,
     creaseWidthShrinkExponent: surface.creaseWidthShrinkExponent,
     creaseWidthGrows: surface.creaseWidthGrows,
+    foldEdgeAngle: surface.foldEdgeAngle,
   };
 }
 
@@ -315,6 +316,8 @@ export interface SimulatorViewportProps {
   creaseWidthShrinkExponent?: number;
   /** Grow above the reference edge as well: a live view standing in for a picture. See `RenderSettings.creaseWidthGrows`. */
   creaseWidthGrows?: boolean;
+  /** Draw a fold as one only once it is folded to this many degrees, as the picture it stands in for does. See `RenderSettings.foldEdgeAngle`. */
+  foldEdgeAngle?: number;
   viewSettings: SimulatorViewSettings;
   /**
    * How the paper is drawn — colours, pens, light. The app's display style for
@@ -444,6 +447,7 @@ export function SimulatorViewport({
   creaseWidthReferenceEdge,
   creaseWidthShrinkExponent,
   creaseWidthGrows,
+  foldEdgeAngle,
   viewSettings,
   paperStyle,
   viewCube = false,
@@ -497,6 +501,7 @@ export function SimulatorViewport({
     creaseWidthReferenceEdge,
     creaseWidthShrinkExponent,
     creaseWidthGrows,
+    foldEdgeAngle,
   });
   // Resolved colours, held rather than recomputed per frame: reading them means a
   // getComputedStyle, and they only change when settings or the theme do. Both
@@ -686,6 +691,7 @@ export function SimulatorViewport({
       creaseWidthReferenceEdge,
       creaseWidthShrinkExponent,
       creaseWidthGrows,
+      foldEdgeAngle,
     };
     refreshPaint();
   }, [
@@ -697,6 +703,7 @@ export function SimulatorViewport({
     creaseWidthReferenceEdge,
     creaseWidthShrinkExponent,
     creaseWidthGrows,
+    foldEdgeAngle,
   ]);
 
   useEffect(() => {

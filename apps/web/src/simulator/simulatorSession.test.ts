@@ -840,6 +840,51 @@ describe('a Diagram step’s picture (flatScene, shapeScene, sessionCapture)', (
     session.dispose();
   }, 30_000);
 
+  it('draws a fold as one only past the angle it is asked for', async () => {
+    // A barely turned fold is a crease lying on the paper (`foldEdgeAngle`).
+    const session = createSimulatorSession();
+    const fold = miura(6, 6);
+    const roles = (scene: PaperScene | null | undefined) =>
+      new Set(scene?.items.flatMap((item) => (item.kind === 'line' ? [item.role] : [])));
+    const byAngle = { ...still, foldEdgeAngle: 90 };
+    // Flat, every fold is short of it; asked for no angle, every fold is one.
+    expect([...roles(session.flatScene(fold, byAngle))].sort()).toEqual(['aux', 'edge']);
+    expect(roles(session.flatScene(fold, still))).toEqual(new Set(['edge', 'mountain', 'valley']));
+    // Folded well past it, they are folds again.
+    const info = session.load(fold, {});
+    session.setFoldPercent(100, info.token);
+    await session.settle(20_000, { token: info.token });
+    const folded = roles(session.sessionCapture({ ...byAngle, token: info.token })?.scene);
+    expect(folded.has('mountain') && folded.has('valley')).toBe(true);
+    session.dispose();
+  }, 30_000);
+
+  it('draws the folds of a shape a step saved by the angle, as the session did', async () => {
+    // Copy view from redraws a step with nobody's Pose open: its folds as Pose saved them.
+    const session = createSimulatorSession();
+    const fold = miura(6, 6);
+    const roles = (scene: PaperScene | 'mismatch' | null | undefined) =>
+      new Set(
+        scene && scene !== 'mismatch'
+          ? scene.items.flatMap((item) => (item.kind === 'line' ? [item.role] : []))
+          : []
+      );
+    const byAngle = { ...still, foldEdgeAngle: 90 };
+    const info = session.load(fold, {});
+    session.setFoldPercent(60, info.token);
+    // A few steps in, every fold is still short of the angle.
+    for (let tick = 0; tick < 3; tick += 1) await session.tick({ token: info.token });
+    const saved = session.sessionCapture({ ...byAngle, token: info.token })!;
+    if (typeof saved.shape === 'string') throw new Error(`expected a shape, got ${saved.shape}`);
+    const redrawn = session.shapeScene(fold, saved.shape, { ...byAngle, foldedOrder: null });
+    expect(redrawn).toEqual(saved.scene);
+    expect([...roles(redrawn)].sort()).toEqual(['aux', 'edge']);
+    // Asked for no angle, the same shape draws them as folds.
+    const plain = roles(session.shapeScene(fold, saved.shape, { ...still, foldedOrder: null }));
+    expect(plain.has('mountain') && plain.has('valley')).toBe(true);
+    session.dispose();
+  }, 30_000);
+
   it('is the same picture whatever size it is framed in, scaled', async () => {
     // Content-bounded: the frame's size is a scale, never a different shape.
     const session = createSimulatorSession();

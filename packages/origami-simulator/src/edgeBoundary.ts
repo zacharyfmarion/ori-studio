@@ -39,6 +39,22 @@ export interface EdgeBoundaryTopology {
    * edges states it; absent, each aux edge is a whole crease.
    */
   auxRuns?: ArrayLike<number>;
+  /**
+   * Per edge, 2: the vertices the crease an aux edge is a piece of ends at,
+   * before the edge's first vertex and after its second (`meshAuxCreases`),
+   * -1 on every other edge. What a frame that draws a fold as one only past an
+   * angle asks of a crease's end (`foldEdges.ts`); absent, each aux edge ends
+   * its own crease.
+   */
+  auxRunEnds?: ArrayLike<number>;
+  /**
+   * Per edge, the fold a mountain or valley edge is a piece of, as
+   * `creaseRunAt` reads it (`meshFoldRuns`): how far the fold goes on past
+   * either end. A frame that draws a fold short of an angle in the aux pen
+   * measures it by this, as it measures an aux crease (`foldEdges.ts`); a fold
+   * never retreats. Absent, each fold edge is a fold of its own.
+   */
+  foldRuns?: ArrayLike<number>;
 }
 
 /** Bit set in an edge's flags when its first endpoint (`edgeIndices[2e]`) retreats. */
