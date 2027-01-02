@@ -1,4 +1,5 @@
 import { foldedFiguresWithSpatialScenes } from '../../../cp-workspace/folded/settledSpatialFigures';
+import { requestCpRegionFocus } from '../../../cp-workspace/regions/regionFocusRequest';
 import {
   activeDesignTab,
   createDesignTab,
@@ -280,6 +281,7 @@ import {
   getOristudioCpOperationDescriptors,
   loadOristudioCpDocumentFromText,
   importAddOristudioCpDocumentFromText,
+  lastOristudioCpImportAddPlacement,
   oristudioCpError,
   previewOristudioCpCommand as previewRuntimeOristudioCpCommand,
   releaseOristudioCpDocument,
@@ -2663,10 +2665,10 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       );
     },
 
-    importAddOristudioCpText: async (payload) =>
+    importAddOristudioCpText: async (payload) => {
       // In-memory Import(Add): merge a design's crease pattern into the
       // always-live Edit canvas. Used by "Send to Edit".
-      applyOristudioCpLineEdit(payload.label, () =>
+      const merged = await applyOristudioCpLineEdit(payload.label, () =>
         editCpLines(livePattern, payload.label, () =>
           importAddOristudioCpDocumentFromText(payload.text, {
             format: payload.format,
@@ -2677,7 +2679,15 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
             unassignedAsAuxiliary: payload.unassignedAsAuxiliary,
           })
         )
-      ),
+      );
+      // The merge lands the pattern beside what was already there, usually off
+      // screen, so every Send to Edit fits the view to what it added. Latched
+      // rather than applied: the Edit canvas may not be mounted yet, and takes
+      // the request on its first frame with a viewport (`regionFocusRequest.ts`).
+      const added = merged ? (lastOristudioCpImportAddPlacement()?.bounds ?? null) : null;
+      if (added) requestCpRegionFocus(added, { fit: true });
+      return merged;
+    },
 
     replaceOristudioCpLineSegments: async (lineIds, segments, label = 'Transform CP selection') =>
       applyOristudioCpLineEdit(label, () =>
