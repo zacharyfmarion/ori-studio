@@ -63,7 +63,7 @@
         "title": "Print"
       },
       "script": {
-        "body": "Latin, Cyrillic and Greek are built in. Chinese, Japanese and Korean fonts load when needed.",
+        "body": "Latin, Cyrillic, Greek and Arabic are built in. Chinese, Japanese and Korean fonts load when needed.",
         "title": "Captions in your script"
       },
       "svg": "Every page on one sheet, with the text still text.",
